@@ -186,6 +186,13 @@ enum Commands {
         case "play_index":
             guard let i = try int(a, "index") else { throw DownloadError("index가 필요함") }
             return try onMain { try playIndex(i) }
+        // MCP 도구가 아니라 두 번째로 켠 SoriAmp가 보내는 요청(SingleInstance)
+        case "activate":
+            let urls = strs(a, "items").compactMap { URL(string: $0) }
+            return onMain { () -> Any in
+                delegate.activate(urls)
+                return "열었음"
+            }
         case "show": return onMain { show(str(a, "window") ?? "main") }
         case "download": return try download(a)
         case "download_start": return try onMain { try startDownload(ids(a)) }

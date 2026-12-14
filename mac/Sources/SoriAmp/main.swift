@@ -3,8 +3,36 @@ import AppKit
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var pendingOpen: [URL] = []
     private var launched = false
+    private var lastOpen = Date.distantPast
 
+    /// 앱이 이미 켜져 있으면 열 파일만 넘기고 끝냄. 설정·재생목록·출력 장치·제어 소켓을 만지기 전에 가려냄
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // 터미널에서 실행 인자로 준 파일·주소: SoriAmp <파일|유튜브 주소|라디오 주소>...
+        let args = CommandLine.arguments.dropFirst().filter { !$0.hasPrefix("-") }
+        pendingOpen += args.compactMap { a in
+            a.hasPrefix("http://") || a.hasPrefix("https://") ? URL(string: a) : URL(fileURLWithPath: a)
+        }
+        if hasLock {
+            startUnlessOld()
+            return
+        }
+        let urls = pendingOpen
+        DispatchQueue.global(qos: .userInitiated).async {
+            if SingleInstance.handOff(urls) { exit(0) }
+            DispatchQueue.main.async { self.startUnlessOld() }
+        }
+    }
+
+    private func startUnlessOld() {
+        if let old = SingleInstance.oldVersion() {
+            SingleInstance.handOff(pendingOpen, toOld: old) { exit(0) }
+        } else {
+            start()
+        }
+    }
+
+    private func start() {
+        NSApp.setActivationPolicy(.regular)
         AppFonts.register()
         let bar = Menus.buildMainMenu()
         Menus.attachRefresher(bar)
@@ -15,13 +43,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         StatusItem.shared.setup()
         ControlServer.start()  // MCP 서버(SoriAmp mcp)가 붙는 제어 소켓
         launched = true
-        // 터미널에서 실행 인자로 준 파일·주소: SoriAmp <파일|유튜브 주소|라디오 주소>...
-        let args = CommandLine.arguments.dropFirst().filter { !$0.hasPrefix("-") }
-        pendingOpen += args.compactMap { a in
-            a.hasPrefix("http://") || a.hasPrefix("https://") ? URL(string: a) : URL(fileURLWithPath: a)
-        }
         if !pendingOpen.isEmpty {
-            PlayerController.shared.add(pendingOpen, replace: true)
+            play(pendingOpen)
             pendingOpen = []
         }
         NSApp.activate(ignoringOtherApps: true)
@@ -34,10 +57,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// 목록을 바꿔 재생함. 여러 번에 나뉘어 잇달아 들어온 파일은 앞의 것을 지우지 않고 뒤에 붙임
+    private func play(_ urls: [URL]) {
+        PlayerController.shared.add(urls, replace: Date().timeIntervalSince(lastOpen) > 2)
+        lastOpen = Date()
+    }
+
+    /// 두 번째로 켠 SoriAmp가 넘긴 것: 파일을 열고 창을 앞으로 가져옴
+    func activate(_ urls: [URL]) {
+        if !urls.isEmpty { play(urls) }
+        WindowManager.shared.bringAllToFront()
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
     /// Finder에서 파일을 끌어 아이콘에 놓거나 "다음으로 열기"로 열었을 때
     func application(_ application: NSApplication, open urls: [URL]) {
         if launched {
-            PlayerController.shared.add(urls, replace: true)
+            play(urls)
             if WindowManager.shared.inTray { WindowManager.shared.bringAllToFront() }
         } else {
             pendingOpen += urls
@@ -45,11 +81,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        WindowManager.shared.bringAllToFront()
+        if launched { WindowManager.shared.bringAllToFront() }
         return true
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        guard launched else { return }  // 두 번째 실행이 저장된 설정을 덮어쓰지 않게
         PlayerController.shared.engine.stop()
         PlayerController.shared.save()
         WindowManager.shared.save()
@@ -77,8 +114,9 @@ for sig in [SIGTERM, SIGINT, SIGHUP] {
     signalSources.append(src)
 }
 
+let hasLock = SingleInstance.acquire()
 let app = NSApplication.shared
 let delegate = AppDelegate()
 app.delegate = delegate
-app.setActivationPolicy(.regular)
+app.setActivationPolicy(hasLock ? .regular : .accessory)  // 두 번째 실행은 Dock에 나오지 않음
 app.run()
