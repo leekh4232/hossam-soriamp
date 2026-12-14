@@ -41,13 +41,8 @@ namespace SoriAmp
             // 실행 인자로 준 파일·주소: SoriAmp.exe <파일|폴더|유튜브 주소|라디오 주소>...
             var items = argv.Where(a => !a.StartsWith("--")).ToList();
 
-            mutex = new Mutex(true, MutexName, out bool first);
-            if (!first)
-            {
-                // 이미 켜져 있으면 그 창에 넘기고 끝냄
-                if (Forward(items)) return;
-                try { mutex.WaitOne(3000); } catch (AbandonedMutexException) { }
-            }
+            // 뮤텍스를 얻은 프로세스만 앱을 켬. 이미 켜져 있으면 그 창에 넘기고 끝냄
+            if (!BecomeOnlyInstance(items)) return;
 
             SetProcessDPIAware();
             Application.EnableVisualStyles();
@@ -61,9 +56,11 @@ namespace SoriAmp
             WindowManager.Shared.Setup();
             UIThread.Init();
             var main = WindowManager.Shared.Main;
-            main.FormClosing += (s, e) => Shutdown();
+            // Windows 종료는 사용자가 취소할 수 있음: 묻는 단계에서는 저장만 하고, 정해진 뒤(FormClosed) 정리함
+            main.FormClosing += (s, e) => { if (e.CloseReason == CloseReason.WindowsShutDown) SaveState(); else Shutdown(); };
+            main.FormClosed += (s, e) => Shutdown();
             main.Shown += (s, e) => Launched(items);
-            SystemEvents.SessionEnding += (s, e) => Shutdown();
+            SystemEvents.SessionEnding += (s, e) => SaveState();
             Application.Run(main);
             Shutdown();
             GC.KeepAlive(mutex);
@@ -78,7 +75,7 @@ namespace SoriAmp
             ipc = new IpcWindow();
             Remote.ControlServer.Start();
             if (OpenWithEnabled) Register();
-            if (items.Count > 0) PlayerController.Shared.Add(items, true);
+            if (items.Count > 0) ipc.Open(items, StartStamp());
             WindowManager.Shared.BringAllToFront();
             AppUpdater.CheckOnLaunch();
             // yt-dlp·deno를 하루 한 번 최신으로 맞춤
@@ -95,7 +92,15 @@ namespace SoriAmp
         public static void Quit()
         {
             Quitting = true;
-            WindowManager.Shared.Main.Close();
+            // 이미 받겠다고 답한 파일이 화면 스레드에 밀려 있을 수 있어 그 뒤에 닫음
+            UIThread.Post(() => WindowManager.Shared.Main.Close());
+        }
+
+        static void SaveState()
+        {
+            PlayerController.Shared.Save();
+            WindowManager.Shared.Save();
+            Settings.Save();
         }
 
         static void Shutdown()
@@ -131,38 +136,75 @@ namespace SoriAmp
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
-        [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, ref COPYDATASTRUCT l);
+        [DllImport("user32.dll")]
+        static extern IntPtr SendMessageTimeout(IntPtr h, int msg, IntPtr w, ref COPYDATASTRUCT l, int flags, int timeoutMs, out IntPtr result);
         [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int pid);
         [DllImport("user32.dll")] static extern int GetWindowThreadProcessId(IntPtr h, out int pid);
 
-        static bool Forward(List<string> items)
+        /// 켜지는 중이거나 끝나는 중인 앞선 앱을 기다리는 시간. 이 안에 넘기지도 뮤텍스를 얻지도 못하면 켜지 않고 끝냄
+        const int WaitMs = 30000;
+
+        /// true면 이 프로세스가 하나뿐인 앱임. false면 이미 켜진 앱에 넘겼거나, 그 앱이 멈춰 있어 포기함
+        static bool BecomeOnlyInstance(List<string> items)
         {
-            IntPtr target = IntPtr.Zero;
-            for (int i = 0; i < 30 && target == IntPtr.Zero; i++)
+            var clock = Stopwatch.StartNew();
+            int left;
+            while ((left = WaitMs - (int)clock.ElapsedMilliseconds) > 0)
             {
-                target = FindWindowEx(HWND_MESSAGE, IntPtr.Zero, null, IpcTitle);
-                if (target == IntPtr.Zero) Thread.Sleep(100);
+                try
+                {
+                    if (mutex == null) mutex = new Mutex(false, MutexName);
+                    if (mutex.WaitOne(0)) return true;
+                }
+                catch (AbandonedMutexException) { return true; }  // 앞선 앱이 뮤텍스를 쥔 채 끝남: 얻은 것임
+                catch (UnauthorizedAccessException) { }           // 관리자 권한으로 켠 앱이 쥐고 있음
+                if (Forward(items, left)) return false;
+                Thread.Sleep(100);
             }
+            return false;
+        }
+
+        /// 프로세스가 시작된 때(밀리초). 탐색기가 한꺼번에 띄운 프로세스인지 가릴 때 차이만 씀
+        static int StartStamp()
+        {
+            using (var p = Process.GetCurrentProcess())
+                return unchecked((int)(p.StartTime.ToUniversalTime().Ticks / TimeSpan.TicksPerMillisecond));
+        }
+
+        static string FullPath(string item)
+        {
+            // 경로로 쓸 수 없는 글자가 든 인자 하나 때문에 나머지를 못 넘기면 안 됨
+            try { return item.Contains("://") ? item : Path.GetFullPath(item); } catch { return item; }
+        }
+
+        /// 켜져 있는 앱이 받았다고 답하면 true. 창이 아직 없거나 앱이 끝나는 중이면 false
+        static bool Forward(List<string> items, int timeoutMs)
+        {
+            IntPtr target = FindWindowEx(HWND_MESSAGE, IntPtr.Zero, null, IpcTitle);
             if (target == IntPtr.Zero) return false;
             GetWindowThreadProcessId(target, out int pid);
             AllowSetForegroundWindow(pid);
             // 상대 경로는 이 프로세스 기준으로 풀어서 넘김
-            var full = items.Select(a => a.Contains("://") ? a : Path.GetFullPath(a));
-            byte[] bytes = Encoding.Unicode.GetBytes(string.Join("\n", full) + "\0");
+            byte[] bytes = Encoding.Unicode.GetBytes(string.Join("\n", items.Select(FullPath)) + "\0");
             var h = GCHandle.Alloc(bytes, GCHandleType.Pinned);
             try
             {
-                var cds = new COPYDATASTRUCT { dwData = (IntPtr)1, cbData = bytes.Length, lpData = h.AddrOfPinnedObject() };
-                SendMessage(target, WM_COPYDATA, IntPtr.Zero, ref cds);
+                var cds = new COPYDATASTRUCT { dwData = (IntPtr)StartStamp(), cbData = bytes.Length, lpData = h.AddrOfPinnedObject() };
+                // 앱이 바쁘면 남은 시간만큼 기다림. 그 안에 답이 없으면 보낸 것은 버려짐
+                return SendMessageTimeout(target, WM_COPYDATA, IntPtr.Zero, ref cds, 0, timeoutMs, out IntPtr accepted) != IntPtr.Zero
+                       && accepted != IntPtr.Zero;
             }
             finally { h.Free(); }
-            return true;
         }
 
         /// 다른 SoriAmp 프로세스가 보내는 파일 목록을 받는 보이지 않는 창
         sealed class IpcWindow : NativeWindow
         {
+            const int BatchMs = 1500;
+            /// 0.3.0까지의 판은 시작한 때 대신 늘 1을 보냄
+            const int OldSender = 1;
             DateTime lastOpen = DateTime.MinValue;
+            int lastStart;
 
             public IpcWindow() => CreateHandle(new CreateParams { Caption = IpcTitle, Parent = HWND_MESSAGE });
 
@@ -170,24 +212,31 @@ namespace SoriAmp
             {
                 if (m.Msg == WM_COPYDATA)
                 {
+                    // 끝나는 중에 받으면 잃어버림: 거절하면 보낸 쪽이 기다렸다가 새로 켬
+                    if (Quitting || shutDown) { m.Result = IntPtr.Zero; return; }
                     var cds = (COPYDATASTRUCT)Marshal.PtrToStructure(m.LParam, typeof(COPYDATASTRUCT));
                     string text = Marshal.PtrToStringUni(cds.lpData, cds.cbData / 2).TrimEnd('\0');
                     var items = text.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries).ToList();
                     m.Result = (IntPtr)1;
-                    UIThread.Post(() => Open(items));
+                    int start = unchecked((int)cds.dwData.ToInt64());
+                    UIThread.Post(() => Open(items, start));
                     return;
                 }
                 base.WndProc(ref m);
             }
 
-            void Open(List<string> items)
+            public void Open(List<string> items, int start)
             {
                 WindowManager.Shared.BringAllToFront();
                 if (items.Count == 0) return;
                 // 탐색기에서 여러 파일을 한꺼번에 열면 파일마다 프로세스가 뜸: 잇달아 오면 앞의 것에 이어 붙임
-                bool replace = (DateTime.UtcNow - lastOpen).TotalSeconds > 1.5;
+                // PC가 바쁘면 늦게 닿는 것이 있어, 닿은 때가 벌어져도 시작한 때가 가까우면 한 묶음으로 봄
+                bool sameBatch = lastOpen != DateTime.MinValue
+                    && ((DateTime.UtcNow - lastOpen).TotalMilliseconds <= BatchMs
+                        || start != OldSender && Math.Abs((long)unchecked(start - lastStart)) <= BatchMs);
+                lastStart = start;
+                PlayerController.Shared.Add(items, !sameBatch);
                 lastOpen = DateTime.UtcNow;
-                PlayerController.Shared.Add(items, replace);
             }
         }
 

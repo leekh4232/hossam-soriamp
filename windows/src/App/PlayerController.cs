@@ -746,9 +746,12 @@ namespace SoriAmp
             if (youtube.Count > 0) AddYouTube(youtube, replace && tracks.Count == 0);
         }
 
+        int insertCount;
+
         void Insert(List<Track> tracks, bool replace, int? index)
         {
             if (tracks.Count == 0) return;
+            insertCount++;
             if (replace)
             {
                 Engine.Unload();
@@ -765,6 +768,7 @@ namespace SoriAmp
         {
             IsResolving = true;
             ShowFlash("유튜브 목록을 읽는 중…", 30);
+            int before = insertCount;
             ThreadPool.QueueUserWorkItem(_ =>
             {
                 var all = new List<Track>();
@@ -778,7 +782,8 @@ namespace SoriAmp
                 {
                     IsResolving = false;
                     if (failure != null) ShowFlash(failure, 5); else ShowFlash($"유튜브 {all.Count}곡 추가");
-                    Insert(all, replace, null);
+                    // 읽는 동안 다른 곡이 들어왔으면 목록을 바꾸지 않고 이어 붙임(그 곡이 사라지지 않게)
+                    Insert(all, replace && insertCount == before, null);
                     OnChanged();
                 });
             });
