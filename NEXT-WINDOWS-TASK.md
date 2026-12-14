@@ -1,0 +1,46 @@
+# 작업 지시서: Windows판 다음 버전
+
+0.3.0을 릴리스하며(2026-12-14) 남겨 둔 Windows판 문제임. 코드는 어느 컴퓨터에서나 고칠 수 있고, 빌드·시험은 Windows에서 함. 줄 번호는 `6e8f181` 기준이고 경로는 `windows/src/App/` 아래임
+
+## 고칠 것
+
+코드로만 확인했고 Windows에서 실행해 보지는 않았음
+
+### 1. 오류 파일 기록
+
+- `Program.cs:50`이 화면 스레드 예외를 `Debug.WriteLine`에만 넘겨 배포판에는 아무것도 남지 않음. `AppDomain.UnhandledException` 처리도 없음
+- 두 예외를 `%APPDATA%\SoriAmp` 아래 파일에 남김. 아래 「원인 모를 꺼짐」을 가리는 데 필요하므로 먼저 함
+- 확인: 시험 빌드에서 일부러 예외를 내어 기록이 남는지 봄
+
+### 2. 받는 중 종료
+
+- `Program.cs:106`의 `Shutdown`이 받기를 멈추지 않아 yt-dlp·ffmpeg, 임시 폴더, 반쪽 파일이 남을 수 있음
+- 맥판 `Downloads.stopForQuit`처럼 받기를 멈추고 정리를 최대 5초 기다림
+- 확인: 받는 중과 mp3 변환 중에 트레이 메뉴의 `종료`를 눌러 남은 프로세스와 `%TEMP%\soriamp_*` 폴더를 봄
+
+### 3. MCP로 바꾼 저장 폴더
+
+- `Remote/ControlServer.cs:319`에서 `start: false`일 때 `D.Notify()` 없이 돌아가 열려 있는 받기 창에 새 폴더가 안 보임
+- 돌아가기 전에 `D.Notify()`를 부름
+- 확인: 받기 창을 연 채 MCP `download`를 `start: false`와 `outdir`로 불러 창의 저장 폴더를 봄
+
+## 원인 모를 꺼짐
+
+- 사실: 유튜브를 받기 시작하고 몇 초 뒤 앱이 꺼짐. 종료 코드 1, 이벤트 로그와 WER 기록 없음, `src.webm.part`가 1024바이트에서 멈춤. 0.3.0 시험 중에 났고 그 전 빌드에서도 났다고 적혀 있음
+- 조사: 앱 코드에서 코드 1로 끝나는 곳을 찾지 못함. 맥에서 yt-dlp로 시험하니 첫 진행률이 나오기 전에 앱 쪽이 사라져야 1024바이트가 남음(yt-dlp를 강제로 끝내면 0바이트)
+- 추측: 바깥에서 SoriAmp만 강제로 끝낸 경우가 가장 잘 맞음. 무엇이 끝냈는지는 모르고, Windows에서 재현하지 않음
+- 할 일: 당시 Windows 시험 기록에서 `taskkill`, `Stop-Process`, 시간 초과를 찾음. 탐색기에서 켠 앱으로 실제 받기를 해 봄(주인이 0.3.0에서는 실제 받기 확인을 하지 않기로 했으므로 먼저 확인받음)
+
+## 그 밖에 확인하지 못한 것
+
+- 0.2.1에서 0.3.0으로의 자동 업데이트(두 판), 인텔 맥과 macOS 14·15에서의 실행
+- Windows판에서 관리자 권한으로 켠 앱과 섞일 때, 종료 메뉴로 끝내는 동작
+- 앱이 yt-dlp를 새 버전으로 바꾸는 순간에 조회하면 한 번 실패할 수 있음(`Error -3 while decompressing data`). 다시 하면 됨
+
+## 지킬 것
+
+- 빌드·시험: `powershell -ExecutionPolicy Bypass -File windows\Scripts\build.ps1`
+- 같은 시험은 최대 3번까지만 함. 결론이 나지 않으면 멈추고 그대로 보고함
+- 시험 전에 주인의 SoriAmp 설정, 재생목록, 파일 연결을 백업하고 끝나면 되돌림
+- 주인의 Windows PC(`C:\Users\itwill\HossamApps\SoriAmp`)에는 `a9dade5` 빌드가 0.3.0으로 깔려 있음. 받기 저장 폴더는 `C:\Users\itwill\Downloads`임
+- 확인을 마치면 이 파일 삭제를 같은 커밋에 담음
