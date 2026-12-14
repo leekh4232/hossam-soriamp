@@ -507,7 +507,7 @@ namespace SoriAmp.UI
 
         // MARK: 재생 조작 아이콘
 
-        public enum Glyph { Previous, Play, Pause, Stop, Next, Eject }
+        public enum Glyph { Previous, Play, Pause, Stop, Next, Eject, Download }
 
         public static void DrawIcon(Glyph kind, RectangleF r, Color c)
         {
@@ -548,6 +548,14 @@ namespace SoriAmp.UI
                     case Glyph.Eject:
                         G.FillPolygon(b, new[] { new PointF(box.Left, box.Top + w * 0.62f), new PointF(box.MidX(), box.Top), new PointF(box.Right, box.Top + w * 0.62f) });
                         G.FillRectangle(b, box.Left, box.Bottom - w * 0.22f, w, w * 0.22f);
+                        break;
+                    case Glyph.Download:
+                        // 받침으로 내려오는 화살표
+                        G.FillRectangle(b, box.MidX() - w * 0.1f, box.Top, w * 0.2f, w * 0.4f);
+                        G.FillPolygon(b, new[] { new PointF(box.Left + w * 0.2f, box.Top + w * 0.36f), new PointF(box.Right - w * 0.2f, box.Top + w * 0.36f), new PointF(box.MidX(), box.Top + w * 0.72f) });
+                        G.FillRectangle(b, box.Left, box.Bottom - w * 0.16f, w, w * 0.16f);
+                        G.FillRectangle(b, box.Left, box.Bottom - w * 0.4f, w * 0.14f, w * 0.4f);
+                        G.FillRectangle(b, box.Right - w * 0.14f, box.Bottom - w * 0.4f, w * 0.14f, w * 0.4f);
                         break;
                 }
             }

@@ -47,10 +47,11 @@ namespace SoriAmp.UI
                 ("stop", Glyph.Stop, R(85, 88, 23, 18)),
                 ("next", Glyph.Next, R(108, 88, 22, 18)),
                 ("eject", Glyph.Eject, R(136, 89, 22, 16)),
+                ("download", Glyph.Download, R(158, 89, 22, 16)),
             };
-            public static readonly RectangleF Shuffle = R(164, 89, 46, 15);
-            public static readonly RectangleF Repeat = R(211, 89, 28, 15);
-            public static readonly RectangleF Logo = R(245, 89, 20, 16);
+            public static readonly RectangleF Shuffle = R(184, 89, 39, 15);
+            public static readonly RectangleF Repeat = R(224, 89, 24, 15);
+            public static readonly RectangleF Logo = R(249, 89, 16, 16);
             public static readonly RectangleF Grip = R(265, 106, 10, 10);
             public static readonly string[] ClutterLetters = { "O", "A", "I", "D", "V" };
             public const float ThumbW = 14;
@@ -70,8 +71,9 @@ namespace SoriAmp.UI
                 ("stop", Glyph.Stop, R(186, 3, 8, 8)),
                 ("next", Glyph.Next, R(195, 3, 8, 8)),
                 ("eject", Glyph.Eject, R(204, 3, 8, 8)),
+                ("download", Glyph.Download, R(213, 3, 8, 8)),
             };
-            public static readonly RectangleF Seek = R(214, 4, 28, 6);
+            public static readonly RectangleF Seek = R(223, 4, 19, 6);
         }
 
         double? dragValue;   // 끄는 동안의 슬라이더 값
@@ -311,7 +313,7 @@ namespace SoriAmp.UI
             foreach (var (id, icon, r) in L.Transport)
             {
                 Button(r, t, IsPressed(id));
-                float s = id == "eject" ? 6.5f : 7;
+                float s = id == "eject" || id == "download" ? 6.5f : 7;
                 DrawIcon(icon, R(r.MidX() - s / 2, r.MidY() - s / 2, s, s), t.ButtonText.C());
             }
         }
@@ -500,6 +502,7 @@ namespace SoriAmp.UI
                 case "pause": Controller.Pause(); break;
                 case "stop": Controller.Stop(); break;
                 case "eject": Menus.OpenFiles(true); break;
+                case "download": DownloadWindow.Show(); break;
                 case "eqbtn": wm.ToggleVisible(WindowKind.EQ); break;
                 case "plbtn": wm.ToggleVisible(WindowKind.Playlist); break;
                 case "shuffle": Controller.Shuffle = !Controller.Shuffle; break;

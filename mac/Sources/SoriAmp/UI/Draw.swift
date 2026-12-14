@@ -180,6 +180,7 @@ enum Draw {
         case stop
         case next
         case eject
+        case download
     }
 
     static func icon(_ kind: Icon, in r: CGRect, _ c: NSColor) {
@@ -225,6 +226,18 @@ enum Draw {
             p.close()
             p.fill()
             fill(CGRect(x: box.minX, y: box.maxY - w * 0.22, width: w, height: w * 0.22), c)
+        case .download:
+            // 받침으로 내려오는 화살표
+            fill(CGRect(x: box.midX - w * 0.1, y: box.minY, width: w * 0.2, height: w * 0.4), c)
+            let p = NSBezierPath()
+            p.move(to: CGPoint(x: box.minX + w * 0.2, y: box.minY + w * 0.36))
+            p.line(to: CGPoint(x: box.maxX - w * 0.2, y: box.minY + w * 0.36))
+            p.line(to: CGPoint(x: box.midX, y: box.minY + w * 0.72))
+            p.close()
+            p.fill()
+            fill(CGRect(x: box.minX, y: box.maxY - w * 0.16, width: w, height: w * 0.16), c)
+            fill(CGRect(x: box.minX, y: box.maxY - w * 0.4, width: w * 0.14, height: w * 0.4), c)
+            fill(CGRect(x: box.maxX - w * 0.14, y: box.maxY - w * 0.4, width: w * 0.14, height: w * 0.4), c)
         }
     }
 

@@ -36,10 +36,11 @@ final class MainView: BaseView {
             ("stop", .stop, CGRect(x: 85, y: 88, width: 23, height: 18)),
             ("next", .next, CGRect(x: 108, y: 88, width: 22, height: 18)),
             ("eject", .eject, CGRect(x: 136, y: 89, width: 22, height: 16)),
+            ("download", .download, CGRect(x: 158, y: 89, width: 22, height: 16)),
         ]
-        static let shuffle = CGRect(x: 164, y: 89, width: 46, height: 15)
-        static let repeatButton = CGRect(x: 211, y: 89, width: 28, height: 15)
-        static let logo = CGRect(x: 245, y: 89, width: 20, height: 16)
+        static let shuffle = CGRect(x: 184, y: 89, width: 39, height: 15)
+        static let repeatButton = CGRect(x: 224, y: 89, width: 24, height: 15)
+        static let logo = CGRect(x: 249, y: 89, width: 16, height: 16)
         static let grip = CGRect(x: 265, y: 106, width: 10, height: 10)
         static let clutterLetters = ["O", "A", "I", "D", "V"]
         static let thumbW: CGFloat = 14
@@ -57,8 +58,9 @@ final class MainView: BaseView {
             ("stop", .stop, CGRect(x: 186, y: 3, width: 8, height: 8)),
             ("next", .next, CGRect(x: 195, y: 3, width: 8, height: 8)),
             ("eject", .eject, CGRect(x: 204, y: 3, width: 8, height: 8)),
+            ("download", .download, CGRect(x: 213, y: 3, width: 8, height: 8)),
         ]
-        static let seek = CGRect(x: 214, y: 4, width: 28, height: 6)
+        static let seek = CGRect(x: 223, y: 4, width: 19, height: 6)
     }
 
     private var dragValue: Double?   // 끄는 동안의 슬라이더 값
@@ -295,7 +297,7 @@ final class MainView: BaseView {
     private func drawTransport(_ t: Theme) {
         for (id, icon, r) in L.transport {
             Draw.button(r, t, pressed: isPressed(id))
-            let s: CGFloat = id == "eject" ? 6.5 : 7
+            let s: CGFloat = id == "eject" || id == "download" ? 6.5 : 7
             Draw.icon(icon, in: CGRect(x: r.midX - s / 2, y: r.midY - s / 2, width: s, height: s), t.buttonText.ns)
         }
     }
@@ -452,6 +454,7 @@ final class MainView: BaseView {
         case "stop": controller.stop()
         case "next": controller.transportButton(next: true, clickCount: e.clickCount)
         case "eject": Menus.openFiles(replace: true)
+        case "download": DownloadWindow.show()
         case "eqbtn": wm.toggleVisible(.eq)
         case "plbtn": wm.toggleVisible(.playlist)
         case "shuffle": controller.shuffle.toggle()
