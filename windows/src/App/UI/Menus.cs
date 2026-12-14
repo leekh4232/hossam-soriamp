@@ -68,6 +68,7 @@ namespace SoriAmp.UI
             Item("파일 추가…", () => OpenFiles(false), keys: "Ctrl+L"),
             Item("주소 열기 (유튜브·라디오)…", URLPanel.Show, keys: "Ctrl+U"),
             Item("라디오 찾기…", RadioPanel.Show, keys: "Ctrl+Shift+R"),
+            Item("유튜브 받기 (mp3·mp4)…", DownloadWindow.Show, keys: "Ctrl+D"),
             Item("재생목록 불러오기…", LoadPlaylist),
             Item("재생목록 저장…", SavePlaylist, keys: "Ctrl+S"),
             Item("파일 정보…", () => FileInfoPanel.Show(C.CurrentTrack), keys: "Ctrl+I"),
@@ -132,6 +133,7 @@ namespace SoriAmp.UI
                 Item("파일 열기…", () => OpenFiles(true)),
                 Item("폴더 열기…", () => OpenFolder(true)),
                 Item("주소 열기 (유튜브·라디오)…", URLPanel.Show),
+                Item("유튜브 받기…", DownloadWindow.Show),
                 Item("가사", LyricsPanel.Show),
                 Item("환경설정…", PreferencesWindow.Show),
                 Sep(),
@@ -428,6 +430,7 @@ namespace SoriAmp.UI
                     case Keys.L when e.Alt: LyricsPanel.Show(); return true;
                     case Keys.L: Menus.OpenFiles(false); return true;
                     case Keys.U: URLPanel.Show(); return true;
+                    case Keys.D: DownloadWindow.Show(); return true;
                     case Keys.R when e.Shift: RadioPanel.Show(); return true;
                     case Keys.S: Menus.SavePlaylist(); return true;
                     case Keys.I: FileInfoPanel.Show(c.CurrentTrack); return true;

@@ -75,6 +75,13 @@ namespace SoriAmp.Tests
                 ("유튜브_목록_JSON", 유튜브_목록_JSON),
                 ("파일_텍스트_인코딩", 파일_텍스트_인코딩),
                 ("탐색기_순서_정렬", 탐색기_순서_정렬),
+                // 유튜브 받기(이름 정리·챕터·태그 글자 처리)
+                ("받기_제목_정리", 받기_제목_정리),
+                ("받기_챕터_정리와_가수_나누기", 받기_챕터_정리와_가수_나누기),
+                ("받기_챕터_목록_읽기", 받기_챕터_목록_읽기),
+                ("받기_곡정보", 받기_곡정보),
+                ("받기_주소", 받기_주소),
+                ("받기_앨범_번호와_태그_바꾸기", 받기_앨범_번호와_태그_바꾸기),
             };
             foreach (var (name, run) in tests)
             {
@@ -721,6 +728,130 @@ namespace SoriAmp.Tests
             Seq(new[] { "A", "b", "2", "10" }, p.Tracks.Select(t => t.FileName));
             p.SortByTitle();
             Seq(new[] { "2", "10", "A", "b" }, p.Tracks.Select(t => t.DisplayTitle));
+        }
+
+        static void 받기_제목_정리()
+        {
+            var titles = new[] { "🎄[MV] IU(아이유) _ Blueming(블루밍) (Official Video) ♥", "【playlist】 𝐏𝐥𝐚𝐲𝐥𝐢𝐬𝐭｜어쿠스틱 감성 모음",
+                "NewJeans (뉴진스) 'Ditto' Official MV (side A)", "AC/DC - Back In Black: Live?", "con", "  ...  ", "[가사] 아이유 - 밤편지 [4K]", "Hello | World" };
+            Seq(new[] { "IU(아이유) _ Blueming(블루밍) (Official Video)", "Playlist 어쿠스틱 감성 모음", "NewJeans (뉴진스) 'Ditto' Official MV (side A)",
+                "AC/DC - Back In Black: Live?", "con", "", "아이유 - 밤편지 [4K]", "Hello World" }, titles.Select(DownloadText.CleanTitle));
+            Seq(new[] { "IU(아이유) _ Blueming(블루밍)", "Playlist 어쿠스틱 감성 모음", "NewJeans (뉴진스) 'Ditto' Official MV (side A)",
+                "ACDC - Back In Black Live", "_con", "untitled", "아이유 - 밤편지", "Hello World" }, titles.Select(t => DownloadText.Sanitize(t)));
+        }
+
+        static void 받기_챕터_정리와_가수_나누기()
+        {
+            void Case(string[] input, string[] strip, string[] bare, bool changed, bool artistFirst)
+            {
+                var chs = input.Select((t, i) => new Chapter(i * 100, (i + 1) * 100, t)).ToList();
+                var st = DownloadText.StripChapterNumbers(chs);
+                Seq(strip, st.Select(c => c.Title), "번호 떼기");
+                var (b, ch) = DownloadText.SplitBareChapters(st);
+                Seq(bare, b.Select(c => c.Title), "가수 나누기");
+                Eq(changed, ch, "바뀜");
+                Eq(artistFirst, DownloadText.ChapterArtistFirst(b.Select(c => c.Title)), "가수 먼저");
+            }
+            Case(new[] { "1. Remioromen - 粉雪", "2. YUI - Good-bye days", "3. Aqua Timez - 千の夜をこえて" },
+                new[] { "Remioromen - 粉雪", "YUI - Good-bye days", "Aqua Timez - 千の夜をこえて" },
+                new[] { "Remioromen - 粉雪", "YUI - Good-bye days", "Aqua Timez - 千の夜をこえて" }, false, true);
+            Case(new[] { "粉雪(Konayuki) Remioromen", "Good-bye days YUI", "千の夜をこえて Aqua Timez", "Aozora Remioromen" },
+                new[] { "粉雪(Konayuki) Remioromen", "Good-bye days YUI", "千の夜をこえて Aqua Timez", "Aozora Remioromen" },
+                new[] { "Remioromen - 粉雪(Konayuki)", "YUI - Good-bye days", "千の夜をこえて Aqua Timez", "Remioromen - Aozora" }, true, true);
+            Case(new[] { "Last Christmas Wham!", "White Christmas", "Merry Christmas Mr. Lawrence" },
+                new[] { "Last Christmas Wham!", "White Christmas", "Merry Christmas Mr. Lawrence" },
+                new[] { "Last Christmas Wham!", "White Christmas", "Merry Christmas Mr. Lawrence" }, false, true);
+            Case(new[] { "'Ah-Choo' - Lovelyz", "Cover - IU", "Ditto - NewJeans" },
+                new[] { "'Ah-Choo' - Lovelyz", "Cover - IU", "Ditto - NewJeans" },
+                new[] { "'Ah-Choo' - Lovelyz", "Cover - IU", "Ditto - NewJeans" }, false, false);
+            Case(new[] { "DAY6(데이식스) - 예뻤어", "aespa (에스파) - Next Level" },
+                new[] { "DAY6(데이식스) - 예뻤어", "aespa (에스파) - Next Level" },
+                new[] { "DAY6(데이식스) - 예뻤어", "aespa (에스파) - Next Level" }, false, true);
+            Case(new[] { "Winter Song (1994)", "Snow Flower (2004)" },
+                new[] { "Winter Song", "Snow Flower" }, new[] { "Winter Song", "Snow Flower" }, false, true);
+        }
+
+        static void 받기_챕터_목록_읽기()
+        {
+            var c = DownloadText.ParseChapters("00:00 첫 곡\n\n03:05 - 둘째\n1:02:03 셋째", 4000);
+            Eq(3, c.Count);
+            Eq(185.0, c[1].Start);
+            Eq((double?)3723, c[1].End);
+            Eq((double?)4000, c[2].End);
+            Eq("둘째", c[1].Title);
+            Eq("03:05", DownloadText.FormatTime(185));
+            Eq("1:02:03", DownloadText.FormatTime(3723));
+            string Err(string text, double? d)
+            {
+                try { DownloadText.ParseChapters(text, d); return ""; }
+                catch (FormatException e) { return e.Message; }
+            }
+            Check(Err("00:00 a\n잘못된 줄", null).StartsWith("2번째 줄"), "형식 오류 줄 번호");
+            Check(Err("01:00 a\n00:30 b", null).StartsWith("시각이 앞 줄보다"), "순서 오류");
+            Check(Err("00:00 a\n10:00 b", 300).StartsWith("마지막 챕터 시각"), "길이 초과");
+            Eq("00:00 첫 곡\n03:05 둘째", DownloadText.ChaptersToText(c.Take(2)));
+            Eq(2, DownloadText.DefaultChapterMode("mp3", "00:00 a"));
+            Eq(1, DownloadText.DefaultChapterMode("mp4", "00:00 a"));
+            Eq(0, DownloadText.DefaultChapterMode("mp3", " "));
+        }
+
+        static void 받기_곡정보()
+        {
+            var empty = new MediaInfo();
+            var m = DownloadText.Music(empty, "IU - 밤편지 (Official MV)", TitleOrder.Video);
+            Eq("밤편지", m.Title); Eq("IU", m.Artist);
+            m = DownloadText.Music(empty, "밤편지 - 아이유", TitleOrder.SongFirst);
+            Eq("밤편지", m.Title); Eq("아이유", m.Artist);
+            m = DownloadText.Music(empty, "아이유 - '밤편지'", TitleOrder.ArtistFirst);
+            Eq("밤편지", m.Title); Eq("아이유", m.Artist);
+            var official = new MediaInfo { Track = "Real Song", Artists = new List<string> { "A", "B" }, Album = "Alb", Year = "2020", TrackNumber = "3" };
+            m = DownloadText.Music(official, "x", TitleOrder.Video);
+            Eq("Real Song", m.Title); Eq("A, B", m.Artist); Eq("Alb", m.Album); Eq("2020", m.Year); Eq("3", m.TrackNo);
+            m = DownloadText.Music(empty, "그냥 제목", TitleOrder.Video);
+            Eq("그냥 제목", m.Title); Eq(null, m.Artist);
+            var t = DownloadText.Tags(new MediaInfo { Uploader = "아이유 - Topic" }, "그냥 제목", TitleOrder.Video, null);
+            Eq("아이유", t.Artist);
+            Eq("Pop", DownloadText.Genre("Music"));
+            Eq("Misc", DownloadText.Genre("없는 분류"));
+        }
+
+        static void 받기_주소()
+        {
+            var u = DownloadText.ExtractUrls("이거 youtu.be/abcdefghijk) 와 \"https://www.youtube.com/watch?v=AAAAAAAAAAA&list=PL123\" 그리고 youtu.be/abcdefghijk");
+            Seq(new[] { "https://youtu.be/abcdefghijk", "https://www.youtube.com/watch?v=AAAAAAAAAAA&list=PL123" }, u);
+            Eq(("abcdefghijk", (string)null), DownloadText.VideoAndList(u[0]));
+            Eq(("AAAAAAAAAAA", "PL123"), DownloadText.VideoAndList(u[1]));
+            Eq("v:BBBBBBBBBBB", DownloadText.UrlKey("https://www.youtube.com/shorts/BBBBBBBBBBB"));
+            Eq("https://www.youtube.com/watch?v=AAAAAAAAAAA", DownloadText.OnlyVideo(u[1]));
+            Eq("https://www.youtube.com/playlist?list=PL123", DownloadText.OnlyList(u[1]));
+            Check(DownloadText.IsPersonalList("RDabc") && !DownloadText.IsPersonalList("PL1"), "개인 목록");
+            Eq("bestvideo*[height<=1080]+bestaudio/best[height<=1080]", DownloadText.VideoFormat("1080p", 0));
+            Eq("요청이 너무 많아 유튜브가 잠시 막았습니다", DownloadText.Friendly("ERROR: HTTP Error 429: Too Many Requests").Short);
+            Eq("이상한 일", DownloadText.Friendly("ERROR: [youtube] abcdefghijk: 이상한 일").Short);
+        }
+
+        static void 받기_앨범_번호와_태그_바꾸기()
+        {
+            Eq("03 - 밤편지.mp3", DownloadText.Renumber("_new 001.002 - 밤편지.mp3", 3, 12));
+            Eq("001 - 1999 - Prince.mp3", DownloadText.Renumber("1999 - Prince.mp3", 1, 120));
+            Eq("02 - 노래.mp3", DownloadText.Renumber("07 - 노래.mp3", 2, 9));
+            Eq("01 - 곡.mp3", DownloadText.NumberedName(1, 5, "곡", "mp3"));
+            string path = Path.Combine(Path.GetTempPath(), "soriamp-test-" + Guid.NewGuid().ToString("N") + ".mp3");
+            try
+            {
+                File.WriteAllBytes(path, new byte[] { 0xFF, 0xFB, 0x90, 0x00 }.Concat(new byte[400]).ToArray());
+                ID3.Write(new TagInfo { Title = "곡명", Artist = "가수", Album = "옛 앨범" }, path);
+                ID3.SetFrames(path, new Dictionary<string, string> { ["TALB"] = "새 앨범", ["TPE2"] = "여러 가수", ["TRCK"] = "2/9" });
+                var t = ID3.Read(path);
+                Eq("곡명", t.Title); Eq("가수", t.Artist); Eq("새 앨범", t.Album); Eq("2/9", t.Track);
+                Eq("여러 가수", ID3.FrameText(path, "TPE2"));
+                Eq("", ID3.FrameText(path, "TCOM"));
+                ID3.SetFrames(path, new Dictionary<string, string> { ["TPE2"] = "" });
+                Eq("", ID3.FrameText(path, "TPE2"));
+                Eq("새 앨범", ID3.Read(path).Album);
+                Check(File.ReadAllBytes(path).Skip(10).Any(b => b == 0xFB), "오디오 보존");
+            }
+            finally { try { File.Delete(path); } catch { } }
         }
     }
 }

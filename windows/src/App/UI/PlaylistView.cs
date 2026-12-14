@@ -183,6 +183,13 @@ namespace SoriAmp.UI
                             var sel = c.Playlist.SelectedIndices;
                             FileInfoPanel.Show(sel.Count > 0 ? c.Playlist.Tracks[sel[0]] : c.CurrentTrack);
                         }),
+                        new MenuItem("선택한 유튜브 곡 받기", () =>
+                        {
+                            var urls = c.Playlist.SelectedIndices.Select(i => c.Playlist.Tracks[i])
+                                .Where(t => t.Source == TrackSource.YouTube).Select(t => t.Location).ToList();
+                            if (urls.Count > 0) DownloadWindow.ShowWith(urls);
+                            else c.ShowFlash("재생목록에서 유튜브 곡을 골라 주세요", 3);
+                        }),
                         new MenuItem("앨범 모두 펼치기", () => SetAllCollapsed(false)),
                         new MenuItem("앨범 모두 접기", () => SetAllCollapsed(true)),
                         new MenuItem("무작위 섞기", c.Playlist.Randomize),

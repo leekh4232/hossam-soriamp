@@ -532,6 +532,66 @@ namespace SoriAmp.Core
             Util.WriteAtomic(path, output.ToArray());
         }
 
+        /// 텍스트 프레임 몇 개만 바꿔 씀(예: TALB·TPE2·TRCK). 값이 비면 그 프레임을 뺌. 다른 프레임은 그대로 둠
+        /// 태그가 없거나 2.2 태그면 2.3 태그를 새로 만듦
+        public static void SetFrames(string path, IDictionary<string, string> values)
+        {
+            byte[] data;
+            try { data = File.ReadAllBytes(path); }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                throw new IOException("파일을 읽을 수 없음: " + path, e);
+            }
+            var old = ReadV2(data);
+            byte major = old?.Major == 4 ? (byte)4 : (byte)3;
+            var frames = old != null && (old.Major == 3 || old.Major == 4)
+                ? old.Frames.Where(f => !values.ContainsKey(f.Id)).ToList()
+                : new List<RawFrame>();
+            int at = 0;
+            foreach (var kv in values)
+            {
+                if (string.IsNullOrEmpty(kv.Value)) continue;
+                frames.Insert(at++, new RawFrame(kv.Key, new byte[] { 0, 0 }, EncodeText(kv.Value, major)));
+            }
+            var body = new List<byte>();
+            foreach (var f in frames)
+            {
+                body.AddRange(Encoding.UTF8.GetBytes(f.Id).Take(4));
+                body.AddRange(major == 4 ? ToSyncsafe(f.Content.Length) : ToBE32(f.Content.Length));
+                body.AddRange(f.Flags.Length == 2 ? f.Flags : new byte[] { 0, 0 });
+                body.AddRange(f.Content);
+            }
+            body.AddRange(new byte[1024]);
+            var output = new List<byte> { 0x49, 0x44, 0x33, major, 0, 0 };
+            output.AddRange(ToSyncsafe(body.Count));
+            output.AddRange(body);
+            int audioStart = Math.Min(old?.TotalLength ?? 0, data.Length);
+            output.AddRange(data.Skip(audioStart));
+            Util.WriteAtomic(path, output.ToArray());
+        }
+
+        /// 프레임 하나의 텍스트(없으면 "")
+        public static string FrameText(string path, string id)
+        {
+            byte[] head;
+            try
+            {
+                using (var fs = File.OpenRead(path))
+                {
+                    var h = new byte[10];
+                    if (fs.Read(h, 0, 10) < 10 || h[0] != 0x49 || h[1] != 0x44 || h[2] != 0x33) return "";
+                    int size = Syncsafe(h[6], h[7], h[8], h[9]) + 10;
+                    head = new byte[Math.Min(size, (int)fs.Length)];
+                    fs.Position = 0;
+                    fs.Read(head, 0, head.Length);
+                }
+            }
+            catch { return ""; }
+            var tag = ReadV2(head);
+            var f = tag?.Frames.FirstOrDefault(x => x.Id == id);
+            return f == null ? "" : DecodeText(f.Content);
+        }
+
         internal static byte[] EncodeText(string s, byte major)
         {
             if (major == 4) return new byte[] { 3 }.Concat(Encoding.UTF8.GetBytes(s)).ToArray();

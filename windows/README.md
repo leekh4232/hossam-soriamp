@@ -2,7 +2,7 @@
 
 Windows 10·11에서 돌아가는 SoriAmp입니다. macOS판과 기능이 같고, 기능 소개는 [저장소의 README](../README.md)에 있습니다.
 
-실행 파일은 300KB 남짓입니다. Windows에 기본으로 들어 있는 .NET Framework 4.8을 쓰기 때문에 런타임을 따로 설치하거나 함께 넣지 않습니다.
+실행 파일은 500KB 남짓입니다. Windows에 기본으로 들어 있는 .NET Framework 4.8을 쓰기 때문에 런타임을 따로 설치하거나 함께 넣지 않습니다.
 
 ## 설치
 
@@ -25,6 +25,7 @@ winget install Gyan.FFmpeg
 ```
 
 - 설치한 뒤에는 SoriAmp를 다시 켭니다.
+- 유튜브 받기도 ffmpeg로 mp3를 만들고 태그를 씁니다.
 - yt-dlp와 deno는 SoriAmp가 처음 켤 때 `%APPDATA%\SoriAmp\bin`에 알아서 받습니다.
 
 ## 사용법
@@ -46,6 +47,7 @@ winget install Gyan.FFmpeg
 | `Ctrl+Shift+O` | 폴더 열기 |
 | `Ctrl+L` | 파일 추가 |
 | `Ctrl+U` | 주소 열기(유튜브·라디오) |
+| `Ctrl+D` | 유튜브 받기 |
 | `Ctrl+Shift+R` | 라디오 찾기 |
 | `Ctrl+S` | 재생목록 저장 |
 | `Ctrl+I` | 파일 정보 |
@@ -92,6 +94,31 @@ Last.fm은 앱마다 API 키를 따로 받아야 해서 직접 만든 키를 넣
 - 음악 파일을 오른쪽 클릭해 "연결 프로그램"에서 SoriAmp를 고를 수 있습니다. 기본 앱은 바꾸지 않으며 환경설정 › 화면에서 등록을 끌 수 있습니다.
 - 명령 프롬프트에서는 `SoriAmp.exe <파일, 폴더 또는 주소>`로 바로 재생할 수 있습니다. SoriAmp가 이미 켜져 있으면 그 창에서 재생합니다.
 
+### 유튜브 받기
+
+`Ctrl+D`나 메뉴의 "유튜브 받기"로 엽니다. 창의 색은 Windows 앱 모드(밝게·어둡게)를 따르며 창 오른쪽 위 [도구] 메뉴에서 고정할 수 있습니다.
+
+1. 위 칸에 주소를 붙여 넣고 Enter를 누르거나 브라우저 주소를 창에 끌어다 놓습니다.
+2. 목록에서 항목을 고르면 오른쪽 "항목 설정"에서 형식, 화질, 저장 이름, 챕터 처리를 바꿉니다. 여러 항목을 고르면 함께 바뀝니다.
+3. "저장" 탭에서 저장 방식(각각·병합·앨범)과 폴더를 정합니다.
+4. [받기 시작]을 누릅니다. 받는 동안 창을 닫아도 트레이의 SoriAmp가 이어서 받습니다.
+
+- 로봇 확인이나 연령 제한으로 막히는 영상은 "로그인 정보"에서 유튜브에 로그인한 브라우저를 고르면 받을 수 있습니다.
+- 챕터별 mp3에 뒤쪽 반복 구간이 큰 파일로 섞여 나오는 영상이 있습니다. "받은 뒤 에이전트로 자동 정리"를 켜면 설치된 Claude Code·Codex·Gemini CLI가 앨범 폴더에서 그 파일을 지우고 번호를 다시 매깁니다.
+
+### AI 에이전트 연결
+
+SoriAmp는 MCP 서버를 함께 담고 있습니다. Claude Code에서는 아래처럼 한 번 등록합니다. 경로는 SoriAmp를 둔 곳으로 바꿉니다.
+
+```powershell
+claude mcp add soriamp -s user -- "C:\Users\<이름>\Apps\SoriAmp\SoriAmp.exe" mcp
+```
+
+- 다른 에이전트도 같은 명령(`SoriAmp.exe mcp`)을 stdio MCP 서버로 등록하면 됩니다.
+- 도구는 `status`, `playback`, `seek`, `set`, `open`, `playlist`, `play_index`, `show`, `download`, `download_start`, `download_status`, `download_stop`, `download_clear`입니다.
+- `download`는 부를 때마다 저장 방식을 정합니다. 정하지 않으면 각각 저장하고, 폴더를 정하지 않으면 받기 창에서 고른 폴더에 저장합니다.
+- 에이전트가 받기를 시작하면 받기 창이 열려 진행을 함께 볼 수 있습니다.
+
 ### 설정 위치
 
 설정, 마지막 재생목록, 내려받은 도구는 `%APPDATA%\SoriAmp`에 있습니다. 이 폴더를 지우면 처음 상태로 돌아갑니다.
@@ -118,3 +145,6 @@ powershell -ExecutionPolicy Bypass -File windows\Scripts\build.ps1 -Version 0.2.
 - `src/App/Audio`: WASAPI 출력, Media Foundation 디코더, ffmpeg 스트림, yt-dlp 연동입니다.
 - `src/App/UI`: 화면입니다. 모든 요소를 코드로 그리고, Pretendard 글꼴은 GDI로 그립니다.
 - `src/App`: 재생 제어, 설정, Last.fm, 지금 재생 중(SMTC), 자동 업데이트, 프로그램 시작입니다.
+- `src/App/Download`: 유튜브 받기 엔진(yt-dlp로 받기, ffmpeg로 변환·분할·병합, 앨범 태그)입니다. 이름 정리와 챕터 읽기는 `src/Core/DownloadText.cs`에 있습니다.
+- `src/App/UI/Tube`: 유튜브 받기 창의 부품(카드, 단추, 목록 표)입니다. 밝은·어두운 테마를 따로 정해 두었습니다.
+- `src/App/Remote`: MCP 서버(`SoriAmp.exe mcp`)와 앱 안의 제어 통로(이름 있는 파이프)입니다.

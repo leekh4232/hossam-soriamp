@@ -27,6 +27,12 @@ namespace SoriAmp
         [STAThread]
         static void Main(string[] argv)
         {
+            // AI 에이전트용 MCP 서버: 화면 없이 표준 입출력으로 돌고, 실행 중인 앱에 명령을 넘김
+            if (argv.Length > 0 && argv[0] == "mcp")
+            {
+                Environment.Exit(Remote.McpServer.Run());
+                return;
+            }
             // 업데이트 뒤 다시 켤 때: 앞선 프로세스가 끝나기를 기다림
             foreach (var a in argv.Where(a => a.StartsWith("--wait-pid=")))
             {
@@ -70,6 +76,7 @@ namespace SoriAmp
             TrayIcon.Setup();
             WindowManager.Shared.ShowSecondary();
             ipc = new IpcWindow();
+            Remote.ControlServer.Start();
             if (OpenWithEnabled) Register();
             if (items.Count > 0) PlayerController.Shared.Add(items, true);
             WindowManager.Shared.BringAllToFront();

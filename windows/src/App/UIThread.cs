@@ -11,6 +11,22 @@ namespace SoriAmp
         /// 화면 스레드에서 한 번 부름(창을 만든 뒤)
         public static void Init() => context = SynchronizationContext.Current;
 
+        /// 화면 스레드에서 돌리고 결과를 기다림. 화면 스레드에서 부르면 바로 돌림
+        public static T Invoke<T>(Func<T> f)
+        {
+            var c = context;
+            if (c == null || SynchronizationContext.Current == c) return f();
+            T value = default(T);
+            Exception error = null;
+            c.Send(_ =>
+            {
+                try { value = f(); }
+                catch (Exception e) { error = e; }
+            }, null);
+            if (error != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error).Throw();
+            return value;
+        }
+
         public static void Post(Action a)
         {
             var c = context;

@@ -74,7 +74,7 @@ if (Test-Path -LiteralPath $Out) { Remove-Item -LiteralPath $Out -Recurse -Force
 $refs = @(
     "System.Web.Extensions.dll", "System.IO.Compression.dll", "System.IO.Compression.FileSystem.dll", "System.Windows.Forms.dll",
     "System.Drawing.dll", "System.Runtime.InteropServices.RuntimeInformation.dll", "System.Runtime.dll",
-    "System.Runtime.InteropServices.WindowsRuntime.dll"
+    "System.Runtime.InteropServices.WindowsRuntime.dll", "Microsoft.VisualBasic.dll"
 ) | ForEach-Object { "-r:" + (Join-Path $fw $_) }
 $refs += @("Windows.Media.winmd", "Windows.Foundation.winmd", "Windows.Storage.winmd") | ForEach-Object { "-r:" + (Join-Path $winmd $_) }
 $exe = Join-Path $Out "SoriAmp.exe"
