@@ -1,6 +1,10 @@
 import AppKit
 import SwiftUI
 
+/// macOS 27 SDK는 @State를 매크로로 풀어서 Xcode 없이 Command Line Tools만 있으면 플러그인을 못 찾음
+/// 별칭으로 부르면 매크로 대신 속성 래퍼가 쓰여 두 환경에서 모두 컴파일됨
+typealias ViewState<Value> = SwiftUI.State<Value>
+
 // 유튜브 받기 창의 부품. Windows판(Tube/TubeKit.cs)과 같은 색·크기·둥근 모서리로 그림
 // 크기는 포인트 단위(Windows판의 96 DPI 픽셀 값과 같은 숫자), 글꼴은 시스템 글꼴 13pt
 
@@ -127,7 +131,7 @@ struct TubeButton: View {
     let action: () -> Void
     @Environment(\.tube) private var P
     @Environment(\.isEnabled) private var enabled
-    @State private var hover = false
+    @ViewState private var hover = false
 
     init(_ title: String, _ kind: TubeKind = .normal, minWidth: CGFloat = 0, action: @escaping () -> Void) {
         self.title = title
@@ -218,7 +222,7 @@ struct TubeTabs: View {
     let titles: [String]
     @Binding var selected: Int
     @Environment(\.tube) private var P
-    @State private var hot: Int?
+    @ViewState private var hot: Int?
 
     var body: some View {
         HStack(spacing: 0) {
@@ -344,7 +348,7 @@ struct TubeDropdown: View {
     let onPick: (Int) -> Void
     @Environment(\.tube) private var P
     @Environment(\.isEnabled) private var enabled
-    @State private var hover = false
+    @ViewState private var hover = false
 
     var body: some View {
         Button {
@@ -406,7 +410,7 @@ struct TubeCheck: View {
     let onToggle: (Bool) -> Void
     @Environment(\.tube) private var P
     @Environment(\.isEnabled) private var enabled
-    @State private var hover = false
+    @ViewState private var hover = false
 
     var body: some View {
         HStack(spacing: 8) {
@@ -428,7 +432,7 @@ struct RadioCard: View {
     let onPick: () -> Void
     @Environment(\.tube) private var P
     @Environment(\.isEnabled) private var enabled
-    @State private var hover = false
+    @ViewState private var hover = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 9) {

@@ -33,7 +33,11 @@ enum ControlServer {
                     if errno == EINTR { continue }
                     break
                 }
-                Socket.noSigPipe(c)
+                // 상대가 벌써 끊었으면 실패함. 그대로 답을 쓰면 SIGPIPE로 앱이 죽으므로 버림
+                guard Socket.noSigPipe(c) else {
+                    close(c)
+                    continue
+                }
                 DispatchQueue.global(qos: .userInitiated).async { serve(c) }
             }
         }
@@ -80,9 +84,10 @@ enum Socket {
         return addr
     }
 
-    static func noSigPipe(_ fd: Int32) {
+    @discardableResult
+    static func noSigPipe(_ fd: Int32) -> Bool {
         var one: Int32 = 1
-        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
+        return setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size)) == 0
     }
 
     /// 듣는 소켓을 만듦. 실패하면 nil
@@ -419,6 +424,7 @@ enum Commands {
             if !notReady.isEmpty { report["note"] = "\(notReady.count)개는 아직 정보를 가져오는 중. 끝나면 download_start로 받음" }
             if !start || ready.isEmpty {
                 report["started"] = false
+                d.notify()  // 바꾼 저장 설정이 열려 있는 받기 창에도 보이게
                 return report
             }
             // 이번 항목만 받음: 다른 항목은 체크를 풀어 둠

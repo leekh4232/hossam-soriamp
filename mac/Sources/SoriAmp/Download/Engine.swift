@@ -402,7 +402,9 @@ enum Engine {
             a += ["-map", "\(coverAt):0", "-c:v", "copy", "-disposition:v:0", "attached_pic",
                   "-metadata:s:v", "title=Album cover", "-metadata:s:v", "comment=Cover (front)"]
         }
-        a += ["-map_metadata", "-1", "-map_chapters", metaAt > 0 ? String(metaAt) : "-1"]
+        // 원본 태그는 버림. -1로 끄면 챕터 제목까지 지워지므로, 챕터가 있으면 전역 태그가 없는 챕터 파일에서 가져오게 함
+        let from = metaAt > 0 ? String(metaAt) : "-1"
+        a += ["-map_metadata", from, "-map_chapters", from]
         a += mp3Encode
         a += ["-id3v2_version", "3", "-write_id3v1", "0"]
         func meta(_ k: String, _ v: String?) {

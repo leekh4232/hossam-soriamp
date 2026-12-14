@@ -14,6 +14,8 @@ final class Downloads {
     private(set) var items: [DownloadItem] = []
     var options = JobOptions()
     private(set) var current: JobRunner?
+    /// 받는 중인 작업 스레드가 반쪽 파일까지 정리하고 끝나면 신호를 보냄
+    private var workerDone = DispatchSemaphore(value: 0)
     var running: Bool { current != nil }
     private(set) var lastResult: JobResult?
     private(set) var lastItems: [DownloadItem] = []
@@ -288,8 +290,11 @@ final class Downloads {
         current = run
         cleanupFolder = nil
         addLog("받기 시작: \(list.count)개 · 저장 방식 \(options.save) · \(options.outDir)")
+        let ended = DispatchSemaphore(value: 0)
+        workerDone = ended
         let t = Thread {
             let result = run.run()
+            ended.signal()
             DispatchQueue.main.async { self.done(run, result) }
         }
         t.name = "download"
@@ -313,6 +318,13 @@ final class Downloads {
         addLog("[중지] 진행 중인 작업을 멈춥니다…")
         c.ctx.cancel()
         notify()
+    }
+
+    /// 앱을 끝낼 때: 바로 끝내면 yt-dlp·ffmpeg와 임시 폴더가 남으므로 정리가 끝날 때까지 잠깐 기다림
+    func stopForQuit() {
+        guard running else { return }
+        stop()
+        _ = workerDone.wait(timeout: .now() + 5)
     }
 
     private func done(_ run: JobRunner, _ result: JobResult) {

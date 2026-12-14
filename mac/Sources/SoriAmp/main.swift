@@ -54,7 +54,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         PlayerController.shared.save()
         WindowManager.shared.save()
         StatusItem.shared.remove()
-        Downloads.shared.stop()
+        Downloads.shared.stopForQuit()
         ControlServer.stop()
         // 바꿔 둔 출력 장치 샘플레이트를 원래대로
         OutputDevice.restoreOriginal()
