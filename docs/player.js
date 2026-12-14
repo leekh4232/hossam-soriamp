@@ -350,7 +350,7 @@ player.addEventListener('click', (e) => {
   const win = e.target.parentElement, k = win.clientWidth / 275, x = e.offsetX / k, y = e.offsetY / k;
   const hit = (r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
   const only = win === wins.main.el ? [L.options, L.minimize, L.close, L.clutter, ...(s.shadeMain
-    ? [S.transport.eject, S.transport.download] : [L.transport.eject, L.transport.download])]
+    ? [S.transport.eject, S.transport.download, S.transport.mcp] : [L.transport.eject, L.transport.download, L.transport.mcp])]
     : win === wins.eq.el ? [E.auto] : [{ x: 14, y: P.h - 30, w: 240, h: 24 }];
   if (only.some(hit)) { flash('이 단추는 앱에서만 움직입니다'); paint('main'); }
 });

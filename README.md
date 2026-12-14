@@ -20,7 +20,8 @@ SoriAmp에는 MCP 서버가 들어 있습니다. MCP는 AI 프로그램이 다�
 
 - AI 프로그램이 `SoriAmp mcp`(Windows는 `SoriAmp.exe mcp`)를 실행하면, 이 서버가 켜져 있는 SoriAmp에 명령을 넘깁니다. 앱이 꺼져 있으면 켠 뒤 넘깁니다.
 - Claude Code와 Codex처럼 명령으로 실행하는 MCP 서버(stdio 방식)를 등록할 수 있는 AI 프로그램에서 씁니다.
-- 처음 한 번만 등록하면 됩니다. 방법은 [macOS판 안내](mac/README.md#ai-에이전트-연결)와 [Windows판 안내](windows/README.md#ai-에이전트-연결)에 있습니다.
+- 처음 한 번만 등록하면 됩니다. 메인 창의 AI 연결 버튼(내려받기 버튼 오른쪽의 플러그 모양)을 누르고 Claude Code나 Codex 옆의 [등록]을 누릅니다. 등록한 뒤 새로 여는 AI 대화부터 쓸 수 있습니다.
+- 명령으로 직접 등록하는 방법은 [macOS판 안내](mac/README.md#ai-에이전트-연결)와 [Windows판 안내](windows/README.md#ai-에이전트-연결)에 있습니다.
 
 ### AI 사용량 비교
 
@@ -106,7 +107,8 @@ SoriAmp는 원음을 바꾸지 않고 내보내는 것을 가장 먼저 생각�
 
 할 수 있는 일과 사용량 비교는 [AI로 쓰기](#ai로-쓰기)에 있습니다.
 
-- 등록 방법과 도구 목록은 [macOS판 안내](mac/README.md#ai-에이전트-연결)와 [Windows판 안내](windows/README.md#ai-에이전트-연결)에 있습니다.
+- 메인 창의 AI 연결 버튼이나 메뉴의 "AI 연결 (MCP 등록)"으로 Claude Code와 Codex에 등록합니다.
+- 자세한 등록 방법과 도구 목록은 [macOS판 안내](mac/README.md#ai-에이전트-연결)와 [Windows판 안내](windows/README.md#ai-에이전트-연결)에 있습니다.
 - 명령은 지금 로그인한 사용자만 열 수 있는 통로로만 오갑니다.
 
 ### 시각화와 테마

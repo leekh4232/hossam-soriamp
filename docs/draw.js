@@ -27,16 +27,16 @@ export const L = {
   seek: R(16, 72, 248, 10),
   transport: {
     prev: R(16, 88, 23, 18), play: R(39, 88, 23, 18), pause: R(62, 88, 23, 18), stop: R(85, 88, 23, 18),
-    next: R(108, 88, 22, 18), eject: R(136, 89, 22, 16), download: R(158, 89, 22, 16),
+    next: R(108, 88, 22, 18), eject: R(133, 89, 20, 16), download: R(153, 89, 20, 16), mcp: R(173, 89, 20, 16),
   },
-  shuffle: R(184, 89, 39, 15), repeat: R(224, 89, 24, 15), logo: R(249, 89, 16, 16), grip: R(265, 106, 10, 10),
+  shuffle: R(195, 89, 34, 15), repeat: R(230, 89, 20, 15), logo: R(250, 89, 15, 16), grip: R(265, 106, 10, 10),
 };
 // 접은 메인 창 배치 (MainView.S)
 export const S = {
-  title: R(18, 2, 96, 10), time: R(116, 2, 40, 10), seek: R(223, 4, 19, 6),
+  title: R(18, 2, 87, 10), time: R(107, 2, 40, 10), seek: R(223, 4, 19, 6),
   transport: {
-    prev: R(159, 3, 8, 8), play: R(168, 3, 8, 8), pause: R(177, 3, 8, 8), stop: R(186, 3, 8, 8),
-    next: R(195, 3, 8, 8), eject: R(204, 3, 8, 8), download: R(213, 3, 8, 8),
+    prev: R(150, 3, 8, 8), play: R(159, 3, 8, 8), pause: R(168, 3, 8, 8), stop: R(177, 3, 8, 8),
+    next: R(186, 3, 8, 8), eject: R(195, 3, 8, 8), download: R(204, 3, 8, 8), mcp: R(213, 3, 8, 8),
   },
 };
 // 이퀄라이저 창 배치 (EQView.L)
@@ -196,6 +196,13 @@ export function painter(ctx, K) {
         bar(x, Y - w * 0.16, w, w * 0.16);
         bar(x, Y - w * 0.4, w * 0.14, w * 0.4);
         bar(X - w * 0.14, Y - w * 0.4, w * 0.14, w * 0.4);
+        break;
+      case 'mcp':
+        bar(x + w * 0.22, y, w * 0.14, w * 0.3);
+        bar(X - w * 0.36, y, w * 0.14, w * 0.3);
+        bar(x + w * 0.06, y + w * 0.3, w * 0.88, w * 0.16);
+        poly([[x + w * 0.16, y + w * 0.46], [X - w * 0.16, y + w * 0.46], [X - w * 0.32, y + w * 0.74], [x + w * 0.32, y + w * 0.74]], c);
+        bar(mx - w * 0.07, y + w * 0.74, w * 0.14, w * 0.26);
     }
   };
 
@@ -364,7 +371,7 @@ export function drawMain(g, t, s) {
     toggle(L.repeat, 'REP', s.repeat, t);
     for (const [id, r] of Object.entries(L.transport)) {
       button(r, t, s.pressed === id);
-      const z = id === 'eject' || id === 'download' ? 6.5 : 7;
+      const z = ['eject', 'download', 'mcp'].includes(id) ? 6.5 : 7;
       icon(id, R(r.x + (r.w - z) / 2, r.y + (r.h - z) / 2, z, z), t.buttonText);
     }
     // 로고: 동심원 음파
