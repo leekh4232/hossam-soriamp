@@ -489,3 +489,64 @@ private func tracks(_ n: Int) -> [Track] {
         #expect(try Data(contentsOf: url).dropFirst(10).contains(0xFB), "오디오 보존")
     }
 }
+
+struct McpSetupTests {
+    private let app = "/Applications/SoriAmp.app/Contents/MacOS/SoriAmp"
+
+    private func claude(_ entry: String) -> McpState {
+        McpSetup.claudeState(config: Data(#"{"numStartups":3,"mcpServers":{"other":{"command":"x"},\#(entry)}}"#.utf8), app: app)
+    }
+
+    @Test func 클로드_상태() {
+        #expect(McpSetup.claudeState(config: nil, app: app) == .notRegistered)
+        #expect(McpSetup.claudeState(config: Data("{}".utf8), app: app) == .notRegistered)
+        #expect(claude(#""soriamp2":{"command":"x"}"#) == .notRegistered)
+        #expect(claude(#""soriamp":{"type":"stdio","command":"\#(app)","args":["mcp"],"env":{}}"#) == .registered)
+        #expect(claude(#""soriamp":{"command":"/옛 위치/SoriAmp","args":["mcp"]}"#) == .different("/옛 위치/SoriAmp mcp"))
+        #expect(claude(#""soriamp":{"command":"\#(app)"}"#) == .different(app), "mcp 인수가 없으면 앱만 켜짐")
+        #expect(claude(#""soriamp":{"type":"http","url":"http://localhost:1"}"#) == .different("http://localhost:1"))
+        guard case .unknown = McpSetup.claudeState(config: Data("{깨짐".utf8), app: app) else { Issue.record("깨진 설정"); return }
+    }
+
+    @Test func 코덱스_상태() {
+        func state(_ status: Int32, _ out: String, _ err: String = "") -> McpState {
+            McpSetup.codexState(status: status, stdout: Data(out.utf8), stderr: err, app: app)
+        }
+        func entry(_ command: String, _ enabled: Bool) -> String {
+            #"{"name":"soriamp","enabled":\#(enabled),"transport":{"type":"stdio","command":"\#(command)","args":["mcp"],"env":null}}"#
+        }
+        #expect(state(1, "", "Error: No MCP server named 'soriamp' found.\n") == .notRegistered)
+        #expect(state(1, "", "Error: failed\n\n  Caused by: x\n") == .unknown("Error: failed\nCaused by: x"))
+        #expect(state(0, entry(app, true)) == .registered)
+        #expect(state(0, entry("/x/SoriAmp", true)) == .different("/x/SoriAmp mcp"))
+        #expect(state(0, entry(app, false)) == .different(app + " mcp (꺼져 있음)"))
+        #expect(state(0, "?") == .unknown("Codex의 답을 읽을 수 없음"))
+    }
+
+    @Test func 등록_명령() {
+        #expect(McpSetup.addArgs(.claude, app: app) == ["mcp", "add", "soriamp", "-s", "user", "--", app, "mcp"])
+        #expect(McpSetup.addArgs(.codex, app: app) == ["mcp", "add", "soriamp", "--", app, "mcp"])
+        #expect(McpSetup.removeArgs(.claude) == ["mcp", "remove", "soriamp", "-s", "user"])
+        #expect(McpSetup.removeArgs(.codex) == ["mcp", "remove", "soriamp"])
+        #expect(McpSetup.shellLine(.claude, McpSetup.addArgs(.claude, app: app)) == "claude mcp add soriamp -s user -- \(app) mcp")
+        #expect(McpSetup.shellLine(.codex, McpSetup.addArgs(.codex, app: "/A b/It's")) == #"codex mcp add soriamp -- '/A b/It'\''s' mcp"#)
+        let old = Data(#"{"mcpServers":{"soriamp":{"command":"/x"}}}"#.utf8)
+        #expect(McpSetup.claudeRestoreArgs(config: old) == ["mcp", "add-json", "soriamp", #"{"command":"/x"}"#, "-s", "user"])
+        #expect(McpSetup.claudeRestoreArgs(config: Data("{}".utf8)) == nil)
+    }
+
+    @Test func 실행파일_찾기와_임시위치() {
+        let dirs = McpSetup.searchDirs(home: "/h", path: "/usr/bin:/opt/homebrew/bin", nodeVersions: ["v9.1.0", "v22.3.0"])
+        #expect(dirs.prefix(3) == ["/usr/bin", "/opt/homebrew/bin", "/h/.local/bin"])
+        #expect(dirs.filter { $0 == "/opt/homebrew/bin" }.count == 1)
+        #expect(dirs.suffix(2) == ["/h/.nvm/versions/node/v22.3.0/bin", "/h/.nvm/versions/node/v9.1.0/bin"], "새 node 먼저")
+        let there: Set = ["/h/.local/bin/claude", "/h/.bun/bin/claude"]
+        #expect(McpSetup.find("claude", in: dirs, isExecutable: there.contains) == "/h/.local/bin/claude")
+        #expect(McpSetup.find("codex", in: dirs, isExecutable: there.contains) == nil)
+        #expect(!McpSetup.isTemporary(app, tempDir: "/var/folders/ab/T/"))
+        #expect(!McpSetup.isTemporary("/Users/a/tmp/SoriAmp", tempDir: ""))
+        #expect(McpSetup.isTemporary("/private/var/folders/ab/X/AppTranslocation/1-2/d/SoriAmp.app/Contents/MacOS/SoriAmp", tempDir: ""))
+        #expect(McpSetup.isTemporary("/private/tmp/SoriAmp.app/Contents/MacOS/SoriAmp", tempDir: ""))
+        #expect(McpSetup.isTemporary("/my/temp/SoriAmp", tempDir: "/my/temp/"))
+    }
+}

@@ -58,6 +58,7 @@ enum Menus {
         m.addItem(submenu("재생", playbackItems()))
         m.addItem(submenu("출력 장치", outputItems()))
         m.addItem(ActionItem("항상 위에", checked: wm.alwaysOnTop) { wm.setAlwaysOnTop(!wm.alwaysOnTop) })
+        m.addItem(ActionItem("AI 연결 (MCP 등록)…") { McpPanel.show() })
         m.addItem(ActionItem("환경설정…") { PreferencesWindow.show() })
         m.addItem(.separator())
         m.addItem(ActionItem("메뉴 막대로 숨기기") { wm.hideToTray() })
@@ -96,6 +97,7 @@ enum Menus {
             ActionItem("주소 열기 (유튜브·라디오)…", front { URLPanel.show() }),
             ActionItem("유튜브 받기…", front { DownloadWindow.show() }),
             ActionItem("가사", front { LyricsPanel.show() }),
+            ActionItem("AI 연결 (MCP 등록)…", front { McpPanel.show() }),
             ActionItem("환경설정…", front { PreferencesWindow.show() }),
             .separator(),
             wm.inTray ? ActionItem("SoriAmp 창 열기") { wm.bringAllToFront() }
@@ -371,6 +373,7 @@ enum Menus {
             ActionItem("업데이트 확인…") { AppUpdater.check(userInitiated: true) },
             .separator(),
             ActionItem("환경설정…", key: ",") { PreferencesWindow.show() },
+            ActionItem("AI 연결 (MCP 등록)…") { McpPanel.show() },
             .separator(),
             NSMenuItem(title: "SoriAmp 가리기", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h"),
             .separator(),

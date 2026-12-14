@@ -507,7 +507,7 @@ namespace SoriAmp.UI
 
         // MARK: 재생 조작 아이콘
 
-        public enum Glyph { Previous, Play, Pause, Stop, Next, Eject, Download }
+        public enum Glyph { Previous, Play, Pause, Stop, Next, Eject, Download, Connect }
 
         public static void DrawIcon(Glyph kind, RectangleF r, Color c)
         {
@@ -556,6 +556,18 @@ namespace SoriAmp.UI
                         G.FillRectangle(b, box.Left, box.Bottom - w * 0.16f, w, w * 0.16f);
                         G.FillRectangle(b, box.Left, box.Bottom - w * 0.4f, w * 0.14f, w * 0.4f);
                         G.FillRectangle(b, box.Right - w * 0.14f, box.Bottom - w * 0.4f, w * 0.14f, w * 0.4f);
+                        break;
+                    case Glyph.Connect:
+                        // 전기 플러그: 두 갈래 핀, 몸통, 줄
+                        G.FillRectangle(b, box.Left + w * 0.22f, box.Top, w * 0.14f, w * 0.3f);
+                        G.FillRectangle(b, box.Right - w * 0.36f, box.Top, w * 0.14f, w * 0.3f);
+                        G.FillRectangle(b, box.Left + w * 0.06f, box.Top + w * 0.3f, w * 0.88f, w * 0.16f);
+                        G.FillPolygon(b, new[]
+                        {
+                            new PointF(box.Left + w * 0.16f, box.Top + w * 0.46f), new PointF(box.Right - w * 0.16f, box.Top + w * 0.46f),
+                            new PointF(box.Right - w * 0.32f, box.Top + w * 0.74f), new PointF(box.Left + w * 0.32f, box.Top + w * 0.74f),
+                        });
+                        G.FillRectangle(b, box.MidX() - w * 0.07f, box.Top + w * 0.74f, w * 0.14f, w * 0.26f);
                         break;
                 }
             }

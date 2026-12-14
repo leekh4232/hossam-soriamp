@@ -35,12 +35,13 @@ final class MainView: BaseView {
             ("pause", .pause, CGRect(x: 62, y: 88, width: 23, height: 18)),
             ("stop", .stop, CGRect(x: 85, y: 88, width: 23, height: 18)),
             ("next", .next, CGRect(x: 108, y: 88, width: 22, height: 18)),
-            ("eject", .eject, CGRect(x: 136, y: 89, width: 22, height: 16)),
-            ("download", .download, CGRect(x: 158, y: 89, width: 22, height: 16)),
+            ("eject", .eject, CGRect(x: 133, y: 89, width: 20, height: 16)),
+            ("download", .download, CGRect(x: 153, y: 89, width: 20, height: 16)),
+            ("mcp", .connect, CGRect(x: 173, y: 89, width: 20, height: 16)),
         ]
-        static let shuffle = CGRect(x: 184, y: 89, width: 39, height: 15)
-        static let repeatButton = CGRect(x: 224, y: 89, width: 24, height: 15)
-        static let logo = CGRect(x: 249, y: 89, width: 16, height: 16)
+        static let shuffle = CGRect(x: 195, y: 89, width: 34, height: 15)
+        static let repeatButton = CGRect(x: 230, y: 89, width: 20, height: 15)
+        static let logo = CGRect(x: 250, y: 89, width: 15, height: 16)
         static let grip = CGRect(x: 265, y: 106, width: 10, height: 10)
         static let clutterLetters = ["O", "A", "I", "D", "V"]
         static let thumbW: CGFloat = 14
@@ -49,16 +50,17 @@ final class MainView: BaseView {
 
     // 접힌(한 줄) 상태의 배치
     private enum S {
-        static let title = CGRect(x: 18, y: 2, width: 96, height: 10)
-        static let time = CGRect(x: 116, y: 2, width: 40, height: 10)
+        static let title = CGRect(x: 18, y: 2, width: 87, height: 10)
+        static let time = CGRect(x: 107, y: 2, width: 40, height: 10)
         static let transport: [(String, Draw.Icon, CGRect)] = [
-            ("prev", .previous, CGRect(x: 159, y: 3, width: 8, height: 8)),
-            ("play", .play, CGRect(x: 168, y: 3, width: 8, height: 8)),
-            ("pause", .pause, CGRect(x: 177, y: 3, width: 8, height: 8)),
-            ("stop", .stop, CGRect(x: 186, y: 3, width: 8, height: 8)),
-            ("next", .next, CGRect(x: 195, y: 3, width: 8, height: 8)),
-            ("eject", .eject, CGRect(x: 204, y: 3, width: 8, height: 8)),
-            ("download", .download, CGRect(x: 213, y: 3, width: 8, height: 8)),
+            ("prev", .previous, CGRect(x: 150, y: 3, width: 8, height: 8)),
+            ("play", .play, CGRect(x: 159, y: 3, width: 8, height: 8)),
+            ("pause", .pause, CGRect(x: 168, y: 3, width: 8, height: 8)),
+            ("stop", .stop, CGRect(x: 177, y: 3, width: 8, height: 8)),
+            ("next", .next, CGRect(x: 186, y: 3, width: 8, height: 8)),
+            ("eject", .eject, CGRect(x: 195, y: 3, width: 8, height: 8)),
+            ("download", .download, CGRect(x: 204, y: 3, width: 8, height: 8)),
+            ("mcp", .connect, CGRect(x: 213, y: 3, width: 8, height: 8)),
         ]
         static let seek = CGRect(x: 223, y: 4, width: 19, height: 6)
     }
@@ -297,7 +299,7 @@ final class MainView: BaseView {
     private func drawTransport(_ t: Theme) {
         for (id, icon, r) in L.transport {
             Draw.button(r, t, pressed: isPressed(id))
-            let s: CGFloat = id == "eject" || id == "download" ? 6.5 : 7
+            let s: CGFloat = ["eject", "download", "mcp"].contains(id) ? 6.5 : 7
             Draw.icon(icon, in: CGRect(x: r.midX - s / 2, y: r.midY - s / 2, width: s, height: s), t.buttonText.ns)
         }
     }
@@ -366,6 +368,15 @@ final class MainView: BaseView {
     }
 
     private func rect(_ id: String) -> CGRect? { hitAreas.first { $0.0 == id }?.1 }
+
+    private let mcpTip: NSString = "AI 연결 (MCP 등록)"  // addToolTip은 owner를 붙잡아 두지 않으므로 들고 있음
+
+    /// 배율을 바꾸거나 접으면 창 크기가 바뀌므로 그때마다 도움말 자리를 다시 잡음
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        removeAllToolTips()
+        if let r = rect("mcp") { addToolTip(viewRect(r), owner: mcpTip, userData: nil) }
+    }
 
     override func controlDown(_ p: CGPoint, _ e: NSEvent) -> Bool {
         guard let (id, _) = hitAreas.first(where: { $0.1.contains(p) }) else { return false }
@@ -455,6 +466,7 @@ final class MainView: BaseView {
         case "next": controller.transportButton(next: true, clickCount: e.clickCount)
         case "eject": Menus.openFiles(replace: true)
         case "download": DownloadWindow.show()
+        case "mcp": McpPanel.show()
         case "eqbtn": wm.toggleVisible(.eq)
         case "plbtn": wm.toggleVisible(.playlist)
         case "shuffle": controller.shuffle.toggle()

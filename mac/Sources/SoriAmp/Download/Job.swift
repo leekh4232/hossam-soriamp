@@ -487,28 +487,12 @@ enum AgentCleanup {
         prompt.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " ")
     }
 
-    /// Finder에서 띄운 앱은 PATH가 짧아서 흔한 설치 위치를 직접 살펴봄
-    private static func searchDirs() -> [String] {
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        var dirs = (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").map(String.init)
-        dirs += ["\(home)/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", "\(home)/.npm-global/bin",
-                 "\(home)/.claude/local", "\(home)/.volta/bin", "\(home)/.bun/bin"]
-        // nvm으로 깐 node의 npm 전역 bin
-        let nvm = "\(home)/.nvm/versions/node"
-        for v in ((try? FileManager.default.contentsOfDirectory(atPath: nvm)) ?? []).sorted().reversed() {
-            dirs.append("\(nvm)/\(v)/bin")
-        }
-        var seen = Set<String>()
-        return dirs.filter { !$0.isEmpty && seen.insert($0).inserted }
-    }
-
     static func exePath(_ key: String) -> String? {
         guard let a = agents.first(where: { $0.key == key }) else { return nil }
-        for d in searchDirs() {
-            let f = (d as NSString).appendingPathComponent(a.exe)
-            if FileManager.default.isExecutableFile(atPath: f) { return f }
-        }
-        return nil
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let nodes = (try? FileManager.default.contentsOfDirectory(atPath: home + "/.nvm/versions/node")) ?? []
+        let dirs = McpSetup.searchDirs(home: home, path: ProcessInfo.processInfo.environment["PATH"] ?? "", nodeVersions: nodes)
+        return McpSetup.find(a.exe, in: dirs, isExecutable: FileManager.default.isExecutableFile)
     }
 
     static func installed() -> [String] { agents.filter { exePath($0.key) != nil }.map(\.key) }

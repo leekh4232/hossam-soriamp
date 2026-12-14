@@ -82,6 +82,11 @@ namespace SoriAmp.Tests
                 ("받기_곡정보", 받기_곡정보),
                 ("받기_주소", 받기_주소),
                 ("받기_앨범_번호와_태그_바꾸기", 받기_앨범_번호와_태그_바꾸기),
+                // AI 프로그램에 MCP 등록
+                ("MCP_클로드_상태", MCP_클로드_상태),
+                ("MCP_코덱스_상태", MCP_코덱스_상태),
+                ("MCP_등록_명령", MCP_등록_명령),
+                ("MCP_실행파일_찾기와_임시위치", MCP_실행파일_찾기와_임시위치),
             };
             foreach (var (name, run) in tests)
             {
@@ -852,6 +857,63 @@ namespace SoriAmp.Tests
                 Check(File.ReadAllBytes(path).Skip(10).Any(b => b == 0xFB), "오디오 보존");
             }
             finally { try { File.Delete(path); } catch { } }
+        }
+
+        // AI 프로그램에 MCP 등록
+
+        const string App = @"C:\Users\가 나\SoriAmp\SoriAmp.exe";
+
+        static Dictionary<string, object> Obj(params (string Key, object Value)[] items) => items.ToDictionary(x => x.Key, x => x.Value);
+
+        static Dictionary<string, object> Entry(string command, params object[] args) => Obj(("command", command), ("args", args));
+
+        static McpState Claude(Dictionary<string, object> entry) =>
+            McpSetup.ClaudeState(Obj(("numStartups", 3), ("mcpServers", Obj(("other", Entry("x")), ("soriamp", entry)))), App);
+
+        static void MCP_클로드_상태()
+        {
+            Eq(McpStateKind.Unknown, McpSetup.ClaudeState(null, App).Kind);
+            Eq(McpStateKind.NotRegistered, McpSetup.ClaudeState(Obj(), App).Kind);
+            Eq(McpStateKind.NotRegistered, McpSetup.ClaudeState(Obj(("mcpServers", Obj(("soriamp2", Entry("x"))))), App).Kind);
+            Eq(McpStateKind.Registered, Claude(Entry(App, "mcp")).Kind);
+            Eq(McpStateKind.Registered, Claude(Entry(App.ToLowerInvariant().Replace('\\', '/'), "mcp")).Kind, "대소문자와 빗금");
+            Eq(new McpState(McpStateKind.Different, @"D:\SoriAmp.exe mcp"), Claude(Entry(@"D:\SoriAmp.exe", "mcp")));
+            Eq(new McpState(McpStateKind.Different, App), Claude(Entry(App)), "mcp 인수가 없으면 앱만 켜짐");
+            Eq(new McpState(McpStateKind.Different, "http://localhost:1"), Claude(Obj(("url", "http://localhost:1"))));
+        }
+
+        static void MCP_코덱스_상태()
+        {
+            Dictionary<string, object> Reply(string command, bool on) => Obj(("enabled", on), ("transport", Entry(command, "mcp")));
+            Check(McpSetup.CodexNotFound("Error: No MCP server named 'soriamp' found.\r\n"));
+            Eq("Error: failed\nCaused by: x", McpSetup.Reason("Error: failed\r\n\r\n  Caused by: x\r\n"));
+            Eq(McpStateKind.Registered, McpSetup.CodexState(Reply(App, true), App).Kind);
+            Eq(new McpState(McpStateKind.Different, @"D:\S.exe mcp"), McpSetup.CodexState(Reply(@"D:\S.exe", true), App));
+            Eq(new McpState(McpStateKind.Different, App + " mcp (꺼져 있음)"), McpSetup.CodexState(Reply(App, false), App));
+            Eq(McpStateKind.Unknown, McpSetup.CodexState(null, App).Kind);
+        }
+
+        static void MCP_등록_명령()
+        {
+            Seq(new[] { "mcp", "add", "soriamp", "-s", "user", "--", App, "mcp" }, McpSetup.AddArgs(McpAgent.Claude, App));
+            Seq(new[] { "mcp", "add", "soriamp", "--", App, "mcp" }, McpSetup.AddArgs(McpAgent.Codex, App));
+            Seq(new[] { "mcp", "remove", "soriamp", "-s", "user" }, McpSetup.RemoveArgs(McpAgent.Claude));
+            Seq(new[] { "mcp", "remove", "soriamp" }, McpSetup.RemoveArgs(McpAgent.Codex));
+            Eq("claude mcp add soriamp -s user -- \"" + App + "\" mcp", McpSetup.ShellLine(McpAgent.Claude, McpSetup.AddArgs(McpAgent.Claude, App)));
+            Eq(@"codex mcp add soriamp -- D:\SoriAmp.exe mcp", McpSetup.ShellLine(McpAgent.Codex, McpSetup.AddArgs(McpAgent.Codex, @"D:\SoriAmp.exe")));
+        }
+
+        static void MCP_실행파일_찾기와_임시위치()
+        {
+            var dirs = McpSetup.SearchDirs(@"C:\Windows;""C:\q r""; ", @"C:\windows;D:\u", @"C:\h", @"C:\h\r", @"C:\h\l");
+            Seq(new[] { @"C:\Windows", @"C:\q r", @"D:\u", @"C:\h\r\npm", @"C:\h\.local\bin" }, dirs.Take(5));
+            var there = new HashSet<string> { @"C:\h\r\npm\claude.cmd", @"C:\h\.local\bin\claude.exe" };
+            Eq(@"C:\h\r\npm\claude.cmd", McpSetup.Find("claude", dirs, there.Contains));
+            Eq(null, McpSetup.Find("codex", dirs, there.Contains));
+            Check(!McpSetup.IsTemporary(App, @"C:\h\l\Temp\"), "보통 위치");
+            Check(!McpSetup.IsTemporary(App, ""), "임시 폴더를 모를 때");
+            Check(McpSetup.IsTemporary(@"C:\Users\a\AppData\Local\Temp\Temp1_SoriAmp.zip\SoriAmp.exe", ""), "압축 파일 안");
+            Check(McpSetup.IsTemporary(@"D:\tmp\SoriAmp.exe", @"d:\TMP"), "바뀐 임시 폴더");
         }
     }
 }

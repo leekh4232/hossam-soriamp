@@ -46,12 +46,13 @@ namespace SoriAmp.UI
                 ("pause", Glyph.Pause, R(62, 88, 23, 18)),
                 ("stop", Glyph.Stop, R(85, 88, 23, 18)),
                 ("next", Glyph.Next, R(108, 88, 22, 18)),
-                ("eject", Glyph.Eject, R(136, 89, 22, 16)),
-                ("download", Glyph.Download, R(158, 89, 22, 16)),
+                ("eject", Glyph.Eject, R(133, 89, 20, 16)),
+                ("download", Glyph.Download, R(153, 89, 20, 16)),
+                ("mcp", Glyph.Connect, R(173, 89, 20, 16)),
             };
-            public static readonly RectangleF Shuffle = R(184, 89, 39, 15);
-            public static readonly RectangleF Repeat = R(224, 89, 24, 15);
-            public static readonly RectangleF Logo = R(249, 89, 16, 16);
+            public static readonly RectangleF Shuffle = R(195, 89, 34, 15);
+            public static readonly RectangleF Repeat = R(230, 89, 20, 15);
+            public static readonly RectangleF Logo = R(250, 89, 15, 16);
             public static readonly RectangleF Grip = R(265, 106, 10, 10);
             public static readonly string[] ClutterLetters = { "O", "A", "I", "D", "V" };
             public const float ThumbW = 14;
@@ -61,17 +62,18 @@ namespace SoriAmp.UI
         // 접힌(한 줄) 상태의 배치
         static class S
         {
-            public static readonly RectangleF Title = R(18, 2, 96, 10);
-            public static readonly RectangleF Time = R(116, 2, 40, 10);
+            public static readonly RectangleF Title = R(18, 2, 87, 10);
+            public static readonly RectangleF Time = R(107, 2, 40, 10);
             public static readonly (string Id, Glyph Icon, RectangleF Rect)[] Transport =
             {
-                ("prev", Glyph.Previous, R(159, 3, 8, 8)),
-                ("play", Glyph.Play, R(168, 3, 8, 8)),
-                ("pause", Glyph.Pause, R(177, 3, 8, 8)),
-                ("stop", Glyph.Stop, R(186, 3, 8, 8)),
-                ("next", Glyph.Next, R(195, 3, 8, 8)),
-                ("eject", Glyph.Eject, R(204, 3, 8, 8)),
-                ("download", Glyph.Download, R(213, 3, 8, 8)),
+                ("prev", Glyph.Previous, R(150, 3, 8, 8)),
+                ("play", Glyph.Play, R(159, 3, 8, 8)),
+                ("pause", Glyph.Pause, R(168, 3, 8, 8)),
+                ("stop", Glyph.Stop, R(177, 3, 8, 8)),
+                ("next", Glyph.Next, R(186, 3, 8, 8)),
+                ("eject", Glyph.Eject, R(195, 3, 8, 8)),
+                ("download", Glyph.Download, R(204, 3, 8, 8)),
+                ("mcp", Glyph.Connect, R(213, 3, 8, 8)),
             };
             public static readonly RectangleF Seek = R(223, 4, 19, 6);
         }
@@ -313,7 +315,7 @@ namespace SoriAmp.UI
             foreach (var (id, icon, r) in L.Transport)
             {
                 Button(r, t, IsPressed(id));
-                float s = id == "eject" || id == "download" ? 6.5f : 7;
+                float s = id == "eject" || id == "download" || id == "mcp" ? 6.5f : 7;
                 DrawIcon(icon, R(r.MidX() - s / 2, r.MidY() - s / 2, s, s), t.ButtonText.C());
             }
         }
@@ -385,6 +387,18 @@ namespace SoriAmp.UI
         {
             foreach (var (i, r) in HitAreas) if (i == id) return r;
             return null;
+        }
+
+        readonly ToolTip tip = new ToolTip();
+        string tipText;
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            string text = Rect("mcp") is RectangleF r && r.Contains(BasePoint(e.Location)) ? "AI 연결 (MCP 등록)" : null;
+            if (text == tipText) return;  // 움직일 때마다 다시 넣으면 깜빡임
+            tipText = text;
+            tip.SetToolTip(this, text);
         }
 
         protected override bool ControlDown(PointF p, MouseEventArgs e)
@@ -503,6 +517,7 @@ namespace SoriAmp.UI
                 case "stop": Controller.Stop(); break;
                 case "eject": Menus.OpenFiles(true); break;
                 case "download": DownloadWindow.Show(); break;
+                case "mcp": McpPanel.Show(); break;
                 case "eqbtn": wm.ToggleVisible(WindowKind.EQ); break;
                 case "plbtn": wm.ToggleVisible(WindowKind.Playlist); break;
                 case "shuffle": Controller.Shuffle = !Controller.Shuffle; break;

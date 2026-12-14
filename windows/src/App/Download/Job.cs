@@ -460,22 +460,11 @@ namespace SoriAmp.Download
         {
             var a = Agents.FirstOrDefault(x => x.Key == key);
             if (a.Key == null) return null;
-            string path = Environment.GetEnvironmentVariable("PATH") ?? "";
             string user = Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Environment", "Path", null) as string ?? "";
-            var dirs = (path + ";" + Environment.ExpandEnvironmentVariables(user)).Split(';').Select(d => d.Trim().Trim('"')).Where(d => d.Length > 0).ToList();
-            dirs.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "npm"));
-            dirs.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), @".local\bin"));
-            foreach (var d in dirs.Distinct(StringComparer.OrdinalIgnoreCase))
-                foreach (var ext in new[] { ".exe", ".cmd", ".bat" })
-                {
-                    try
-                    {
-                        string f = Path.Combine(d, a.Exe + ext);
-                        if (File.Exists(f)) return f;
-                    }
-                    catch { }
-                }
-            return null;
+            var dirs = McpSetup.SearchDirs(Environment.GetEnvironmentVariable("PATH"), Environment.ExpandEnvironmentVariables(user),
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+            return McpSetup.Find(a.Exe, dirs, File.Exists);
         }
 
         public static List<string> Installed() => Agents.Where(a => ExePath(a.Key) != null).Select(a => a.Key).ToList();

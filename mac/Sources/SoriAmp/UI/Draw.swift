@@ -181,6 +181,7 @@ enum Draw {
         case next
         case eject
         case download
+        case connect
     }
 
     static func icon(_ kind: Icon, in r: CGRect, _ c: NSColor) {
@@ -238,6 +239,19 @@ enum Draw {
             fill(CGRect(x: box.minX, y: box.maxY - w * 0.16, width: w, height: w * 0.16), c)
             fill(CGRect(x: box.minX, y: box.maxY - w * 0.4, width: w * 0.14, height: w * 0.4), c)
             fill(CGRect(x: box.maxX - w * 0.14, y: box.maxY - w * 0.4, width: w * 0.14, height: w * 0.4), c)
+        case .connect:
+            // 전기 플러그: 두 갈래 핀, 몸통, 줄
+            fill(CGRect(x: box.minX + w * 0.22, y: box.minY, width: w * 0.14, height: w * 0.3), c)
+            fill(CGRect(x: box.maxX - w * 0.36, y: box.minY, width: w * 0.14, height: w * 0.3), c)
+            fill(CGRect(x: box.minX + w * 0.06, y: box.minY + w * 0.3, width: w * 0.88, height: w * 0.16), c)
+            let p = NSBezierPath()
+            p.move(to: CGPoint(x: box.minX + w * 0.16, y: box.minY + w * 0.46))
+            p.line(to: CGPoint(x: box.maxX - w * 0.16, y: box.minY + w * 0.46))
+            p.line(to: CGPoint(x: box.maxX - w * 0.32, y: box.minY + w * 0.74))
+            p.line(to: CGPoint(x: box.minX + w * 0.32, y: box.minY + w * 0.74))
+            p.close()
+            p.fill()
+            fill(CGRect(x: box.midX - w * 0.07, y: box.minY + w * 0.74, width: w * 0.14, height: w * 0.26), c)
         }
     }
 
