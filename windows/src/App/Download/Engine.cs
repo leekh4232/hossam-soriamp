@@ -345,7 +345,9 @@ namespace SoriAmp.Download
             if (coverAt > 0)
                 a.AddRange(new[] { "-map", coverAt + ":0", "-c:v", "copy", "-disposition:v:0", "attached_pic",
                     "-metadata:s:v", "title=Album cover", "-metadata:s:v", "comment=Cover (front)" });
-            a.AddRange(new[] { "-map_metadata", "-1", "-map_chapters", metaAt > 0 ? metaAt.ToString() : "-1" });
+            // 원본 태그는 버림. -1로 끄면 챕터 제목까지 지워지므로, 챕터가 있으면 전역 태그가 없는 챕터 파일에서 가져오게 함
+            string from = metaAt > 0 ? metaAt.ToString() : "-1";
+            a.AddRange(new[] { "-map_metadata", from, "-map_chapters", from });
             a.AddRange(Mp3Encode);
             a.AddRange(new[] { "-id3v2_version", "3", "-write_id3v1", "0" });
             void Meta(string k, string v)
