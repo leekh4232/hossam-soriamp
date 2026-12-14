@@ -13,6 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         WindowManager.shared.setup()
         NowPlaying.shared.setup()
         StatusItem.shared.setup()
+        ControlServer.start()  // MCP 서버(SoriAmp mcp)가 붙는 제어 소켓
         launched = true
         // 터미널에서 실행 인자로 준 파일·주소: SoriAmp <파일|유튜브 주소|라디오 주소>...
         let args = CommandLine.arguments.dropFirst().filter { !$0.hasPrefix("-") }
@@ -53,10 +54,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         PlayerController.shared.save()
         WindowManager.shared.save()
         StatusItem.shared.remove()
+        Downloads.shared.stop()
+        ControlServer.stop()
         // 바꿔 둔 출력 장치 샘플레이트를 원래대로
         OutputDevice.restoreOriginal()
         OutputDevice.releaseHog()
     }
+}
+
+// SoriAmp mcp: AI 에이전트가 띄우는 MCP 서버로만 돌고 창은 띄우지 않음
+if CommandLine.arguments.count > 1 && CommandLine.arguments[1] == "mcp" {
+    exit(McpServer.run())
 }
 
 // kill·Ctrl+C로 끝내도 정상 종료 절차(출력 장치 샘플레이트 복구, 재생목록 저장)를 밟게 함

@@ -139,6 +139,15 @@ final class PlaylistView: BaseView {
                         let t = c.playlist.selectedIndices.first.map { c.playlist.tracks[$0] } ?? c.currentTrack
                         FileInfoPanel.show(for: t)
                     },
+                    MenuItem(title: "선택한 유튜브 곡 받기") {
+                        let urls = c.playlist.selectedIndices.sorted().map { c.playlist.tracks[$0] }
+                            .filter { $0.source == .youtube }.map { $0.url.absoluteString }
+                        if urls.isEmpty {
+                            c.showFlash("재생목록에서 유튜브 곡을 골라 주세요", seconds: 3)
+                        } else {
+                            DownloadWindow.show(with: urls)
+                        }
+                    },
                     MenuItem(title: "앨범 모두 펼치기") { self.setAllCollapsed(false) },
                     MenuItem(title: "앨범 모두 접기") { self.setAllCollapsed(true) },
                     MenuItem(title: "무작위 섞기") { c.playlist.randomize() },

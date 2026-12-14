@@ -309,6 +309,39 @@ public enum ID3 {
         try Data(out).write(to: url, options: .atomic)
     }
 
+    /// 텍스트 프레임 몇 개만 바꿔 씀(예: TALB·TPE2·TRCK). 값이 비면 그 프레임을 뺌. 다른 프레임은 그대로 둠
+    /// 태그가 없거나 2.2 태그면 2.3 태그를 새로 만듦
+    public static func setFrames(_ values: [String: String], to url: URL) throws {
+        guard let data = try? Data(contentsOf: url) else { throw WriteError.unreadable }
+        let old = readV2(data)
+        let major: UInt8 = old?.major == 4 ? 4 : 3
+        var frames = (old?.major == 3 || old?.major == 4) ? old!.frames.filter { values[$0.id] == nil } : []
+        var at = 0
+        for key in values.keys.sorted() {
+            guard let value = values[key], !value.isEmpty else { continue }
+            frames.insert(RawFrame(id: key, flags: [0, 0], content: encodeText(value, major: major)), at: at)
+            at += 1
+        }
+        var body: [UInt8] = []
+        for f in frames {
+            body += Array(f.id.utf8.prefix(4))
+            body += major == 4 ? toSyncsafe(f.content.count) : toBE32(f.content.count)
+            body += f.flags.count == 2 ? f.flags : [0, 0]
+            body += f.content
+        }
+        body += [UInt8](repeating: 0, count: 1024)
+        var out: [UInt8] = [0x49, 0x44, 0x33, major, 0, 0] + toSyncsafe(body.count) + body
+        out += [UInt8](data[min(old?.totalLength ?? 0, data.count)...])
+        try Data(out).write(to: url, options: .atomic)
+    }
+
+    /// 프레임 하나의 텍스트(없으면 "")
+    public static func frameText(_ id: String, in url: URL) -> String {
+        guard let data = try? Data(contentsOf: url, options: .alwaysMapped),
+              let f = readV2(data)?.frames.first(where: { $0.id == id }) else { return "" }
+        return decodeText(f.content)
+    }
+
     static func encodeText(_ s: String, major: UInt8) -> [UInt8] {
         if major == 4 { return [3] + Array(s.utf8) }
         return [1, 0xFF, 0xFE] + utf16LE(s)

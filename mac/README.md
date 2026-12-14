@@ -38,6 +38,7 @@ yt-dlp와 deno는 SoriAmp가 처음 켤 때 알아서 받습니다.
 | `L` 또는 `⌘O` | 파일 열기 |
 | `⌘U` | 주소 열기(유튜브·라디오) |
 | `⌘⇧R` | 라디오 찾기 |
+| `⌘D` | 유튜브 받기 |
 | `⌘I` | 파일 정보 |
 | `⌘⌥E` `⌘⌥P` | 이퀄라이저 창, 재생목록 창 |
 | `⌘⌥L` | 가사 창 |
@@ -64,6 +65,34 @@ Last.fm은 앱마다 API 키를 따로 받아야 해서 직접 만든 키를 넣
 - 브라우저의 유튜브 주소를 창에 끌어다 놓아도 됩니다.
 - 터미널에서는 `SoriAmp.app/Contents/MacOS/SoriAmp <파일 또는 주소>`로 바로 재생할 수 있습니다.
 
+### 유튜브 받기
+
+`⌘D`나 파일 메뉴의 "유튜브 받기"로 엽니다. 메뉴 막대 아이콘의 메뉴와 재생목록 MISC 메뉴의 "선택한 유튜브 곡 받기"로도 열 수 있습니다. 창의 색은 macOS 화면 모드(밝게·어둡게)를 따르며 창 오른쪽 위 [도구] 메뉴에서 고정할 수 있습니다.
+
+1. 위 칸에 주소를 붙여 넣고 Return을 누르거나 브라우저 주소를 창에 끌어다 놓습니다.
+2. 목록에서 항목을 고르면 오른쪽 "항목 설정"에서 형식, 화질, 저장 이름, 챕터 처리를 바꿉니다. 여러 항목을 고르면 함께 바뀝니다.
+3. "저장" 탭에서 저장 방식(각각·병합·앨범)과 폴더를 정합니다. 처음 저장 폴더는 `~/Downloads`입니다.
+4. [받기 시작]을 누릅니다. 받는 동안 창을 닫아도 SoriAmp가 이어서 받습니다.
+
+- 받는 데에는 ffmpeg가 필요합니다. 없으면 창 위쪽 알림 띠가 알려 줍니다.
+- 로봇 확인이나 연령 제한으로 막히는 영상은 "로그인 정보"에서 유튜브에 로그인한 브라우저(Safari·Chrome 등)를 고르면 받을 수 있습니다.
+- 챕터별 mp3에 뒤쪽 반복 구간이 큰 파일로 섞여 나오는 영상이 있습니다. "받은 뒤 에이전트로 자동 정리"를 켜면 설치된 Claude Code·Codex·Gemini CLI가 앨범 폴더에서 터미널 창으로 열려 그 파일을 지우고 번호를 다시 매깁니다.
+
+### AI 에이전트 연결
+
+SoriAmp는 MCP 서버를 함께 담고 있습니다. Claude Code에서는 아래처럼 한 번 등록합니다. 경로는 SoriAmp를 둔 곳으로 바꿉니다.
+
+```bash
+claude mcp add soriamp -s user -- /Applications/SoriAmp.app/Contents/MacOS/SoriAmp mcp
+```
+
+- 다른 에이전트도 같은 명령(`SoriAmp mcp`)을 stdio MCP 서버로 등록하면 됩니다.
+- 도구는 `status`, `playback`, `seek`, `set`, `open`, `playlist`, `play_index`, `show`, `download`, `download_start`, `download_status`, `download_stop`, `download_clear`입니다.
+- SoriAmp가 꺼져 있으면 MCP 서버가 앱을 켠 뒤 명령을 넘깁니다.
+- `download`는 부를 때마다 저장 방식을 정합니다. 정하지 않으면 각각 저장하고, 폴더를 정하지 않으면 받기 창에서 고른 폴더에 저장합니다.
+- 에이전트가 받기를 시작하면 받기 창이 열려 진행을 함께 볼 수 있습니다.
+- 앱과 MCP 서버는 `~/Library/Application Support/SoriAmp/control.sock` 소켓으로 이야기합니다. 지금 사용자만 열 수 있습니다.
+
 ## 개발
 
 ### 빌드
@@ -83,4 +112,7 @@ swift run SoriAmp             # 개발용으로 바로 실행
 
 - `Sources/SoriAmpCore`: 재생목록, 파일 형식, EQ 프리셋, ID3 태그, 테마처럼 화면과 무관한 부분입니다. 테스트는 이 부분을 다룹니다.
 - `Sources/SoriAmp`: AppKit 화면과 AVAudioEngine 재생 엔진입니다.
+- `Sources/SoriAmp/Download`: 유튜브 받기 엔진(yt-dlp로 받기, ffmpeg로 변환·분할·병합, 앨범 태그)입니다. 이름 정리와 챕터 읽기는 `Sources/SoriAmpCore/DownloadText.swift`에 있습니다.
+- `Sources/SoriAmp/UI/DownloadWindow.swift`, `TubeKit.swift`: 유튜브 받기 창과 그 부품입니다. SwiftUI로 그립니다.
+- `Sources/SoriAmp/Remote`: MCP 서버(`SoriAmp mcp`)와 앱 안의 제어 소켓입니다.
 - 글꼴은 저장소 맨 위 `Resources/Fonts`에서 가져와 앱에 넣습니다.

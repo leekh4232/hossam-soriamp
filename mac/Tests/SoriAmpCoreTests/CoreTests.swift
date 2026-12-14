@@ -354,3 +354,138 @@ private func tracks(_ n: Int) -> [Track] {
         #expect(back.map(\.group) == ["/m/A", "/m/A", "/m/A", nil, "/m/B", "/m/B"])
     }
 }
+
+// 유튜브 받기의 글자 처리. 기준값은 Windows판 테스트(windows/tests/CoreTests.cs)와 같음
+@Suite struct DownloadTextTests {
+    @Test func 받기_제목_정리() {
+        let titles = ["🎄[MV] IU(아이유) _ Blueming(블루밍) (Official Video) ♥", "【playlist】 𝐏𝐥𝐚𝐲𝐥𝐢𝐬𝐭｜어쿠스틱 감성 모음",
+                      "NewJeans (뉴진스) 'Ditto' Official MV (side A)", "AC/DC - Back In Black: Live?", "con", "  ...  ",
+                      "[가사] 아이유 - 밤편지 [4K]", "Hello | World"]
+        #expect(titles.map { DownloadText.cleanTitle($0) } == [
+            "IU(아이유) _ Blueming(블루밍) (Official Video)", "Playlist 어쿠스틱 감성 모음", "NewJeans (뉴진스) 'Ditto' Official MV (side A)",
+            "AC/DC - Back In Black: Live?", "con", "", "아이유 - 밤편지 [4K]", "Hello World"])
+        #expect(titles.map { DownloadText.sanitize($0) } == [
+            "IU(아이유) _ Blueming(블루밍)", "Playlist 어쿠스틱 감성 모음", "NewJeans (뉴진스) 'Ditto' Official MV (side A)",
+            "ACDC - Back In Black Live", "_con", "untitled", "아이유 - 밤편지", "Hello World"])
+    }
+
+    @Test func 받기_챕터_정리와_가수_나누기() {
+        func check(_ input: [String], _ strip: [String], _ bare: [String], _ changed: Bool, _ artistFirst: Bool) {
+            let chs = input.enumerated().map { Chapter(Double($0.offset * 100), Double(($0.offset + 1) * 100), $0.element) }
+            let st = DownloadText.stripChapterNumbers(chs)
+            #expect(st.map(\.title) == strip, "번호 떼기")
+            let (b, ch) = DownloadText.splitBareChapters(st)
+            #expect(b.map(\.title) == bare, "가수 나누기")
+            #expect(ch == changed, "바뀜")
+            #expect(DownloadText.chapterArtistFirst(b.map(\.title)) == artistFirst, "가수 먼저")
+        }
+        check(["1. Remioromen - 粉雪", "2. YUI - Good-bye days", "3. Aqua Timez - 千の夜をこえて"],
+              ["Remioromen - 粉雪", "YUI - Good-bye days", "Aqua Timez - 千の夜をこえて"],
+              ["Remioromen - 粉雪", "YUI - Good-bye days", "Aqua Timez - 千の夜をこえて"], false, true)
+        check(["粉雪(Konayuki) Remioromen", "Good-bye days YUI", "千の夜をこえて Aqua Timez", "Aozora Remioromen"],
+              ["粉雪(Konayuki) Remioromen", "Good-bye days YUI", "千の夜をこえて Aqua Timez", "Aozora Remioromen"],
+              ["Remioromen - 粉雪(Konayuki)", "YUI - Good-bye days", "千の夜をこえて Aqua Timez", "Remioromen - Aozora"], true, true)
+        check(["Last Christmas Wham!", "White Christmas", "Merry Christmas Mr. Lawrence"],
+              ["Last Christmas Wham!", "White Christmas", "Merry Christmas Mr. Lawrence"],
+              ["Last Christmas Wham!", "White Christmas", "Merry Christmas Mr. Lawrence"], false, true)
+        check(["'Ah-Choo' - Lovelyz", "Cover - IU", "Ditto - NewJeans"],
+              ["'Ah-Choo' - Lovelyz", "Cover - IU", "Ditto - NewJeans"],
+              ["'Ah-Choo' - Lovelyz", "Cover - IU", "Ditto - NewJeans"], false, false)
+        check(["DAY6(데이식스) - 예뻤어", "aespa (에스파) - Next Level"],
+              ["DAY6(데이식스) - 예뻤어", "aespa (에스파) - Next Level"],
+              ["DAY6(데이식스) - 예뻤어", "aespa (에스파) - Next Level"], false, true)
+        check(["Winter Song (1994)", "Snow Flower (2004)"],
+              ["Winter Song", "Snow Flower"], ["Winter Song", "Snow Flower"], false, true)
+    }
+
+    @Test func 받기_챕터_목록_읽기() throws {
+        let c = try DownloadText.parseChapters("00:00 첫 곡\n\n03:05 - 둘째\n1:02:03 셋째", duration: 4000)
+        #expect(c.count == 3)
+        #expect(c[1].start == 185)
+        #expect(c[1].end == 3723)
+        #expect(c[2].end == 4000)
+        #expect(c[1].title == "둘째")
+        #expect(DownloadText.formatTime(185) == "03:05")
+        #expect(DownloadText.formatTime(3723) == "1:02:03")
+        func err(_ text: String, _ d: Double?) -> String {
+            do {
+                _ = try DownloadText.parseChapters(text, duration: d)
+                return ""
+            } catch {
+                return (error as? ChapterFormatError)?.message ?? ""
+            }
+        }
+        #expect(err("00:00 a\n잘못된 줄", nil).hasPrefix("2번째 줄"), "형식 오류 줄 번호")
+        #expect(err("01:00 a\n00:30 b", nil).hasPrefix("시각이 앞 줄보다"), "순서 오류")
+        #expect(err("00:00 a\n10:00 b", 300).hasPrefix("마지막 챕터 시각"), "길이 초과")
+        #expect(DownloadText.chaptersToText(Array(c.prefix(2))) == "00:00 첫 곡\n03:05 둘째")
+        #expect(DownloadText.defaultChapterMode("mp3", "00:00 a") == 2)
+        #expect(DownloadText.defaultChapterMode("mp4", "00:00 a") == 1)
+        #expect(DownloadText.defaultChapterMode("mp3", " ") == 0)
+    }
+
+    @Test func 받기_곡정보() {
+        let empty = MediaInfo()
+        var m = DownloadText.music(empty, "IU - 밤편지 (Official MV)", .video)
+        #expect(m.title == "밤편지" && m.artist == "IU")
+        m = DownloadText.music(empty, "밤편지 - 아이유", .songFirst)
+        #expect(m.title == "밤편지" && m.artist == "아이유")
+        m = DownloadText.music(empty, "아이유 - '밤편지'", .artistFirst)
+        #expect(m.title == "밤편지" && m.artist == "아이유")
+        var official = MediaInfo()
+        official.track = "Real Song"
+        official.artists = ["A", "B"]
+        official.album = "Alb"
+        official.year = "2020"
+        official.trackNumber = "3"
+        m = DownloadText.music(official, "x", .video)
+        #expect(m.title == "Real Song" && m.artist == "A, B" && m.album == "Alb" && m.year == "2020" && m.trackNo == "3")
+        m = DownloadText.music(empty, "그냥 제목", .video)
+        #expect(m.title == "그냥 제목" && m.artist == nil)
+        var topic = MediaInfo()
+        topic.uploader = "아이유 - Topic"
+        #expect(DownloadText.tags(topic, "그냥 제목", .video, nil).artist == "아이유")
+        #expect(DownloadText.genre("Music") == "Pop")
+        #expect(DownloadText.genre("없는 분류") == "Misc")
+    }
+
+    @Test func 받기_주소() {
+        let u = DownloadText.extractUrls("이거 youtu.be/abcdefghijk) 와 \"https://www.youtube.com/watch?v=AAAAAAAAAAA&list=PL123\" 그리고 youtu.be/abcdefghijk")
+        #expect(u == ["https://youtu.be/abcdefghijk", "https://www.youtube.com/watch?v=AAAAAAAAAAA&list=PL123"])
+        let a = DownloadText.videoAndList(u[0])
+        #expect(a.video == "abcdefghijk" && a.list == nil)
+        let b = DownloadText.videoAndList(u[1])
+        #expect(b.video == "AAAAAAAAAAA" && b.list == "PL123")
+        #expect(DownloadText.urlKey("https://www.youtube.com/shorts/BBBBBBBBBBB") == "v:BBBBBBBBBBB")
+        #expect(DownloadText.onlyVideo(u[1]) == "https://www.youtube.com/watch?v=AAAAAAAAAAA")
+        #expect(DownloadText.onlyList(u[1]) == "https://www.youtube.com/playlist?list=PL123")
+        #expect(DownloadText.isPersonalList("RDabc") && !DownloadText.isPersonalList("PL1"), "개인 목록")
+        #expect(DownloadText.videoFormat("1080p", 0) == "bestvideo*[height<=1080]+bestaudio/best[height<=1080]")
+        #expect(DownloadText.friendly("ERROR: HTTP Error 429: Too Many Requests").short == "요청이 너무 많아 유튜브가 잠시 막았습니다")
+        #expect(DownloadText.friendly("ERROR: [youtube] abcdefghijk: 이상한 일").short == "이상한 일")
+    }
+
+    @Test func 받기_앨범_번호와_태그_바꾸기() throws {
+        #expect(DownloadText.renumber("_new 001.002 - 밤편지.mp3", 3, 12) == "03 - 밤편지.mp3")
+        #expect(DownloadText.renumber("1999 - Prince.mp3", 1, 120) == "001 - 1999 - Prince.mp3")
+        #expect(DownloadText.renumber("07 - 노래.mp3", 2, 9) == "02 - 노래.mp3")
+        #expect(DownloadText.numberedName(1, 5, "곡", "mp3") == "01 - 곡.mp3")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("soriamp-test-\(UUID().uuidString).mp3")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Data([0xFF, 0xFB, 0x90, 0x00] + [UInt8](repeating: 0, count: 400)).write(to: url)
+        var info = TagInfo()
+        info.title = "곡명"
+        info.artist = "가수"
+        info.album = "옛 앨범"
+        try ID3.write(info, to: url)
+        try ID3.setFrames(["TALB": "새 앨범", "TPE2": "여러 가수", "TRCK": "2/9"], to: url)
+        let t = ID3.read(url: url)
+        #expect(t?.title == "곡명" && t?.artist == "가수" && t?.album == "새 앨범" && t?.track == "2/9")
+        #expect(ID3.frameText("TPE2", in: url) == "여러 가수")
+        #expect(ID3.frameText("TCOM", in: url) == "")
+        try ID3.setFrames(["TPE2": ""], to: url)
+        #expect(ID3.frameText("TPE2", in: url) == "")
+        #expect(ID3.read(url: url)?.album == "새 앨범")
+        #expect(try Data(contentsOf: url).dropFirst(10).contains(0xFB), "오디오 보존")
+    }
+}
