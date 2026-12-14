@@ -2,6 +2,8 @@
 
 SoriAmp는 Winamp 2.x의 화면과 사용법을 다시 만든 음악 플레이어입니다. macOS판과 Windows판이 있고 두 판의 기능은 같습니다. 로컬 음악 파일, 유튜브 영상과 재생목록의 소리, 인터넷 라디오를 재생합니다.
 
+소개 페이지: https://soriamp.hossam.kr
+
 <img src="docs/screenshot.png" width="481" alt="SoriAmp 메인 창">
 
 ## AI로 쓰기
