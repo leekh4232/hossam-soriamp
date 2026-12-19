@@ -43,7 +43,7 @@
       <p class="dim">로컬 음악 파일, 유튜브 영상과 재생목록의 소리, 인터넷 라디오를 재생합니다.</p>
     </div>
     <div class="get">
-      <a class="btn main" href="https://github.com/leekh4232/soriamp/releases/latest">SoriAmp 받기</a>
+      <a class="btn main" data-os="auto" href="https://github.com/leekh4232/soriamp/releases/latest">SoriAmp 받기</a>
       <a class="btn" href="#download">설치 안내</a>
       <small>macOS 14 이상 · Windows 10·11</small>
     </div>
@@ -211,7 +211,7 @@
         <div>
           <h3>macOS 14 이상</h3>
           <p class="dim">Apple Silicon과 Intel 맥</p>
-          <a class="btn main" href="https://github.com/leekh4232/soriamp/releases/latest">macOS판 받으러 가기</a>
+          <a class="btn main" data-os="mac" href="https://github.com/leekh4232/soriamp/releases/latest">macOS판 받으러 가기</a>
           <ol>
             <li><code>SoriAmp-&lt;버전&gt;.zip</code>을 받아 풉니다.</li>
             <li><code>SoriAmp.app</code>을 응용 프로그램 폴더로 옮깁니다.</li>
@@ -226,7 +226,7 @@
         <div>
           <h3>Windows 10·11</h3>
           <p class="dim">런타임을 따로 설치하지 않는 포터블 판</p>
-          <a class="btn main" href="https://github.com/leekh4232/soriamp/releases/latest">Windows판 받으러 가기</a>
+          <a class="btn main" data-os="windows" href="https://github.com/leekh4232/soriamp/releases/latest">Windows판 받으러 가기</a>
           <ol>
             <li><code>SoriAmp-Windows-&lt;버전&gt;.zip</code>을 받아 풉니다.</li>
             <li>풀린 <code>SoriAmp</code> 폴더를 원하는 곳에 둡니다. <code>SoriAmp.exe</code>와 <code>Fonts</code> 폴더는 같은 폴더에 있어야 합니다. 자동 업데이트를 쓰려면 <code>C:\Program Files</code>처럼 쓰기 권한이 없는 폴더는 피합니다.</li>
@@ -254,5 +254,20 @@
     </ul>
   </div>
 </footer>
+<script>
+// 최신 릴리스의 zip을 바로 받게 한다. 실패하거나 맞는 파일이 없으면 기본 링크(릴리스 페이지)를 그대로 둔다
+fetch('https://api.github.com/repos/leekh4232/soriamp/releases/latest')
+  .then(r => r.ok ? r.json() : Promise.reject())
+  .then(({ assets = [] }) => {
+    const zips = assets.filter(a => a.name.endsWith('.zip'));
+    const zip = { windows: zips.find(a => a.name.includes('Windows')), mac: zips.find(a => !a.name.includes('Windows')) };
+    const mine = /Windows NT/.test(navigator.userAgent) ? 'windows' : /Macintosh/.test(navigator.userAgent) ? 'mac' : null;
+    document.querySelectorAll('a[data-os]').forEach(btn => {
+      const asset = zip[btn.dataset.os === 'auto' ? mine : btn.dataset.os];
+      if (asset) btn.href = asset.browser_download_url;
+    });
+  })
+  .catch(() => {});
+</script>
 </body>
 </html>
