@@ -18,7 +18,7 @@ Claude Code나 Codex 같은 AI 프로그램에 말로 부탁해 SoriAmp를 조�
 
 SoriAmp에는 MCP 서버가 들어 있습니다. MCP는 AI 프로그램이 다른 앱의 기능을 불러 쓰는 공통 규격입니다.
 
-- AI 프로그램이 `SoriAmp mcp`(Windows는 `SoriAmp.exe mcp`)를 실행하면, 이 서버가 켜져 있는 SoriAmp에 명령을 넘깁니다. 앱이 꺼져 있으면 켠 뒤 넘깁니다.
+- AI 프로그램이 `Hossam SoriAmp mcp`(Windows는 `Hossam SoriAmp.exe mcp`)를 실행하면, 이 서버가 켜져 있는 SoriAmp에 명령을 넘깁니다. 앱이 꺼져 있으면 켠 뒤 넘깁니다.
 - Claude Code와 Codex처럼 명령으로 실행하는 MCP 서버(stdio 방식)를 등록할 수 있는 AI 프로그램에서 씁니다.
 - 처음 한 번만 등록하면 됩니다. 메인 창의 AI 연결 버튼(내려받기 버튼 오른쪽의 플러그 모양)을 누르고 Claude Code나 Codex 옆의 [등록]을 누릅니다. 등록한 뒤 새로 여는 AI 대화부터 쓸 수 있습니다.
 - 명령으로 직접 등록하는 방법은 [macOS판 안내](mac/README.md#ai-에이전트-연결)와 [Windows판 안내](windows/README.md#ai-에이전트-연결)에 있습니다.
@@ -46,8 +46,8 @@ SoriAmp에는 MCP 서버가 들어 있습니다. MCP는 AI 프로그램이 다�
 
 | 운영체제 | 받을 파일 | 안내 |
 | --- | --- | --- |
-| macOS 14 이상 | `SoriAmp-<버전>.zip` | [mac/README.md](mac/README.md) |
-| Windows 10·11 | `SoriAmp-Windows-<버전>.zip` | [windows/README.md](windows/README.md) |
+| macOS 14 이상 | `Hossam-SoriAmp-<버전>.zip` | [mac/README.md](mac/README.md) |
+| Windows 10·11 | `Hossam-SoriAmp-Windows-<버전>.zip` | [windows/README.md](windows/README.md) |
 
 ## 특징
 

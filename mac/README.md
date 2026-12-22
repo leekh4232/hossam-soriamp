@@ -6,8 +6,8 @@ macOS 14 이상, Apple Silicon과 Intel 맥에서 돌아가는 Hossam SoriAmp입
 
 ### 앱 받기
 
-1. [릴리스 페이지](https://github.com/leekh4232/hossam-soriamp/releases/latest)에서 `SoriAmp-<버전>.zip`을 받아 풉니다.
-2. `SoriAmp.app`을 응용 프로그램 폴더로 옮깁니다.
+1. [릴리스 페이지](https://github.com/leekh4232/hossam-soriamp/releases/latest)에서 `Hossam-SoriAmp-<버전>.zip`을 받아 풉니다.
+2. `Hossam SoriAmp.app`을 응용 프로그램 폴더로 옮깁니다.
 3. 처음 열 때 macOS가 "확인되지 않은 개발자" 경고를 띄웁니다. 시스템 설정 → 개인정보 보호 및 보안에서 "그래도 열기"를 누르면 그다음부터는 바로 열립니다.
 
 SoriAmp는 Apple 개발자 인증서 대신 임시 서명을 쓰기 때문에 처음 한 번 이 과정이 필요합니다. 앱이 스스로 받는 업데이트에는 이 경고가 뜨지 않습니다.
@@ -71,7 +71,7 @@ Last.fm은 앱마다 API 키를 따로 받아야 해서 직접 만든 키를 넣
 
 - Finder에서 파일이나 폴더를 창에 끌어다 놓으면 재생목록에 들어갑니다.
 - 브라우저의 유튜브 주소를 창에 끌어다 놓아도 됩니다.
-- 터미널에서는 `SoriAmp.app/Contents/MacOS/SoriAmp <파일 또는 주소>`로 바로 재생할 수 있습니다.
+- 터미널에서는 `"Hossam SoriAmp.app/Contents/MacOS/Hossam SoriAmp" <파일 또는 주소>`로 바로 재생할 수 있습니다.
 - SoriAmp는 한 번에 하나만 켜집니다. 켜진 상태에서 다시 실행하면 켜져 있던 창이 앞으로 나오고, 함께 연 파일은 그 재생목록에 들어갑니다.
 
 ### 유튜브 받기
@@ -99,6 +99,7 @@ SoriAmp는 MCP 서버를 함께 담고 있습니다. Claude Code나 Codex에 한
 
 - "다른 위치로 등록됨"이 나오면 [바꾸기]를 눌러 지금 켠 SoriAmp로 바꿉니다. 등록을 없애려면 [해제]를 누릅니다.
 - SoriAmp를 다른 폴더로 옮겼으면 옮긴 곳에서 켜서 [바꾸기]를 누릅니다.
+- 0.4.1까지는 앱 이름이 `SoriAmp.app`이었습니다. 0.4.1에서 업데이트하면 `SoriAmp.app` 자리에 들어가고, 그다음 업데이트 때 `Hossam SoriAmp.app`으로 바뀝니다. 앱 안의 실행 파일 이름도 바뀌어 옛 등록은 끊기므로 업데이트 뒤 [바꾸기]를 누릅니다.
 - 내려받은 자리에서 바로 켜면 macOS가 임시 위치에서 돌리는 일이 있습니다. 이때는 등록할 수 없으니 응용 프로그램 폴더로 옮긴 뒤 다시 켭니다.
 - 등록하지 못하면 이유와 직접 실행할 명령이 나오고, [명령 복사]로 복사할 수 있습니다.
 
@@ -107,16 +108,16 @@ SoriAmp는 MCP 서버를 함께 담고 있습니다. Claude Code나 Codex에 한
 Claude Code에서는 아래처럼 한 번 등록합니다. 경로는 SoriAmp를 둔 곳으로 바꿉니다.
 
 ```bash
-claude mcp add soriamp -s user -- /Applications/SoriAmp.app/Contents/MacOS/SoriAmp mcp
+claude mcp add soriamp -s user -- "/Applications/Hossam SoriAmp.app/Contents/MacOS/Hossam SoriAmp" mcp
 ```
 
 Codex에서는 아래처럼 등록합니다.
 
 ```bash
-codex mcp add soriamp -- /Applications/SoriAmp.app/Contents/MacOS/SoriAmp mcp
+codex mcp add soriamp -- "/Applications/Hossam SoriAmp.app/Contents/MacOS/Hossam SoriAmp" mcp
 ```
 
-다른 에이전트도 같은 명령(`SoriAmp mcp`)을 stdio MCP 서버로 등록하면 됩니다.
+다른 에이전트도 같은 명령(`Hossam SoriAmp mcp`)을 stdio MCP 서버로 등록하면 됩니다.
 
 #### 도구
 
@@ -134,7 +135,7 @@ Xcode 없이 Command Line Tools만으로 빌드할 수 있습니다. 아래 명�
 
 ```bash
 cd mac
-Scripts/build-app.sh          # build/SoriAmp.app 만들기 (Apple Silicon·Intel 공용)
+Scripts/build-app.sh          # build/Hossam SoriAmp.app 만들기 (Apple Silicon·Intel 공용)
 Scripts/test.sh               # 테스트
 swift run SoriAmp             # 개발용으로 바로 실행
 ```
@@ -148,5 +149,5 @@ swift run SoriAmp             # 개발용으로 바로 실행
 - `Sources/SoriAmp/Download`: 유튜브 받기 엔진(yt-dlp로 받기, ffmpeg로 변환·분할·병합, 앨범 태그)입니다. 이름 정리와 챕터 읽기는 `Sources/SoriAmpCore/DownloadText.swift`에 있습니다.
 - `Sources/SoriAmp/UI/DownloadWindow.swift`, `TubeKit.swift`: 유튜브 받기 창과 그 부품입니다. SwiftUI로 그립니다.
 - `Sources/SoriAmp/SingleInstance.swift`: 앱이 하나만 켜지게 하는 잠금입니다. 잠금 파일은 `~/Library/Application Support/SoriAmp/app.lock`입니다.
-- `Sources/SoriAmp/Remote`: MCP 서버(`SoriAmp mcp`)와 앱 안의 제어 소켓입니다.
+- `Sources/SoriAmp/Remote`: MCP 서버(`Hossam SoriAmp mcp`)와 앱 안의 제어 소켓입니다.
 - 글꼴은 저장소 맨 위 `Resources/Fonts`에서 가져와 앱에 넣습니다.

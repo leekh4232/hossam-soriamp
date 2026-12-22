@@ -1,5 +1,6 @@
 # v로 시작하는 태그(예: v0.2.0)를 올리면 Mac·Windows 앱을 빌드해 GitHub 릴리스에 올림
-# 앱의 자동 업데이트는 이 릴리스의 SoriAmp-<버전>.zip(Mac)·SoriAmp-Windows-<버전>.zip(Windows)과 각 .zip.sha256 을 받아 씀
+# 앱의 자동 업데이트는 이 릴리스의 Hossam-SoriAmp-<버전>.zip(Mac)·Hossam-SoriAmp-Windows-<버전>.zip(Windows)과 각 .zip.sha256 을 받아 씀
+# 업데이터와 소개 페이지는 이름에 Windows가 들었는지로 두 판을 가르므로 zip은 판마다 하나만 올림(GitHub은 파일 이름의 빈칸을 점으로 바꾸므로 하이픈을 씀)
 name: release
 
 on:
@@ -27,8 +28,8 @@ jobs:
       - name: 압축과 체크섬
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
-          ZIP="SoriAmp-${VERSION}.zip"
-          ditto -c -k --keepParent build/SoriAmp.app "build/${ZIP}"
+          ZIP="Hossam-SoriAmp-${VERSION}.zip"
+          ditto -c -k --keepParent "build/Hossam SoriAmp.app" "build/${ZIP}"
           (cd build && shasum -a 256 "${ZIP}" > "${ZIP}.sha256")
           cat "build/${ZIP}.sha256"
 
@@ -37,9 +38,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
-          FILES=("build/SoriAmp-${VERSION}.zip" "build/SoriAmp-${VERSION}.zip.sha256")
+          FILES=("build/Hossam-SoriAmp-${VERSION}.zip" "build/Hossam-SoriAmp-${VERSION}.zip.sha256")
           # 두 판 가운데 먼저 끝난 쪽이 릴리스를 만들고, 나중 쪽은 파일만 덧붙임
-          gh release create "${GITHUB_REF_NAME}" "${FILES[@]}" --title "SoriAmp ${VERSION}" --generate-notes \
+          gh release create "${GITHUB_REF_NAME}" "${FILES[@]}" --title "Hossam SoriAmp ${VERSION}" --generate-notes \
             || gh release upload "${GITHUB_REF_NAME}" "${FILES[@]}" --clobber
 
   windows:
@@ -64,6 +65,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
-          FILES=("build/SoriAmp-Windows-${VERSION}.zip" "build/SoriAmp-Windows-${VERSION}.zip.sha256")
-          gh release create "${GITHUB_REF_NAME}" "${FILES[@]}" --title "SoriAmp ${VERSION}" --generate-notes \
+          FILES=("build/Hossam-SoriAmp-Windows-${VERSION}.zip" "build/Hossam-SoriAmp-Windows-${VERSION}.zip.sha256")
+          gh release create "${GITHUB_REF_NAME}" "${FILES[@]}" --title "Hossam SoriAmp ${VERSION}" --generate-notes \
             || gh release upload "${GITHUB_REF_NAME}" "${FILES[@]}" --clobber

@@ -38,8 +38,9 @@ namespace SoriAmp
             {
                 try { Process.GetProcessById(int.Parse(a.Substring(11))).WaitForExit(15000); } catch { }
             }
-            // 실행 인자로 준 파일·주소: SoriAmp.exe <파일|폴더|유튜브 주소|라디오 주소>...
+            // 실행 인자로 준 파일·주소: "Hossam SoriAmp.exe" <파일|폴더|유튜브 주소|라디오 주소>...
             var items = argv.Where(a => !a.StartsWith("--")).ToList();
+            if (RelayToNewName(items)) return;
 
             // 뮤텍스를 얻은 프로세스만 앱을 켬. 이미 켜져 있으면 그 창에 넘기고 끝냄
             if (!BecomeOnlyInstance(items)) return;
@@ -64,6 +65,17 @@ namespace SoriAmp
             Application.Run(main);
             Shutdown();
             GC.KeepAlive(mutex);
+        }
+
+        /// 옛 이름(SoriAmp.exe)으로 켜졌으면 같은 폴더의 새 이름 실행 파일에 넘기고 끝냄
+        /// 0.4.1까지의 업데이터, 옛 바로 가기, 옛 "연결 프로그램" 등록이 SoriAmp.exe를 켬
+        static bool RelayToNewName(List<string> items)
+        {
+            string exe = Application.ExecutablePath;
+            string target = Path.Combine(Path.GetDirectoryName(exe), AppUpdater.ExeName);
+            if (!Path.GetFileName(exe).Equals(AppUpdater.LegacyExeName, StringComparison.OrdinalIgnoreCase) || !File.Exists(target)) return false;
+            Process.Start(new ProcessStartInfo(target, string.Join(" ", items.Select(FullPath).Select(Tools.Quote))) { UseShellExecute = false });
+            return true;
         }
 
         static void Launched(List<string> items)

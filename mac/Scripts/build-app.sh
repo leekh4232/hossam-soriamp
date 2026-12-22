@@ -1,11 +1,12 @@
 #!/bin/bash
-# SoriAmp.app 만들기. 사용법: Scripts/build-app.sh [버전]
-# 결과: build/SoriAmp.app (Apple Silicon·Intel 공용, 임시 서명)
+# Hossam SoriAmp.app 만들기. 사용법: Scripts/build-app.sh [버전]
+# 결과: build/Hossam SoriAmp.app (Apple Silicon·Intel 공용, 임시 서명)
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 VERSION="${1:-0.1.0}"
-APP="build/SoriAmp.app"
+NAME="Hossam SoriAmp"
+APP="build/$NAME.app"
 
 # 유니버설 빌드는 다른 빌드 시스템을 쓰므로 캐시를 따로 둠(같이 쓰면 swift test가 깨짐)
 UNI=(-c release --arch arm64 --arch x86_64 --scratch-path build/universal-cache)
@@ -14,7 +15,7 @@ BIN="$(swift build "${UNI[@]}" --show-bin-path)/SoriAmp"
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN" "$APP/Contents/MacOS/SoriAmp"
+cp "$BIN" "$APP/Contents/MacOS/$NAME"
 # 글꼴은 Windows판과 함께 쓰려고 저장소 맨 위 Resources/Fonts에 둠
 cp -R ../Resources/Fonts "$APP/Contents/Resources/Fonts"
 
@@ -30,10 +31,10 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleName</key><string>Hossam SoriAmp</string>
-    <key>CFBundleDisplayName</key><string>Hossam SoriAmp</string>
+    <key>CFBundleName</key><string>${NAME}</string>
+    <key>CFBundleDisplayName</key><string>${NAME}</string>
     <key>CFBundleIdentifier</key><string>io.github.leekh4232.soriamp</string>
-    <key>CFBundleExecutable</key><string>SoriAmp</string>
+    <key>CFBundleExecutable</key><string>${NAME}</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>${VERSION}</string>

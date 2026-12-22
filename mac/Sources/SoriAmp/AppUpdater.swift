@@ -3,7 +3,7 @@ import CryptoKit
 import SoriAmpCore
 
 /// GitHub 릴리스로 SoriAmp 자체를 업데이트함
-/// 릴리스에는 SoriAmp-<버전>.zip 과 그 체크섬 파일 SoriAmp-<버전>.zip.sha256 이 올라가 있어야 함(.github/workflows/release.yml)
+/// 릴리스에는 Hossam-SoriAmp-<버전>.zip 과 그 체크섬 파일 .zip.sha256 이 올라가 있어야 함(.github/workflows/release.yml)
 /// 새 버전이 있으면 먼저 묻고, 받은 파일은 체크섬이 맞을 때만 앱을 바꾼 뒤 다시 실행함
 enum AppUpdater {
     static let repo = "leekh4232/hossam-soriamp"
@@ -64,7 +64,7 @@ enum AppUpdater {
             return nil  // 아직 올린 릴리스가 없음
         }
         guard let tag = j["tag_name"] as? String, let assets = j["assets"] as? [[String: Any]] else { return nil }
-        // 같은 릴리스에 Windows판(SoriAmp-Windows-<버전>.zip)도 올라가므로 그것은 건너뜀
+        // 같은 릴리스에 Windows판(Hossam-SoriAmp-Windows-<버전>.zip)도 올라가므로 그것은 건너뜀
         func url(_ suffix: String) -> URL? {
             (assets.first {
                 guard let name = $0["name"] as? String else { return false }
@@ -99,7 +99,7 @@ enum AppUpdater {
         }
     }
 
-    /// 새 앱을 받아 지금 앱 자리에 넣음. 원래 앱은 휴지통으로 보냄
+    /// 새 앱을 받아 지금 앱이 있던 폴더에 받은 앱의 이름으로 넣음(옛 SoriAmp.app은 Hossam SoriAmp.app이 됨). 원래 앱은 휴지통으로 보냄
     private static func install(_ r: Release) throws -> URL {
         guard let current = bundleURL else { throw ToolUpdater.Failure("앱 묶음으로 실행 중이 아님") }
         let fm = FileManager.default
@@ -123,13 +123,15 @@ enum AppUpdater {
         guard Bundle(url: fresh)?.bundleIdentifier == Bundle.main.bundleIdentifier else {
             throw ToolUpdater.Failure("받은 파일이 SoriAmp가 아님")
         }
+        let target = current.deletingLastPathComponent().appendingPathComponent(fresh.lastPathComponent)
         try fm.trashItem(at: current, resultingItemURL: nil)
+        if fm.fileExists(atPath: target.path) { try fm.trashItem(at: target, resultingItemURL: nil) }
         do {
-            try fm.moveItem(at: fresh, to: current)
+            try fm.moveItem(at: fresh, to: target)
         } catch {
             throw ToolUpdater.Failure("앱을 바꾸지 못함(원래 앱은 휴지통에 있음): \(error.localizedDescription)")
         }
-        return current
+        return target
     }
 
     /// 지금 앱이 끝나기를 기다렸다가 새 앱을 띄우는 작은 셸을 남기고 종료함

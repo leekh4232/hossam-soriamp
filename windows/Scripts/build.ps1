@@ -1,5 +1,5 @@
 ﻿# SoriAmp Windows 판 만들기. 사용법: powershell -ExecutionPolicy Bypass -File Scripts\build.ps1 [-Version 0.1.0] [-Zip] [-SkipTests]
-# 결과: build\SoriAmp\SoriAmp.exe 와 Fonts 폴더. -Zip 을 주면 build\SoriAmp-Windows-<버전>.zip 과 .sha256 도 만듦
+# 결과: build\SoriAmp\Hossam SoriAmp.exe 와 Fonts 폴더. -Zip 을 주면 build\Hossam-SoriAmp-Windows-<버전>.zip 과 .sha256 도 만듦
 # .NET Framework 4.8(Windows 10·11에 기본 포함)을 쓰므로 런타임을 따로 넣지 않아 실행 파일이 작음
 param(
     [string]$Version = "0.1.0",
@@ -77,9 +77,13 @@ $refs = @(
     "System.Runtime.InteropServices.WindowsRuntime.dll", "Microsoft.VisualBasic.dll"
 ) | ForEach-Object { "-r:" + (Join-Path $fw $_) }
 $refs += @("Windows.Media.winmd", "Windows.Foundation.winmd", "Windows.Storage.winmd") | ForEach-Object { "-r:" + (Join-Path $winmd $_) }
-$exe = Join-Path $Out "SoriAmp.exe"
+# 어셈블리 이름은 출력 파일 이름을 따름: 업데이터가 이 이름(SoriAmp)을 비교하므로 SoriAmp.exe로 만든 뒤 새 이름으로도 복사함
+# 0.4.1까지의 업데이터는 압축 안의 SoriAmp.exe를 찾으므로 그 이름도 남김(켜지면 새 이름 실행 파일로 넘김)
+$legacy = Join-Path $Out "SoriAmp.exe"
+$exe = Join-Path $Out "Hossam SoriAmp.exe"
 $manifest = Join-Path $PSScriptRoot "app.manifest"
-Invoke-Csc (@("-target:winexe", "-out:$exe", "-win32icon:$icon", "-win32manifest:$manifest") + $refs + $core + $app + $versionFile)
+Invoke-Csc (@("-target:winexe", "-out:$legacy", "-win32icon:$icon", "-win32manifest:$manifest") + $refs + $core + $app + $versionFile)
+Copy-Item -LiteralPath $legacy -Destination $exe
 
 # 글꼴은 Mac 판과 함께 쓰려고 저장소 맨 위 Resources/Fonts에 둠
 Copy-Item -LiteralPath (Join-Path $Repo "Resources\Fonts") -Destination (Join-Path $Out "Fonts") -Recurse
@@ -90,7 +94,7 @@ Write-Host "built $exe ($size KB)"
 
 # 4. 배포 압축과 체크섬(자동 업데이트가 이 두 파일을 씀)
 if ($Zip) {
-    $zipName = "SoriAmp-Windows-$Version.zip"
+    $zipName = "Hossam-SoriAmp-Windows-$Version.zip"
     $zipPath = Join-Path $Build $zipName
     if (Test-Path -LiteralPath $zipPath) { Remove-Item -LiteralPath $zipPath }
     Add-Type -AssemblyName System.IO.Compression.FileSystem

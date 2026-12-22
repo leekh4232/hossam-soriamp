@@ -13,11 +13,14 @@ using SoriAmp.UI;
 namespace SoriAmp
 {
     /// GitHub 릴리스로 SoriAmp 자체를 업데이트함
-    /// 릴리스에는 SoriAmp-Windows-<버전>.zip 과 그 체크섬 파일 SoriAmp-Windows-<버전>.zip.sha256 이 올라가 있어야 함(.github/workflows/release.yml)
+    /// 릴리스에는 Hossam-SoriAmp-Windows-<버전>.zip 과 그 체크섬 파일 .zip.sha256 이 올라가 있어야 함(.github/workflows/release.yml)
     /// 새 버전이 있으면 먼저 묻고, 받은 파일은 체크섬이 맞을 때만 바꾼 뒤 다시 실행함
     static class AppUpdater
     {
         public const string Repo = "leekh4232/hossam-soriamp";
+        public const string ExeName = "Hossam SoriAmp.exe";
+        /// 0.4.1까지의 실행 파일 이름. 그 판의 업데이터가 압축 안에서 이 이름을 찾으므로 같은 파일을 이 이름으로도 넣음
+        public const string LegacyExeName = "SoriAmp.exe";
 
         public static bool AutoCheck
         {
@@ -85,7 +88,7 @@ namespace SoriAmp
             if (!(j.TryGetValue("tag_name", out object tagObj) && tagObj is string tag)) return null;
             var assets = (j.TryGetValue("assets", out object a) ? a as System.Collections.IEnumerable : null)?
                 .OfType<Dictionary<string, object>>().ToList() ?? new List<Dictionary<string, object>>();
-            // 같은 릴리스에 Mac판(SoriAmp-<버전>.zip)도 올라가므로 Windows 이름만 고름
+            // 같은 릴리스에 Mac판(Hossam-SoriAmp-<버전>.zip)도 올라가므로 Windows 이름만 고름
             Dictionary<string, object> Find(string suffix) => assets.FirstOrDefault(x =>
                 x.TryGetValue("name", out object n) && n is string s && s.Contains("Windows") && s.EndsWith(suffix, StringComparison.OrdinalIgnoreCase));
             var zip = Find(".zip");
@@ -140,9 +143,9 @@ namespace SoriAmp
                 File.WriteAllBytes(zip, data);
                 string root = Path.Combine(work, "x");
                 ZipFile.ExtractToDirectory(zip, root);
-                // 압축 안에 폴더가 하나 더 있어도 SoriAmp.exe 가 있는 곳을 뿌리로 봄
-                string fresh = Directory.GetFiles(root, "SoriAmp.exe", SearchOption.AllDirectories).FirstOrDefault()
-                               ?? throw new AppException("받은 파일에 SoriAmp.exe가 없음");
+                // 압축 안에 폴더가 하나 더 있어도 실행 파일이 있는 곳을 뿌리로 봄
+                string fresh = Directory.GetFiles(root, ExeName, SearchOption.AllDirectories).FirstOrDefault()
+                               ?? throw new AppException($"받은 파일에 {ExeName}가 없음");
                 string src = Path.GetDirectoryName(fresh);
                 var name = AssemblyName.GetAssemblyName(fresh);
                 if (name.Name != Assembly.GetExecutingAssembly().GetName().Name) throw new AppException("받은 파일이 SoriAmp가 아님");
@@ -180,10 +183,10 @@ namespace SoriAmp
             return Net.Sha256(File.ReadAllBytes(a)) == Net.Sha256(File.ReadAllBytes(b));
         }
 
-        /// 지금 앱이 끝나기를 기다렸다가 뜨도록 새 앱을 띄우고 종료함
+        /// 지금 앱이 끝나기를 기다렸다가 뜨도록 새 앱을 띄우고 종료함. 옛 이름으로 켜져 있었어도 새 이름으로 띄움
         static void Relaunch()
         {
-            Process.Start(new ProcessStartInfo(ExePath, "--wait-pid=" + Process.GetCurrentProcess().Id) { UseShellExecute = false });
+            Process.Start(new ProcessStartInfo(Path.Combine(ExeDir, ExeName), "--wait-pid=" + Process.GetCurrentProcess().Id) { UseShellExecute = false });
             Program.Quit();
         }
 
