@@ -327,7 +327,7 @@ export function drawMain(g, t, s) {
     fill(R(S.seek.x + 0.5, S.seek.y + 0.5, (S.seek.w - 1) * (s.time / s.duration), S.seek.h - 1), t.accent);
   } else {
     body(R(0, 0, 275, 116), t);
-    titleBar(R(0, 0, 275, 14), t, 'SoriAmp');
+    titleBar(R(0, 0, 275, 14), t, 'Hossam SoriAmp');
     titleButton(L.options, 'options', t);
 
     sunken(L.clutter, t, mix(t.body, t.bodyDark, 0.4));

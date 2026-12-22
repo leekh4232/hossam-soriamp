@@ -87,7 +87,7 @@ final class MainView: BaseView {
             drawShaded(t)
             return
         }
-        Draw.titleBar(CGRect(x: 0, y: 0, width: 275, height: 14), t, active: isActive, title: "SoriAmp")
+        Draw.titleBar(CGRect(x: 0, y: 0, width: 275, height: 14), t, active: isActive, title: "Hossam SoriAmp")
         Draw.titleButton(L.options, .options, t, pressed: isPressed("options"))
         Draw.titleButton(L.minimize, .minimize, t, pressed: isPressed("minimize"))
         Draw.titleButton(L.shade, .shade, t, pressed: isPressed("shade"))

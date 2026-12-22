@@ -9,7 +9,7 @@ final class StatusItem: NSObject, NSMenuDelegate {
 
     func setup() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        let image = NSImage(systemSymbolName: "music.note", accessibilityDescription: "SoriAmp")
+        let image = NSImage(systemSymbolName: "music.note", accessibilityDescription: "Hossam SoriAmp")
         image?.isTemplate = true
         item.button?.image = image
         item.button?.target = self
@@ -43,7 +43,7 @@ final class StatusItem: NSObject, NSMenuDelegate {
 
     @objc private func updateToolTip() {
         let c = PlayerController.shared
-        let text = c.currentTrack.map { (c.isPlaying ? "▶ " : "") + $0.displayTitle } ?? "SoriAmp"
+        let text = c.currentTrack.map { (c.isPlaying ? "▶ " : "") + $0.displayTitle } ?? "Hossam SoriAmp"
         if item?.button?.toolTip != text { item?.button?.toolTip = text }
     }
 
@@ -53,7 +53,7 @@ final class StatusItem: NSObject, NSMenuDelegate {
         guard item != nil, !defaults.bool(forKey: "trayHintShown") else { return }
         defaults.set(true, forKey: "trayHintShown")
         NSApp.activate(ignoringOtherApps: true)
-        Menus.alert("SoriAmp는 메뉴 막대에서 계속 실행 중",
+        Menus.alert("Hossam SoriAmp는 메뉴 막대에서 계속 실행 중",
                     "메뉴 막대의 아이콘을 누르면 창이 다시 열립니다. 끝내려면 아이콘을 오른쪽 클릭해 [종료]를 누르세요.")
     }
 

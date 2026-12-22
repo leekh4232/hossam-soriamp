@@ -27,7 +27,7 @@ namespace SoriAmp.UI
             DoubleBuffered = true;
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer |
                      ControlStyles.ResizeRedraw | ControlStyles.Opaque, true);
-            Text = kind == WindowKind.Main ? "SoriAmp" : kind == WindowKind.EQ ? "이퀄라이저" : "재생목록";
+            Text = kind == WindowKind.Main ? "Hossam SoriAmp" : kind == WindowKind.EQ ? "이퀄라이저" : "재생목록";
             BackColor = Color.Black;
             if (Program.AppIcon != null) Icon = Program.AppIcon;
             PlayerController.Shared.Changed += () => { if (IsHandleCreated && Visible) Invalidate(); };

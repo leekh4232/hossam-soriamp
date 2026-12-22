@@ -265,7 +265,7 @@ namespace SoriAmp
             {
                 using (var app = Registry.CurrentUser.CreateSubKey(AppKey))
                 {
-                    app.SetValue("FriendlyAppName", "SoriAmp");
+                    app.SetValue("FriendlyAppName", "Hossam SoriAmp");
                     using (var cmd = app.CreateSubKey(@"shell\open\command")) cmd.SetValue(null, Command);
                     using (var icon = app.CreateSubKey("DefaultIcon")) icon.SetValue(null, $"\"{Application.ExecutablePath}\",0");
                     using (var types = app.CreateSubKey("SupportedTypes"))

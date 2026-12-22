@@ -169,7 +169,7 @@ final class PlayerController {
     /// 메인 창 제목줄에 흐를 글자
     var marqueeText: String {
         if isResolving { return "불러오는 중…" }
-        guard let t = currentTrack, let i = playlist.currentIndex else { return "SoriAmp" }
+        guard let t = currentTrack, let i = playlist.currentIndex else { return "Hossam SoriAmp" }
         var s = "\(i + 1). \(t.displayTitle)"
         if t.source == .radio, let st = streamTitle { s += " — \(st)" }
         if let d = t.duration, d > 0 { s += " (\(TimeFormat.short(d)))" }

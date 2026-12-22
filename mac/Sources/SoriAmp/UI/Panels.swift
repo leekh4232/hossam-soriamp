@@ -569,7 +569,7 @@ final class PreferencesWindow: PanelController {
             NSStackView(views: [Self.label("시각화 떨어지는 속도"), falloff]),
         ]
         let update: [NSView] = [
-            check("appUpdate", "SoriAmp 새 버전 자동 확인 (권장)", AppUpdater.autoCheck,
+            check("appUpdate", "Hossam SoriAmp 새 버전 자동 확인 (권장)", AppUpdater.autoCheck,
                   help: "하루 한 번 GitHub 릴리스를 확인하고, 새 버전이 있으면 설치할지 물어봄. 지금 버전 \(AppUpdater.currentVersion)"),
             NSBox.separator(),
             check("autoUpdate", "yt-dlp·deno 자동 업데이트 (권장)", ToolUpdater.autoUpdate,

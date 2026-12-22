@@ -259,7 +259,7 @@ namespace SoriAmp
             {
                 if (IsResolving) return "불러오는 중…";
                 var t = CurrentTrack;
-                if (t == null || !(Playlist.CurrentIndex is int i)) return "SoriAmp";
+                if (t == null || !(Playlist.CurrentIndex is int i)) return "Hossam SoriAmp";
                 string s = $"{i + 1}. {t.DisplayTitle}";
                 if (t.Source == TrackSource.Radio && StreamTitle != null) s += " — " + StreamTitle;
                 if (t.Duration is double d && d > 0) s += $" ({TimeFormat.Short(d)})";

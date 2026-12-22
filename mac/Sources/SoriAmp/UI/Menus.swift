@@ -40,7 +40,7 @@ enum Menus {
 
     static func mainMenuItems() -> NSMenu {
         let m = NSMenu()
-        m.addItem(ActionItem("SoriAmp 정보") { showAbout() })
+        m.addItem(ActionItem("Hossam SoriAmp 정보") { showAbout() })
         m.addItem(.separator())
         m.addItem(ActionItem("파일 열기…") { openFiles(replace: true) })
         m.addItem(ActionItem("폴더 열기…") { openFolder(replace: true) })
@@ -100,7 +100,7 @@ enum Menus {
             ActionItem("AI 연결 (MCP 등록)…", front { McpPanel.show() }),
             ActionItem("환경설정…", front { PreferencesWindow.show() }),
             .separator(),
-            wm.inTray ? ActionItem("SoriAmp 창 열기") { wm.bringAllToFront() }
+            wm.inTray ? ActionItem("Hossam SoriAmp 창 열기") { wm.bringAllToFront() }
                       : ActionItem("메뉴 막대로 숨기기") { wm.hideToTray() },
             ActionItem("종료") { NSApp.terminate(nil) },
         ]
@@ -352,7 +352,7 @@ enum Menus {
     static func showAbout() {
         NSApp.activate(ignoringOtherApps: true)
         NSApp.orderFrontStandardAboutPanel(options: [
-            .applicationName: "SoriAmp",
+            .applicationName: "Hossam SoriAmp",
             .credits: NSAttributedString(string: "Winamp 2.x를 다시 해석한 macOS 음악 플레이어\n원음 그대로의 출력을 가장 중요하게 여김"),
         ])
     }
@@ -368,16 +368,16 @@ enum Menus {
             item.submenu = m
             bar.addItem(item)
         }
-        top("SoriAmp", [
-            ActionItem("SoriAmp 정보") { showAbout() },
+        top("Hossam SoriAmp", [
+            ActionItem("Hossam SoriAmp 정보") { showAbout() },
             ActionItem("업데이트 확인…") { AppUpdater.check(userInitiated: true) },
             .separator(),
             ActionItem("환경설정…", key: ",") { PreferencesWindow.show() },
             ActionItem("AI 연결 (MCP 등록)…") { McpPanel.show() },
             .separator(),
-            NSMenuItem(title: "SoriAmp 가리기", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h"),
+            NSMenuItem(title: "Hossam SoriAmp 가리기", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h"),
             .separator(),
-            NSMenuItem(title: "SoriAmp 종료", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"),
+            NSMenuItem(title: "Hossam SoriAmp 종료", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"),
         ])
         top("파일", [
             ActionItem("파일 열기…", key: "o") { openFiles(replace: true) },

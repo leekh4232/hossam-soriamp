@@ -17,7 +17,7 @@ namespace SoriAmp
     /// 새 버전이 있으면 먼저 묻고, 받은 파일은 체크섬이 맞을 때만 바꾼 뒤 다시 실행함
     static class AppUpdater
     {
-        public const string Repo = "leekh4232/soriamp";
+        public const string Repo = "leekh4232/hossam-soriamp";
 
         public static bool AutoCheck
         {
@@ -66,7 +66,7 @@ namespace SoriAmp
                         if (userInitiated) Menus.Alert("업데이트를 확인할 수 없음", error.Message);
                     }
                     else if (r != null && AppVersion.IsNewer(r.Version, CurrentVersion)) Offer(r);
-                    else if (userInitiated) Menus.Alert("최신 버전입니다", "SoriAmp " + CurrentVersion);
+                    else if (userInitiated) Menus.Alert("최신 버전입니다", "Hossam SoriAmp " + CurrentVersion);
                 });
             });
         }
@@ -104,8 +104,8 @@ namespace SoriAmp
         static void Offer(Release r)
         {
             string notes = r.Notes.Length > 600 ? r.Notes.Substring(0, 600) + "…" : r.Notes;
-            string text = $"SoriAmp 새 버전 {r.Version.TrimStart('v', 'V')}\n지금 쓰는 버전: {CurrentVersion}\n\n{notes}";
-            if (!Menus.Confirm("SoriAmp 업데이트", text, "업데이트 후 다시 실행함")) return;
+            string text = $"Hossam SoriAmp 새 버전 {r.Version.TrimStart('v', 'V')}\n지금 쓰는 버전: {CurrentVersion}\n\n{notes}";
+            if (!Menus.Confirm("Hossam SoriAmp 업데이트", text, "업데이트 후 다시 실행함")) return;
             PlayerController.Shared.ShowFlash("새 버전 내려받는 중…", 120);
             ThreadPool.QueueUserWorkItem(_ =>
             {

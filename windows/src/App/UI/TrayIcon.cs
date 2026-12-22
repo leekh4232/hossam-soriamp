@@ -13,7 +13,7 @@ namespace SoriAmp.UI
             icon = new NotifyIcon
             {
                 Icon = Program.AppIcon ?? SystemIcons.Application,
-                Text = "SoriAmp",
+                Text = "Hossam SoriAmp",
                 ContextMenuStrip = Menus.TrayMenu(),
                 Visible = true,
             };
@@ -27,7 +27,7 @@ namespace SoriAmp.UI
         {
             if (icon == null) return;
             var c = PlayerController.Shared;
-            string text = c.CurrentTrack is Core.Track t ? (c.IsPlaying ? "▶ " : "") + t.DisplayTitle : "SoriAmp";
+            string text = c.CurrentTrack is Core.Track t ? (c.IsPlaying ? "▶ " : "") + t.DisplayTitle : "Hossam SoriAmp";
             // .NET Framework의 NotifyIcon.Text는 63자를 넘으면 예외를 냄
             if (text.Length > 63) text = text.Substring(0, 62) + "…";
             if (icon.Text != text) icon.Text = text;
@@ -38,7 +38,7 @@ namespace SoriAmp.UI
         {
             if (icon == null || Settings.GetBool("trayHintShown")) return;
             Settings.Set("trayHintShown", true);
-            icon.ShowBalloonTip(4000, "SoriAmp는 트레이에서 계속 실행 중",
+            icon.ShowBalloonTip(4000, "Hossam SoriAmp는 트레이에서 계속 실행 중",
                 "아이콘을 누르면 창이 다시 열립니다. 끝내려면 아이콘을 오른쪽 클릭해 [종료]를 누르세요.", ToolTipIcon.Info);
         }
 

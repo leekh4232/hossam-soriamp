@@ -1,12 +1,12 @@
-# SoriAmp macOS판
+# Hossam SoriAmp macOS판
 
-macOS 14 이상, Apple Silicon과 Intel 맥에서 돌아가는 SoriAmp입니다. 기능 소개는 [저장소의 README](../README.md)에 있습니다.
+macOS 14 이상, Apple Silicon과 Intel 맥에서 돌아가는 Hossam SoriAmp입니다. 기능 소개는 [저장소의 README](../README.md)에 있습니다.
 
 ## 설치
 
 ### 앱 받기
 
-1. [릴리스 페이지](https://github.com/leekh4232/soriamp/releases/latest)에서 `SoriAmp-<버전>.zip`을 받아 풉니다.
+1. [릴리스 페이지](https://github.com/leekh4232/hossam-soriamp/releases/latest)에서 `SoriAmp-<버전>.zip`을 받아 풉니다.
 2. `SoriAmp.app`을 응용 프로그램 폴더로 옮깁니다.
 3. 처음 열 때 macOS가 "확인되지 않은 개발자" 경고를 띄웁니다. 시스템 설정 → 개인정보 보호 및 보안에서 "그래도 열기"를 누르면 그다음부터는 바로 열립니다.
 

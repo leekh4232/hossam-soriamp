@@ -30,8 +30,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleName</key><string>SoriAmp</string>
-    <key>CFBundleDisplayName</key><string>SoriAmp</string>
+    <key>CFBundleName</key><string>Hossam SoriAmp</string>
+    <key>CFBundleDisplayName</key><string>Hossam SoriAmp</string>
     <key>CFBundleIdentifier</key><string>io.github.leekh4232.soriamp</string>
     <key>CFBundleExecutable</key><string>SoriAmp</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>

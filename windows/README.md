@@ -1,6 +1,6 @@
-# SoriAmp Windows판
+# Hossam SoriAmp Windows판
 
-Windows 10·11에서 돌아가는 SoriAmp입니다. macOS판과 기능이 같고, 기능 소개는 [저장소의 README](../README.md)에 있습니다.
+Windows 10·11에서 돌아가는 Hossam SoriAmp입니다. macOS판과 기능이 같고, 기능 소개는 [저장소의 README](../README.md)에 있습니다.
 
 실행 파일은 500KB 남짓입니다. Windows에 기본으로 들어 있는 .NET Framework 4.8을 쓰기 때문에 런타임을 따로 설치하거나 함께 넣지 않습니다.
 
@@ -8,7 +8,7 @@ Windows 10·11에서 돌아가는 SoriAmp입니다. macOS판과 기능이 같고
 
 ### 앱 받기
 
-1. [릴리스 페이지](https://github.com/leekh4232/soriamp/releases/latest)에서 `SoriAmp-Windows-<버전>.zip`을 받아 풉니다.
+1. [릴리스 페이지](https://github.com/leekh4232/hossam-soriamp/releases/latest)에서 `SoriAmp-Windows-<버전>.zip`을 받아 풉니다.
 2. 풀린 `SoriAmp` 폴더를 원하는 곳(예: `C:\Users\<이름>\Apps\SoriAmp`)에 둡니다. `SoriAmp.exe`와 `Fonts` 폴더는 같은 폴더에 있어야 합니다.
 3. `SoriAmp.exe`를 실행합니다. 처음 열 때 SmartScreen이 "Windows의 PC 보호" 창을 띄우면 "추가 정보" → "실행"을 누릅니다.
 

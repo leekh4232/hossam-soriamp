@@ -116,7 +116,7 @@ enum McpServer {
                 result = [
                     "protocolVersion": params?["protocolVersion"] ?? "2025-06-18",
                     "capabilities": ["tools": [String: Any]()],
-                    "serverInfo": ["name": "soriamp", "title": "SoriAmp", "version": AppUpdater.currentVersion],
+                    "serverInfo": ["name": "soriamp", "title": "Hossam SoriAmp", "version": AppUpdater.currentVersion],
                     "instructions": instructions,
                 ] as [String: Any]
             case "ping":

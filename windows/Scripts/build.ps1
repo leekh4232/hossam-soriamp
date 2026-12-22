@@ -53,9 +53,9 @@ $numeric = ($parts -join ".") + ".0"
 $versionFile = Join-Path $Build "Version.cs"
 @"
 using System.Reflection;
-[assembly: AssemblyTitle("SoriAmp")]
-[assembly: AssemblyProduct("SoriAmp")]
-[assembly: AssemblyDescription("SoriAmp music player")]
+[assembly: AssemblyTitle("Hossam SoriAmp")]
+[assembly: AssemblyProduct("Hossam SoriAmp")]
+[assembly: AssemblyDescription("Hossam SoriAmp music player")]
 [assembly: AssemblyCopyright("MIT License")]
 [assembly: AssemblyVersion("$numeric")]
 [assembly: AssemblyFileVersion("$numeric")]

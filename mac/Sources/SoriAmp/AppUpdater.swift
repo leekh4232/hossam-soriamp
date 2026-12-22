@@ -6,7 +6,7 @@ import SoriAmpCore
 /// 릴리스에는 SoriAmp-<버전>.zip 과 그 체크섬 파일 SoriAmp-<버전>.zip.sha256 이 올라가 있어야 함(.github/workflows/release.yml)
 /// 새 버전이 있으면 먼저 묻고, 받은 파일은 체크섬이 맞을 때만 앱을 바꾼 뒤 다시 실행함
 enum AppUpdater {
-    static let repo = "leekh4232/soriamp"
+    static let repo = "leekh4232/hossam-soriamp"
     private static let defaults = UserDefaults.standard
 
     static var autoCheck: Bool {
@@ -48,7 +48,7 @@ enum AppUpdater {
                 case .success(let r?) where AppVersion.isNewer(r.version, than: currentVersion):
                     offer(r)
                 case .success:
-                    if userInitiated { Menus.alert("최신 버전입니다", "SoriAmp \(currentVersion)") }
+                    if userInitiated { Menus.alert("최신 버전입니다", "Hossam SoriAmp \(currentVersion)") }
                 case .failure(let e):
                     if userInitiated { Menus.alert("업데이트를 확인할 수 없음", e.localizedDescription) }
                 }
@@ -78,7 +78,7 @@ enum AppUpdater {
 
     private static func offer(_ r: Release) {
         let a = NSAlert()
-        a.messageText = "SoriAmp 새 버전 \(r.version.trimmingCharacters(in: CharacterSet(charactersIn: "vV")))"
+        a.messageText = "Hossam SoriAmp 새 버전 \(r.version.trimmingCharacters(in: CharacterSet(charactersIn: "vV")))"
         let notes = r.notes.count > 600 ? String(r.notes.prefix(600)) + "…" : r.notes
         a.informativeText = "지금 쓰는 버전: \(currentVersion)\n\n\(notes)"
         a.addButton(withTitle: "업데이트 후 다시 실행")
