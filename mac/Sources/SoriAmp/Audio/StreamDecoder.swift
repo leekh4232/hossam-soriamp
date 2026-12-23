@@ -7,7 +7,7 @@ final class StreamDecoder {
     let format: AVAudioFormat
     let url: URL
     let createdAt = Date()
-    private let startAt: Double
+    let startAt: Double
     private var process: Process?
     private let lock = NSLock()
     private var _stopped = false

@@ -74,6 +74,33 @@ private func tracks(_ n: Int) -> [Track] {
 }
 
 @Suite struct PlaylistFileTests {
+    @Test func 유튜브_챕터를_곡으로_나눔() {
+        let url = URL(string: "https://www.youtube.com/watch?v=abc")!
+        var info = MediaInfo()
+        info.title = "AC/DC 모음"
+        info.uploader = "채널"
+        info.duration = 300
+        info.chapters = [Chapter(0, 100.5, "1. 가수A - 노래1"), Chapter(100.5, 200, "2. 가수B - 노래2"), Chapter(200, nil, "3. 가수A - 노래3")]
+        let list = YouTube.chapterTracks(url, info)
+        #expect(list.map(\.title) == ["노래1", "노래2", "노래3"])
+        #expect(list.map(\.artist) == ["가수A", "가수B", "가수A"])
+        #expect(list.map(\.duration) == [100.5, 99.5, 100])
+        #expect(list[0].groupName == "AC／DC 모음")
+        #expect(list[0].continues(into: list[1]))
+        #expect(!list[0].continues(into: list[2]))
+        info.chapters.removeLast(2)
+        #expect(YouTube.chapterTracks(url, info).isEmpty)
+
+        for format in [PlaylistFormat.m3u, .pls] {
+            let back = PlaylistFile.parse(PlaylistFile.serialize(list, format: format), base: URL(fileURLWithPath: "/"), format: format)
+            #expect(back.map(\.start) == [0, 100.5, 200])
+            #expect(back.map(\.end) == [100.5, 200, 300])
+            #expect(back.map(\.duration) == [100.5, 99.5, 100])
+            #expect(back.map(\.displayTitle) == list.map(\.displayTitle))
+            if format == .m3u { #expect(back.map(\.artist) == list.map(\.artist)) }
+        }
+    }
+
     @Test func 저장했다_읽어도_가수가_두번_붙지_않음() {
         let url = URL(string: "https://www.youtube.com/watch?v=abc")!
         let text = PlaylistFile.serialize([Track(url: url, title: "노래", artist: "가수")], format: .m3u)

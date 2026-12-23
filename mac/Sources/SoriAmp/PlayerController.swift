@@ -116,8 +116,8 @@ final class PlayerController {
     // 유튜브 주소 미리 얻기
     private var prefetching = false
     private var prefetchedAt = Date.distantPast
-    private var prefetched: Set<UUID> = []
-    private var prefetchFailed: [UUID: Date] = [:]
+    private var prefetched: Set<URL> = []
+    private var prefetchFailed: [URL: Date] = [:]
     private var prefetchFailures = 0
     private var prefetchPausedUntil = Date.distantPast
     private var hintID: UUID?
@@ -303,6 +303,7 @@ final class PlayerController {
         // 탐색하면 이어 붙인 다음 곡이 풀리므로 다시 붙일 수 있게 함
         gaplessNext = nil
         gaplessTriedID = nil
+        prepareGapless()
         changed()
         NowPlaying.shared.refresh(force: true)
     }
@@ -357,16 +358,19 @@ final class PlayerController {
                 switch result {
                 case .success(let info):
                     var t = track
-                    if track.source == .youtube {
+                    if track.source == .youtube, !track.isChapter {
                         t.title = t.title ?? info.title
                         t.artist = t.artist ?? info.artist
                     }
                     if track.source == .radio, t.title == nil { t.title = info.title }
-                    t.duration = info.duration ?? t.duration
+                    // 챕터는 끝 시각이 있으면 그 구간의 길이, 없으면 영상 끝까지
+                    let length = track.end != nil ? track.duration : info.duration.map { $0 - track.start }
+                    t.duration = length ?? t.duration
                     self.playlist.update(t)
                     if let thumb = info.thumbnail { self.loadArtwork { Artwork.download(thumb) } }
                     self.engine.loadStream(info.url, sampleRate: info.sampleRate, channels: info.channels,
-                                           duration: info.duration, live: track.source == .radio)
+                                           duration: length, live: track.source == .radio,
+                                           start: track.start, cutsAtEnd: track.end != nil)
                     self.setFormat(kbps: info.bitrateKbps)
                     if position > 0 { self.engine.seek(to: position) }
                     timing?.opened = Date()
@@ -462,6 +466,10 @@ final class PlayerController {
 
     /// 곡이 끝나기 10초 전에 다음 곡을 엔진에 이어 붙임
     private func prepareGapless() {
+        if let cur = currentTrack, cur.end != nil {
+            queueNextChapter(after: cur)
+            return
+        }
         guard gapless, !sleepAfterTrack, isPlaying, let cur = currentTrack, cur.source == .file,
               gaplessTriedID != cur.id, engine.duration > 0, engine.duration - currentTime < 10 else { return }
         gaplessTriedID = cur.id
@@ -470,6 +478,20 @@ final class PlayerController {
         guard next.source == .file, !MetadataLoader.ffmpegOnly.contains(next.url.pathExtension.lowercased()),
               engine.queueNext(next.url) else { return }
         gaplessNext = (i, next.id)
+    }
+
+    /// 다음 곡이 같은 영상의 바로 다음 챕터이면 연결을 끊지 않고 이어 가게 함. 소리는 약 6초 앞서 풀리므로 미리 정해 둠
+    private func queueNextChapter(after cur: Track) {
+        let next = sleepAfterTrack ? nil : playlist.peekNextIndex(shuffle: shuffle, repeat: repeatOn).flatMap { i in
+            cur.continues(into: playlist.tracks[i]) ? i : nil
+        }
+        let following = next.map { playlist.tracks[$0] }
+        // 끝을 모르는 챕터는 이어 붙이지 않고 새로 엶
+        if let i = next, let t = following, t.end != nil, let duration = t.duration {
+            if engine.queueChapter(.init(start: t.start, duration: duration)) { gaplessNext = (i, t.id) }
+        } else if engine.queueChapter(nil) {
+            gaplessNext = nil
+        }
     }
 
     /// 이어 붙인 곡이 시작됨. 곡을 새로 열지 않고 표시만 바꿈
@@ -484,9 +506,15 @@ final class PlayerController {
         _ = playlist.nextIndex(shuffle: shuffle, repeat: repeatOn)  // 셔플의 마지막 곡이었으면 새 순서로 바꿈
         playlist.currentIndex = i
         streamTitle = nil
+        let sameVideo = track.isChapter ? artwork : nil
         trackStarting(track)
-        if eqAuto, let p = autoPresets[track.url.path] { apply(p) }
-        setFileFormat(track.url)
+        if track.isChapter {
+            artwork = sameVideo
+            prepareGapless()
+        } else {
+            if eqAuto, let p = autoPresets[track.url.path] { apply(p) }
+            setFileFormat(track.url)
+        }
         changed()
     }
 
@@ -504,9 +532,9 @@ final class PlayerController {
             return
         }
         if let at = info.availableAt, Date() < at { return }
-        if !engine.prepareStream(info.url, sampleRate: info.sampleRate) {
+        if !engine.prepareStream(info.url, sampleRate: info.sampleRate, start: next.start) {
             MediaResolver.forgetYouTube(next.url)
-            prefetchFailed[next.id] = Date()
+            prefetchFailed[next.url] = Date()
         }
     }
 
@@ -536,11 +564,11 @@ final class PlayerController {
                 self.prefetching = false
                 self.prefetchedAt = Date()
                 if ok {
-                    self.prefetched.insert(track.id)
+                    self.prefetched.insert(track.url)
                     self.prefetchFailures = 0
                     return
                 }
-                self.prefetchFailed[track.id] = Date()
+                self.prefetchFailed[track.url] = Date()
                 self.prefetchFailures += 1
                 if self.prefetchFailures >= 3 {
                     self.prefetchFailures = 0
@@ -568,8 +596,8 @@ final class PlayerController {
 
     /// 실패한 곡은 1시간 뒤에 다시 묻고, 재생하지 않는 동안에는 만료된 주소를 새로 얻지 않음
     private func needsAddress(_ t: Track, _ now: Date) -> Bool {
-        t.source == .youtube && MediaResolver.cachedYouTube(t.url) == nil && (isPlaying || !prefetched.contains(t.id))
-            && now.timeIntervalSince(prefetchFailed[t.id] ?? .distantPast) > 3600
+        t.source == .youtube && MediaResolver.cachedYouTube(t.url) == nil && (isPlaying || !prefetched.contains(t.url))
+            && now.timeIntervalSince(prefetchFailed[t.url] ?? .distantPast) > 3600
     }
 
     // MARK: 주기 작업

@@ -200,8 +200,8 @@ namespace SoriAmp
         // 유튜브 주소 미리 얻기
         bool prefetching;
         DateTime prefetchedAt = DateTime.MinValue;
-        readonly HashSet<Guid> prefetched = new HashSet<Guid>();
-        readonly Dictionary<Guid, DateTime> prefetchFailed = new Dictionary<Guid, DateTime>();
+        readonly HashSet<string> prefetched = new HashSet<string>();
+        readonly Dictionary<string, DateTime> prefetchFailed = new Dictionary<string, DateTime>();
         int prefetchFailures;
         DateTime prefetchPausedUntil = DateTime.MinValue;
         Guid? hintID;
@@ -413,6 +413,7 @@ namespace SoriAmp
             // 탐색하면 이어 붙인 다음 곡이 풀리므로 다시 붙일 수 있게 함
             gaplessNext = null;
             gaplessTriedID = null;
+            PrepareGapless();
             OnChanged();
             NowPlaying.Shared.Refresh(true);
         }
@@ -486,16 +487,19 @@ namespace SoriAmp
                     if (info != null)
                     {
                         var t = track.Clone();
-                        if (track.Source == TrackSource.YouTube)
+                        if (track.Source == TrackSource.YouTube && !track.IsChapter)
                         {
                             t.Title = t.Title ?? info.Title;
                             t.Artist = t.Artist ?? info.Artist;
                         }
                         if (track.Source == TrackSource.Radio && t.Title == null) t.Title = info.Title;
-                        t.Duration = info.Duration ?? t.Duration;
+                        // 챕터는 끝 시각이 있으면 그 구간의 길이, 없으면 영상 끝까지
+                        double? length = track.End != null ? track.Duration : info.Duration - track.Start;
+                        t.Duration = length ?? t.Duration;
                         Playlist.Update(t);
                         if (info.Thumbnail is string thumb) LoadArtwork(() => Audio.Artwork.Download(thumb));
-                        Engine.LoadStream(info.Url, info.SampleRate, info.Channels, info.Duration, track.Source == TrackSource.Radio);
+                        Engine.LoadStream(info.Url, info.SampleRate, info.Channels, length, track.Source == TrackSource.Radio,
+                            track.Start, track.End != null);
                         SetFormat(info.BitrateKbps);
                         if (position > 0) Engine.Seek(position);
                         if (opening != null) opening.Opened = DateTime.UtcNow;
@@ -614,6 +618,11 @@ namespace SoriAmp
         void PrepareGapless()
         {
             var cur = CurrentTrack;
+            if (cur?.End != null)
+            {
+                QueueNextChapter(cur);
+                return;
+            }
             if (!gapless || SleepAfterTrack || !IsPlaying || cur == null || cur.Source != TrackSource.File ||
                 gaplessTriedID == cur.Id || Engine.Duration <= 0 || Engine.Duration - CurrentTime >= 10) return;
             gaplessTriedID = cur.Id;
@@ -621,6 +630,16 @@ namespace SoriAmp
             var next = Playlist.Tracks[i];
             if (next.Source != TrackSource.File || MetadataLoader.FfmpegOnly.Contains(next.Extension) || !Engine.QueueNext(next.Location)) return;
             gaplessNext = next.Id;
+        }
+
+        /// 다음 곡이 같은 영상의 바로 다음 챕터이면 연결을 끊지 않고 이어 가게 함
+        void QueueNextChapter(Track cur)
+        {
+            var next = !SleepAfterTrack && Playlist.PeekNextIndex(shuffle, repeatOn) is int i ? Playlist.Tracks[i] : null;
+            // 끝을 모르는 챕터는 이어 붙이지 않고 새로 엶
+            bool follows = next?.End != null && next.Duration != null && cur.ContinuesInto(next);
+            if (Engine.QueueChapter(follows ? next.Start : (double?)null, follows ? next.Duration.Value : 0))
+                gaplessNext = follows ? next.Id : (Guid?)null;
         }
 
         /// 이어 붙인 곡이 시작됨. 곡을 새로 열지 않고 표시만 바꿈
@@ -637,9 +656,18 @@ namespace SoriAmp
             Playlist.NextIndex(shuffle, repeatOn);  // 셔플의 마지막 곡이었으면 새 순서로 바꿈
             Playlist.CurrentIndex = i;
             StreamTitle = null;
+            var sameVideo = track.IsChapter ? Artwork : null;
             TrackStarting(track);
-            if (eqAuto && autoPresets.TryGetValue(track.Location, out EQPreset p)) Apply(p);
-            SetFileFormat(track.Location);
+            if (track.IsChapter)
+            {
+                Artwork = sameVideo;
+                PrepareGapless();
+            }
+            else
+            {
+                if (eqAuto && autoPresets.TryGetValue(track.Location, out EQPreset p)) Apply(p);
+                SetFileFormat(track.Location);
+            }
             OnChanged();
         }
 
@@ -661,10 +689,10 @@ namespace SoriAmp
                 return;
             }
             if (info.AvailableAt is DateTime at && DateTime.UtcNow < at) return;
-            if (!Engine.PrepareStream(info.Url, info.SampleRate, info.Duration))
+            if (!Engine.PrepareStream(info.Url, info.SampleRate, next.End != null ? next.Duration : info.Duration - next.Start, next.Start))
             {
                 MediaResolver.ForgetYouTube(next.Location);
-                prefetchFailed[next.Id] = DateTime.UtcNow;
+                prefetchFailed[next.Location] = DateTime.UtcNow;
             }
         }
 
@@ -701,11 +729,11 @@ namespace SoriAmp
                     prefetchedAt = DateTime.UtcNow;
                     if (ok)
                     {
-                        prefetched.Add(track.Id);
+                        prefetched.Add(page);
                         prefetchFailures = 0;
                         return;
                     }
-                    prefetchFailed[track.Id] = DateTime.UtcNow;
+                    prefetchFailed[page] = DateTime.UtcNow;
                     prefetchFailures++;
                     if (prefetchFailures >= 3)
                     {
@@ -737,8 +765,8 @@ namespace SoriAmp
         /// 실패한 곡은 1시간 뒤에 다시 묻고, 재생하지 않는 동안에는 만료된 주소를 새로 얻지 않음
         bool NeedsAddress(Track t, DateTime now) =>
             t.Source == TrackSource.YouTube && MediaResolver.CachedYouTube(t.Location) == null &&
-            (IsPlaying || !prefetched.Contains(t.Id)) &&
-            !(prefetchFailed.TryGetValue(t.Id, out DateTime failed) && (now - failed).TotalHours <= 1);
+            (IsPlaying || !prefetched.Contains(t.Location)) &&
+            !(prefetchFailed.TryGetValue(t.Location, out DateTime failed) && (now - failed).TotalHours <= 1);
 
         // MARK: 주기 작업
 

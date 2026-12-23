@@ -21,6 +21,9 @@ namespace SoriAmp.Audio
         IDecoder fileDecoder;          // 로컬 파일이면 그 디코더
         string streamLocation;         // 인터넷 주소나 ffmpeg로 여는 파일이면 그 위치
         int streamRate;
+        // 곡이 영상의 한 챕터이면 영상에서 시작하는 시각(초)과 끝에서 자를지. 그 밖의 시각은 모두 챕터 기준임
+        double streamStart;
+        bool cutsAtEnd;
         StreamDecoder prepared;        // 다음 곡을 위해 미리 띄워 둔 스트림
         bool currentWasPrepared;       // 지금 스트림이 미리 띄워 둔 것인지
         double startSeconds;
@@ -56,6 +59,8 @@ namespace SoriAmp.Audio
         IDecoder current;              // 출력 스레드가 지금 읽는 디코더
         IDecoder queued;               // 갭리스로 이어 붙일 다음 디코더
         NextInfo queuedInfo;
+        NextInfo queuedChapter;        // 같은 영상에서 이어 갈 다음 챕터
+        long chapterLeft;              // 지금 챕터가 끝날 때까지 남은 프레임 수. 자르지 않으면 0
         NextInfo pendingAdvance;       // 디코더는 넘어갔고 소리가 아직 스피커에 닿지 않은 다음 곡
         int segment;                   // 갭리스로 넘어갈 때마다 1씩 늚
         int reportedSegment;
@@ -80,6 +85,8 @@ namespace SoriAmp.Audio
         {
             public double Duration, Rate;
             public int Channels, Bits;
+            /// 새 디코더가 아니라 지금 스트림에서 이어지는 챕터이면 영상에서 시작하는 시각(초)
+            public double? ChapterStart;
         }
 
         Output output;
@@ -252,9 +259,13 @@ namespace SoriAmp.Audio
         }
 
         /// 인터넷 주소나 ffmpeg로 여는 파일. live이면 라디오처럼 끝이 없고 탐색할 수 없음
-        public void LoadStream(string location, int sampleRate, int channels, double? duration, bool live)
+        /// start는 영상에서 이 곡이 시작하는 시각(초)이고, cutsAtEnd이면 duration만큼만 재생함
+        public void LoadStream(string location, int sampleRate, int channels, double? duration, bool live,
+            double start = 0, bool cutsAtEnd = false)
         {
             Stop();
+            streamStart = start;
+            this.cutsAtEnd = cutsAtEnd && duration != null;
             Free(fileDecoder);
             fileDecoder = null;
             streamLocation = location;
@@ -269,13 +280,13 @@ namespace SoriAmp.Audio
         }
 
         /// 다음에 열 주소에 미리 연결해 앞부분을 풀어 둠. 이미 해 두었으면 그대로 둠. 열지 못했으면 false
-        public bool PrepareStream(string location, int sampleRate, double? duration)
+        public bool PrepareStream(string location, int sampleRate, double? duration, double start)
         {
             // 오래 세워 둔 연결은 끊겼을 수 있어 새로 띄움
-            if (prepared != null && prepared.Location == location && DateTime.UtcNow - prepared.CreatedAt < TimeSpan.FromMinutes(10))
+            if (prepared != null && prepared.Location == location && prepared.StartAt == start && DateTime.UtcNow - prepared.CreatedAt < TimeSpan.FromMinutes(10))
                 return !prepared.Failed;
             DiscardPrepared();
-            var sd = new StreamDecoder(location, sampleRate, duration ?? 0, 0);
+            var sd = new StreamDecoder(location, sampleRate, duration ?? 0, start);
             try { sd.Start(); } catch { return false; }
             prepared = sd;
             return true;
@@ -288,10 +299,10 @@ namespace SoriAmp.Audio
         }
 
         /// 미리 띄워 둔 스트림이 지금 열 것과 같으면 꺼내 줌
-        StreamDecoder TakePrepared(double t)
+        StreamDecoder TakePrepared(double from)
         {
             var p = prepared;
-            if (p == null || p.Location != streamLocation || p.SampleRate != streamRate || t != 0 || p.Failed) return null;
+            if (p == null || p.Location != streamLocation || p.SampleRate != streamRate || p.StartAt != from || p.Failed) return null;
             prepared = null;
             return p;
         }
@@ -359,6 +370,7 @@ namespace SoriAmp.Audio
                 queued = null;
                 queuedInfo = null;
                 pendingAdvance = null;
+                queuedChapter = null;
                 fillGen++;
                 flushPending = true;
             }
@@ -403,9 +415,10 @@ namespace SoriAmp.Audio
             }
             else if (streamLocation != null)
             {
-                var ready = TakePrepared(t);
+                double from = IsLive ? 0 : streamStart + t;
+                var ready = TakePrepared(from);
                 currentWasPrepared = ready != null;
-                var sd = ready ?? new StreamDecoder(streamLocation, streamRate, IsLive ? 0 : Duration, IsLive ? 0 : t);
+                var sd = ready ?? new StreamDecoder(streamLocation, streamRate, IsLive ? 0 : Duration, from);
                 sd.OnTitle = title => UIThread.Post(() => { if (generation == gen) OnStreamTitle?.Invoke(title); });
                 try
                 {
@@ -429,6 +442,8 @@ namespace SoriAmp.Audio
                 queued = null;
                 queuedInfo = null;
                 pendingAdvance = null;
+                queuedChapter = null;
+                chapterLeft = fileDecoder == null && cutsAtEnd ? ChapterFrames(Duration - t) : 0;
                 segment = reportedSegment = 0;
                 segmentPos = fileDecoder != null ? (long)(t * fileDecoder.SampleRate) : 0;
                 playedSrc = segmentPos;
@@ -475,6 +490,20 @@ namespace SoriAmp.Audio
             return true;
         }
 
+        long ChapterFrames(double seconds) => Math.Max(1, (long)Math.Round(seconds * streamRate));
+
+        /// 지금 챕터가 끝나면 연결을 끊지 않고 같은 영상의 다음 챕터로 이어 가게 함(start가 null이면 챕터 끝에서 멈춤)
+        /// 이미 다음 챕터의 소리를 넘겼거나 챕터를 재생하고 있지 않으면 false
+        public bool QueueChapter(double? start, double duration)
+        {
+            lock (sync)
+            {
+                if (!(current is StreamDecoder) || chapterLeft == 0 || pendingAdvance != null) return false;
+                queuedChapter = start == null ? null : new NextInfo { ChapterStart = start, Duration = duration };
+                return true;
+            }
+        }
+
         /// 이어 붙인 곡의 소리가 스피커에 닿음
         void SegmentDone(int gen)
         {
@@ -488,6 +517,14 @@ namespace SoriAmp.Audio
                 dec = current;
             }
             if (info == null) return;
+            if (info.ChapterStart is double chapterStart)
+            {
+                startSeconds = 0;
+                streamStart = chapterStart;
+                Duration = info.Duration;
+                OnAdvance?.Invoke();
+                return;
+            }
             var old = fileDecoder;
             fileDecoder = dec;
             if (old != null && old != dec) Free(old);
@@ -548,6 +585,7 @@ namespace SoriAmp.Audio
                 {
                     int ch = current.Channels;
                     int want = frames - pos;
+                    if (chapterLeft > 0) want = (int)Math.Min(want, chapterLeft);
                     if (decodeBuf.Length < want * ch) decodeBuf = new float[want * ch];
                     int n;
                     try { n = current.Read(decodeBuf, want); }
@@ -562,21 +600,29 @@ namespace SoriAmp.Audio
                             streamStarted = true;
                             Post(gen, () => OnStreamStarted?.Invoke(first.ConnectedAt, currentWasPrepared));
                         }
+                        if (chapterLeft > 0 && (chapterLeft -= n) == 0)
+                        {
+                            // 챕터가 끝남. 이어 갈 챕터가 없으면 영상이 남았어도 곡을 끝냄
+                            if (queuedChapter == null) sourceEnded = true;
+                            else
+                            {
+                                NextSegment(buf, segStart, pos, queuedChapter);
+                                segStart = pos;
+                                chapterLeft = ChapterFrames(queuedChapter.Duration);
+                                queuedChapter = null;
+                            }
+                        }
                         continue;
                     }
                     if (n == 0) break;  // 인터넷 소리가 아직 오지 않음
                     // 지금 디코더가 끝남. 이어 붙인 곡이 있으면 넘어감
                     if (queued != null)
                     {
-                        Process(buf, segStart, pos - segStart);
-                        AddEntry(segStart, pos, pos - segStart);
+                        NextSegment(buf, segStart, pos, queuedInfo);
+                        segStart = pos;
                         current = queued;
                         queued = null;
-                        pendingAdvance = queuedInfo;
                         queuedInfo = null;
-                        segment++;
-                        segmentPos = 0;
-                        segStart = pos;
                         continue;
                     }
                     sourceEnded = true;
@@ -599,6 +645,16 @@ namespace SoriAmp.Audio
                 AddEntry(segStart, frames, pos - segStart);
                 devWritten += frames;
             }
+        }
+
+        /// 버퍼의 [from, to) 칸에서 지금 곡이 끝나고 그 뒤부터 다음 곡임
+        void NextSegment(float[] buf, int from, int to, NextInfo next)
+        {
+            Process(buf, from, to - from);
+            AddEntry(from, to, to - from);
+            pendingAdvance = next;
+            segment++;
+            segmentPos = 0;
         }
 
         /// 이번 버퍼의 [from, to) 칸이 지금 곡의 어디에 해당하는지 기록. 앞 real칸만 실제 소리이고 나머지는 무음

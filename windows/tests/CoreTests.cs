@@ -27,6 +27,7 @@ namespace SoriAmp.Tests
                 ("선택한곡_옮기기는_목록끝을_넘지않음", 선택한곡_옮기기는_목록끝을_넘지않음),
                 ("크롭과_선택삭제", 크롭과_선택삭제),
                 // PlaylistFileTests
+                ("유튜브_챕터를_곡으로_나눔", 유튜브_챕터를_곡으로_나눔),
                 ("저장했다_읽어도_가수가_두번_붙지_않음", 저장했다_읽어도_가수가_두번_붙지_않음),
                 ("m3u_읽기_쓰기", m3u_읽기_쓰기),
                 ("pls_상대경로", pls_상대경로),
@@ -207,6 +208,34 @@ namespace SoriAmp.Tests
         }
 
         // PlaylistFileTests
+
+        static void 유튜브_챕터를_곡으로_나눔()
+        {
+            const string url = "https://www.youtube.com/watch?v=abc";
+            var info = new MediaInfo { Title = "AC/DC 모음", Uploader = "채널", Duration = 300 };
+            info.Chapters.Add(new Chapter(0, 100.5, "1. 가수A - 노래1"));
+            info.Chapters.Add(new Chapter(100.5, 200, "2. 가수B - 노래2"));
+            info.Chapters.Add(new Chapter(200, null, "3. 가수A - 노래3"));
+            var list = YouTube.ChapterTracks(url, info);
+            Seq(new[] { "노래1", "노래2", "노래3" }, list.Select(t => t.Title));
+            Seq(new[] { "가수A", "가수B", "가수A" }, list.Select(t => t.Artist));
+            Seq(new double?[] { 100.5, 99.5, 100 }, list.Select(t => t.Duration));
+            Eq("AC／DC 모음", list[0].GroupName);
+            Check(list[0].ContinuesInto(list[1]), "바로 다음 챕터");
+            Check(!list[0].ContinuesInto(list[2]), "떨어진 챕터");
+            info.Chapters.RemoveRange(1, 2);
+            Eq(0, YouTube.ChapterTracks(url, info).Count);
+
+            foreach (var format in new[] { PlaylistFormat.M3u, PlaylistFormat.Pls })
+            {
+                var back = PlaylistFile.Parse(PlaylistFile.Serialize(list, format), @"C:\", format);
+                Seq(new[] { 0, 100.5, 200 }, back.Select(t => t.Start));
+                Seq(new double?[] { 100.5, 200, 300 }, back.Select(t => t.End));
+                Seq(new double?[] { 100.5, 99.5, 100 }, back.Select(t => t.Duration));
+                Seq(list.Select(t => t.DisplayTitle), back.Select(t => t.DisplayTitle));
+                if (format == PlaylistFormat.M3u) Seq(list.Select(t => t.Artist), back.Select(t => t.Artist));
+            }
+        }
 
         static void 저장했다_읽어도_가수가_두번_붙지_않음()
         {

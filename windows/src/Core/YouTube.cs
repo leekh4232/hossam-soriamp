@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using System.Web.Script.Serialization;
 
 namespace SoriAmp.Core
@@ -30,6 +31,25 @@ namespace SoriAmp.Core
 
         // 빠진 영상 수를 알리는 문구. 메인 창 표시 칸에 들어가게 짧게 씀. 없으면 빈 글
         public static string UnavailableNote(int count) => count > 0 ? $" · 비공개·삭제 {count}개 제외" : "";
+
+        // 영상의 챕터를 하나씩 곡으로 바꿈. 챕터가 둘보다 적으면 빈 목록. 앨범은 영상 제목
+        public static List<Track> ChapterTracks(string url, MediaInfo info)
+        {
+            double? total = info.Duration > 0 ? info.Duration : (double?)null;
+            var valid = info.Chapters.Where(c => !((c.End ?? total) <= c.Start)).ToList();
+            if (valid.Count < 2) return new List<Track>();
+            var (chapters, bare) = DownloadText.SplitBareChapters(DownloadText.StripChapterNumbers(valid));
+            var order = bare || DownloadText.ChapterArtistFirst(chapters.Select(c => c.Title)) ? TitleOrder.ArtistFirst : TitleOrder.SongFirst;
+            string cleaned = DownloadText.CleanTitle(info.Title);
+            // 앨범 이름은 경로의 마지막 부분만 보이므로 제목의 빗금을 모양이 같은 글자로 바꿈
+            string album = (cleaned.Length == 0 ? "YouTube" : cleaned).Replace('/', '／').Replace('\\', '＼');
+            return chapters.Select(c =>
+            {
+                var tag = DownloadText.Tags(info, c.Title, order, null);
+                double? end = c.End ?? total;
+                return new Track(url, tag.Title, tag.Artist, album, end - c.Start, album, c.Start, end);
+            }).ToList();
+        }
 
         // yt-dlp --flat-playlist -J 출력에서 영상 목록과 비공개·삭제로 빠진 수를 꺼냄
         public static (string Title, List<Track> Entries, int Unavailable) ParseFlatPlaylist(string json)

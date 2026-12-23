@@ -26,6 +26,8 @@ namespace SoriAmp.Audio
             public string Thumbnail;
             /// 유튜브가 이 시각 전에는 주소를 열어 주지 않음(403)
             public DateTime? AvailableAt;
+            /// 유튜브 영상의 제목·채널·챕터. 챕터를 곡으로 나눌 때 씀
+            public MediaInfo Media;
         }
 
         public static AppException MissingTool(string tool) =>
@@ -137,6 +139,15 @@ namespace SoriAmp.Audio
                 Thumbnail = JpegThumbnail(json),
                 AvailableAt = Num(json, "available_at") is double at ? UnixTime(at + 0.5) : (DateTime?)null,
             };
+            info.Media = new MediaInfo
+            {
+                Title = Str(json, "title") ?? "",
+                Uploader = Str(json, "uploader") ?? Str(json, "channel") ?? "",
+                Duration = info.Duration ?? 0,
+            };
+            if (json.TryGetValue("chapters", out object found) && found is IEnumerable chapters)
+                info.Media.Chapters = chapters.OfType<Dictionary<string, object>>().Where(c => Num(c, "start_time") != null)
+                    .Select(c => new Chapter(Num(c, "start_time").Value, Num(c, "end_time"), Str(c, "title") ?? "")).ToList();
             lock (cacheLock) youtubeCache[page] = (info, RememberUntil(url));
             return info;
         }
@@ -157,7 +168,7 @@ namespace SoriAmp.Audio
             return one != null && !one.Contains(".webp") ? one : null;
         }
 
-        /// 유튜브 재생목록이나 영상 주소를 재생목록 항목으로 바꿈
+        /// 유튜브 재생목록이나 영상 주소를 재생목록 항목으로 바꿈. 영상 하나를 열 때 챕터가 있으면 챕터마다 한 곡
         /// Start는 처음 재생할 위치(재생목록 안의 영상 주소면 그 영상), Note는 빠진 영상 안내(없으면 빈 글)
         public static (List<Track> Tracks, int Start, string Note) YouTubeEntries(string page)
         {
@@ -179,8 +190,10 @@ namespace SoriAmp.Audio
             }
             var info = LookUpYouTube(page);
             bool personal = DownloadText.VideoAndList(page).List != null;
-            return (new List<Track> { new Track(page, info.Title, info.Artist, null, info.Duration) }, 0,
-                personal ? " · 개인 목록 제외" : "");
+            string rest = personal ? " · 개인 목록 제외" : "";
+            var split = YouTube.ChapterTracks(page, info.Media);
+            if (split.Count > 0) return (split, 0, " · 챕터로 나눔" + rest);
+            return (new List<Track> { new Track(page, info.Title, info.Artist, null, info.Duration) }, 0, rest);
         }
 
         /// Windows가 직접 못 여는 로컬 파일(ogg, opus 등)의 형식

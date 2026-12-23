@@ -22,6 +22,10 @@ final class AudioEngine {
     private var prepared: StreamDecoder?
     private var streamURL: URL?
     private var streamEnded = false
+    /// 곡이 영상의 한 챕터이면 영상에서 시작하는 시각(초)과 끝에서 자르는 장치. 그 밖의 시각은 모두 챕터 기준임
+    private var streamStart: Double = 0
+    private var cutsAtEnd = false
+    private var cut: ChapterCut?
     private var startSeconds: Double = 0
     /// 지금 곡이 시작된 플레이어 샘플 위치. 갭리스로 다음 곡을 이어 붙이면 앞 곡 길이만큼 늘어남
     private var baseSampleTime: AVAudioFramePosition = 0
@@ -206,8 +210,12 @@ final class AudioEngine {
     }
 
     /// 인터넷 주소. live이면 라디오처럼 끝이 없고 탐색할 수 없음
-    func loadStream(_ url: URL, sampleRate: Double, channels: Int, duration: Double?, live: Bool) {
+    /// start는 영상에서 이 곡이 시작하는 시각(초)이고, cutsAtEnd이면 duration만큼만 재생함
+    func loadStream(_ url: URL, sampleRate: Double, channels: Int, duration: Double?, live: Bool,
+                    start: Double = 0, cutsAtEnd: Bool = false) {
         stop()
+        streamStart = start
+        self.cutsAtEnd = cutsAtEnd && duration != nil
         file = nil
         streamURL = url
         isLive = live
@@ -220,11 +228,11 @@ final class AudioEngine {
     }
 
     /// 다음에 열 주소에 미리 연결해 앞부분을 풀어 둠. 이미 해 두었으면 그대로 둠. 열지 못했으면 false
-    func prepareStream(_ url: URL, sampleRate: Double) -> Bool {
+    func prepareStream(_ url: URL, sampleRate: Double, start: Double) -> Bool {
         // 오래 세워 둔 연결은 끊겼을 수 있어 새로 띄움
-        if let p = prepared, p.url == url, Date().timeIntervalSince(p.createdAt) < 600 { return !p.failed }
+        if let p = prepared, p.url == url, p.startAt == start, Date().timeIntervalSince(p.createdAt) < 600 { return !p.failed }
         discardPrepared()
-        let dec = StreamDecoder(url: url, sampleRate: sampleRate)
+        let dec = StreamDecoder(url: url, sampleRate: sampleRate, startAt: start)
         do { try dec.start(holding: true) } catch { return false }
         prepared = dec
         return true
@@ -237,7 +245,7 @@ final class AudioEngine {
 
     /// 미리 띄워 둔 스트림이 지금 열 것과 같으면 꺼내 줌
     private func takePrepared(_ url: URL, rate: Double, at t: Double) -> StreamDecoder? {
-        guard let p = prepared, p.url == url, p.format.sampleRate == rate, t == 0, !p.failed else { return nil }
+        guard let p = prepared, p.url == url, p.format.sampleRate == rate, p.startAt == t, !p.failed else { return nil }
         prepared = nil
         return p
     }
@@ -287,6 +295,7 @@ final class AudioEngine {
         generation += 1
         stream?.stop()
         stream = nil
+        cut = nil
         nextFile = nil
         player.stop()
         state = .stopped
@@ -337,21 +346,33 @@ final class AudioEngine {
 
     private func startStream(_ url: URL, at t: Double, gen: Int, play: Bool) {
         guard let rate = graphFormat?.sampleRate else { return }
-        let ready = takePrepared(url, rate: rate, at: t)
-        let dec = ready ?? StreamDecoder(url: url, sampleRate: rate, startAt: isLive ? 0 : t)
+        let from = isLive ? 0 : streamStart + t
+        let ready = takePrepared(url, rate: rate, at: from)
+        let dec = ready ?? StreamDecoder(url: url, sampleRate: rate, startAt: from)
+        let cut = cutsAtEnd ? ChapterCut(seconds: duration - t, rate: rate) : nil
+        self.cut = cut
+        segmentFrames = AVAudioFramePosition(((duration - t) * rate).rounded())
         streamEnded = false
         var started = false
         var pending = 0
         let pendingLock = NSLock()
 
-        dec.onBuffer = { [weak self, weak dec] buf in
+        let schedule = { [weak self, weak dec] (buf: AVAudioPCMBuffer, edge: ChapterCut.Edge) in
             guard let self else { return }
             pendingLock.lock(); pending += 1; pendingLock.unlock()
+            if edge == .last {
+                // 챕터가 끝나면 영상이 남았어도 더 받지 않음. 이 조각이 다 재생되면 곡이 끝남
+                DispatchQueue.main.async {
+                    dec?.stop()
+                    if self.generation == gen { self.streamEnded = true }
+                }
+            }
             let frames = Int(buf.frameLength)
             self.player.scheduleBuffer(buf, at: nil, options: [], completionCallbackType: .dataPlayedBack) { _ in
                 dec?.bufferPlayed(frames: frames)
                 pendingLock.lock(); pending -= 1; let left = pending; pendingLock.unlock()
                 DispatchQueue.main.async {
+                    if edge == .continues { self.chapterDone(gen) }
                     guard self.generation == gen, self.streamEnded, left == 0 else { return }
                     if self.isLive {
                         self.onError?("방송 연결이 끊어짐")
@@ -369,6 +390,16 @@ final class AudioEngine {
                     self.player.play()
                     self.onStreamStarted?(dec?.connectedAt, ready != nil)
                 }
+            }
+        }
+        dec.onBuffer = { buf in
+            guard let cut else { schedule(buf, .inside); return }
+            let parts = cut.split(Int(buf.frameLength))
+            if parts.count == 1, parts[0].frames == Int(buf.frameLength) { schedule(buf, parts[0].edge); return }
+            var from = 0
+            for p in parts {
+                if let piece = Self.slice(buf, from: from, frames: p.frames) { schedule(piece, p.edge) }
+                from += p.frames
             }
         }
         dec.onEnd = { [weak self] error in
@@ -405,6 +436,29 @@ final class AudioEngine {
             stop()
         }
         _ = play
+    }
+
+    private static func slice(_ buf: AVAudioPCMBuffer, from: Int, frames: Int) -> AVAudioPCMBuffer? {
+        guard let piece = AVAudioPCMBuffer(pcmFormat: buf.format, frameCapacity: AVAudioFrameCount(frames)),
+              let src = buf.floatChannelData, let dst = piece.floatChannelData else { return nil }
+        piece.frameLength = AVAudioFrameCount(frames)
+        for c in 0..<Int(buf.format.channelCount) { dst[c].update(from: src[c] + from, count: frames) }
+        return piece
+    }
+
+    /// 지금 챕터가 끝나면 연결을 끊지 않고 같은 영상의 다음 챕터로 이어 가게 함(nil이면 챕터 끝에서 멈춤)
+    /// 이미 다음 챕터의 소리를 넘겼거나 챕터를 재생하고 있지 않으면 false
+    func queueChapter(_ next: ChapterCut.Next?) -> Bool { cut?.queue(next) ?? false }
+
+    /// 이어 붙인 챕터의 소리가 나기 시작함
+    private func chapterDone(_ gen: Int) {
+        guard gen == generation, let next = cut?.takeCrossed() else { return }
+        baseSampleTime += segmentFrames
+        segmentFrames = AVAudioFramePosition((next.duration * (graphFormat?.sampleRate ?? sourceSampleRate)).rounded())
+        startSeconds = 0
+        streamStart = next.start
+        duration = next.duration
+        onAdvance?()
     }
 
     private func finished(_ gen: Int) {

@@ -14,6 +14,8 @@ enum MediaResolver {
         var thumbnail: URL? = nil
         /// 유튜브가 이 시각 전에는 주소를 열어 주지 않음(403)
         var availableAt: Date? = nil
+        /// 유튜브 영상의 제목·채널·챕터. 챕터를 곡으로 나눌 때 씀
+        var media = MediaInfo()
     }
 
     enum Failure: Error, LocalizedError {
@@ -95,7 +97,7 @@ enum MediaResolver {
             let msg = r.stderr.components(separatedBy: .newlines).first { $0.contains("ERROR") } ?? "유튜브 주소를 열 수 없음"
             throw Failure.failed(msg)
         }
-        let info = StreamInfo(url: url,
+        var info = StreamInfo(url: url,
                               sampleRate: (json["asr"] as? Double) ?? 48000,
                               channels: (json["audio_channels"] as? Int) ?? 2,
                               bitrateKbps: Int((json["abr"] as? Double) ?? 0),
@@ -104,13 +106,19 @@ enum MediaResolver {
                               artist: json["artist"] as? String ?? json["uploader"] as? String ?? json["channel"] as? String,
                               thumbnail: (json["thumbnail"] as? String).flatMap(URL.init(string:)),
                               availableAt: (json["available_at"] as? Double).map { Date(timeIntervalSince1970: $0 + 0.5) })
+        info.media.title = json["title"] as? String ?? ""
+        info.media.uploader = json["uploader"] as? String ?? json["channel"] as? String ?? ""
+        info.media.duration = info.duration ?? 0
+        info.media.chapters = (json["chapters"] as? [[String: Any]] ?? []).compactMap { c in
+            (c["start_time"] as? Double).map { Chapter($0, c["end_time"] as? Double, c["title"] as? String ?? "") }
+        }
         cacheLock.lock()
         youtubeCache[key] = (info, rememberUntil(url))
         cacheLock.unlock()
         return info
     }
 
-    /// 유튜브 재생목록이나 영상 주소를 재생목록 항목으로 바꿈
+    /// 유튜브 재생목록이나 영상 주소를 재생목록 항목으로 바꿈. 영상 하나를 열 때 챕터가 있으면 챕터마다 한 곡
     /// start는 처음 재생할 위치(재생목록 안의 영상 주소면 그 영상), note는 빠진 영상 안내(없으면 빈 글)
     static func youtubeEntries(_ page: URL) throws -> (tracks: [Track], start: Int, note: String) {
         guard let ytdlp = Tools.path("yt-dlp") else { throw Failure.missingTool("yt-dlp") }
@@ -133,8 +141,10 @@ enum MediaResolver {
         }
         let info = try lookUpYouTube(page)
         let personal = DownloadText.videoAndList(page.absoluteString).list != nil
-        return ([Track(url: page, title: info.title, artist: info.artist, duration: info.duration)], 0,
-                personal ? " · 개인 목록 제외" : "")
+        let note = personal ? " · 개인 목록 제외" : ""
+        let chapters = YouTube.chapterTracks(page, info.media)
+        if !chapters.isEmpty { return (chapters, 0, " · 챕터로 나눔" + note) }
+        return ([Track(url: page, title: info.title, artist: info.artist, duration: info.duration)], 0, note)
     }
 
     /// AVAudioFile이 열지 못하는 로컬 파일(ogg, opus 등)의 형식

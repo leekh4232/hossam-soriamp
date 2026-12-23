@@ -26,6 +26,25 @@ public enum YouTube {
         count > 0 ? " · 비공개·삭제 \(count)개 제외" : ""
     }
 
+    /// 영상의 챕터를 하나씩 곡으로 바꿈. 챕터가 둘보다 적으면 빈 목록. 앨범은 영상 제목
+    public static func chapterTracks(_ url: URL, _ info: MediaInfo) -> [Track] {
+        let total = info.duration > 0 ? info.duration : nil
+        let valid = info.chapters.filter { c in (c.end ?? total).map { $0 > c.start } ?? true }
+        guard valid.count >= 2 else { return [] }
+        let (chapters, bare) = DownloadText.splitBareChapters(DownloadText.stripChapterNumbers(valid))
+        let order: TitleOrder = bare || DownloadText.chapterArtistFirst(chapters.map(\.title)) ? .artistFirst : .songFirst
+        let cleaned = DownloadText.cleanTitle(info.title)
+        // 앨범 이름은 경로의 마지막 부분만 보이므로 제목의 빗금을 모양이 같은 글자로 바꿈
+        let album = (cleaned.isEmpty ? "YouTube" : cleaned)
+            .replacingOccurrences(of: "/", with: "／").replacingOccurrences(of: "\\", with: "＼")
+        return chapters.map { c in
+            let tag = DownloadText.tags(info, c.title, order, nil)
+            let end = c.end ?? total
+            return Track(url: url, title: tag.title, artist: tag.artist, album: album, duration: end.map { $0 - c.start },
+                         group: album, start: c.start, end: end)
+        }
+    }
+
     /// yt-dlp --flat-playlist -J 출력에서 영상 목록과 비공개·삭제로 빠진 수를 꺼냄
     public static func parseFlatPlaylist(_ data: Data) -> (title: String?, entries: [Track], unavailable: Int) {
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return (nil, [], 0) }

@@ -63,6 +63,11 @@ namespace SoriAmp.Core
                     lines.Add("File" + n + "=" + t.Location);
                     lines.Add("Title" + n + "=" + t.DisplayTitle);
                     lines.Add("Length" + n + "=" + ((long)Util.Round(t.Duration ?? -1)).ToString(inv));
+                    if (t.IsChapter)
+                    {
+                        lines.Add("Start" + n + "=" + t.Start.ToString("0.000", inv));
+                        if (t.End is double end) lines.Add("End" + n + "=" + end.ToString("0.000", inv));
+                    }
                 }
                 lines.Add("NumberOfEntries=" + n);
                 lines.Add("Version=2");
@@ -75,10 +80,40 @@ namespace SoriAmp.Core
                     // 앨범(폴더) 묶음. 곡마다 적어서 앨범 없는 곡과 섞여도 헷갈리지 않게 함
                     if (t.Group != null) lines.Add("#EXTGRP:" + t.Group);
                     lines.Add("#EXTINF:" + ((long)Util.Round(t.Duration ?? -1)).ToString(inv) + "," + t.DisplayTitle);
+                    if (t.IsChapter)
+                    {
+                        // 챕터 구간. VLC가 쓰는 표기이고 모르는 프로그램은 #으로 시작하는 줄을 건너뜀
+                        if (!string.IsNullOrEmpty(t.Artist)) lines.Add("#EXTART:" + t.Artist);
+                        lines.Add(StartTag + t.Start.ToString("0.000", inv));
+                        if (t.End is double end) lines.Add(StopTag + end.ToString("0.000", inv));
+                    }
                     lines.Add(t.Location);
                 }
             }
             return string.Join("\n", lines) + "\n";
+        }
+
+        const string StartTag = "#EXTVLCOPT:start-time=";
+        const string StopTag = "#EXTVLCOPT:stop-time=";
+
+        // 읽은 곡에 챕터 구간을 붙임. 구간은 유튜브 곡에만 씀
+        static Track WithChapter(Track t, double? start, double? end, string artist = null)
+        {
+            if (t.Source != TrackSource.YouTube || start == null && end == null) return t;
+            t.Start = Math.Max(0, start ?? 0);
+            if (end > t.Start)
+            {
+                t.End = end;
+                t.Duration = end - t.Start;
+            }
+            t.Album = t.Group;
+            // 제목은 "가수 - 곡명" 한 줄로 저장되므로 가수를 떼어 냄
+            if (!string.IsNullOrEmpty(artist))
+            {
+                t.Artist = artist;
+                if (t.Title != null && t.Title.StartsWith(artist + " - ", StringComparison.Ordinal)) t.Title = t.Title.Substring(artist.Length + 3);
+            }
+            return t;
         }
 
         static readonly Regex DrivePath = new Regex(@"^[A-Za-z]:[\\/]");
@@ -127,6 +162,9 @@ namespace SoriAmp.Core
             string pendingTitle = null;
             double? pendingDuration = null;
             string pendingGroup = null;
+            string pendingArtist = null;
+            double? pendingStart = null;
+            double? pendingEnd = null;
             foreach (var raw in Util.SplitLines(text))
             {
                 var line = Util.TrimWs(raw);
@@ -149,13 +187,21 @@ namespace SoriAmp.Core
                     pendingGroup = g.Length == 0 ? null : g;
                     continue;
                 }
+                if (line.StartsWith("#EXTART:", StringComparison.Ordinal)) pendingArtist = Util.TrimWs(line.Substring("#EXTART:".Length));
+                else if (line.StartsWith(StartTag, StringComparison.Ordinal)) pendingStart = Util.ParseDouble(line.Substring(StartTag.Length));
+                else if (line.StartsWith(StopTag, StringComparison.Ordinal)) pendingEnd = Util.ParseDouble(line.Substring(StopTag.Length));
                 if (line.StartsWith("#", StringComparison.Ordinal)) continue;
                 var loc = Resolve(line, baseDir);
                 if (YouTube.IsYouTubeURL(loc)) pendingTitle = WithoutRepeatedArtist(pendingTitle);
-                if (loc != null) result.Add(new Track(loc, title: pendingTitle, duration: pendingDuration, group: pendingGroup));
+                if (loc != null)
+                    result.Add(WithChapter(new Track(loc, title: pendingTitle, duration: pendingDuration, group: pendingGroup),
+                        pendingStart, pendingEnd, pendingArtist));
                 pendingTitle = null;
                 pendingDuration = null;
                 pendingGroup = null;
+                pendingArtist = null;
+                pendingStart = null;
+                pendingEnd = null;
             }
             return result;
         }
@@ -177,6 +223,8 @@ namespace SoriAmp.Core
             var files = new Dictionary<int, string>();
             var titles = new Dictionary<int, string>();
             var lengths = new Dictionary<int, double>();
+            var starts = new Dictionary<int, double?>();
+            var ends = new Dictionary<int, double?>();
             foreach (var raw in Util.SplitLines(text))
             {
                 int eq = raw.IndexOf('=');
@@ -186,6 +234,8 @@ namespace SoriAmp.Core
                 int? Number(string prefix) => key.StartsWith(prefix, StringComparison.Ordinal) ? Util.ParseInt(key.Substring(prefix.Length)) : null;
                 if (Number("file") is int f) files[f] = value;
                 if (Number("title") is int t) titles[t] = value;
+                if (Number("start") is int s) starts[s] = Util.ParseDouble(value);
+                if (Number("end") is int e) ends[e] = Util.ParseDouble(value);
                 if (Number("length") is int l)
                 {
                     // 숫자가 아니면 Swift처럼 그 번호의 길이를 지움
@@ -198,7 +248,9 @@ namespace SoriAmp.Core
                 var loc = Resolve(files[n], baseDir);
                 if (loc == null) continue;
                 double? len = lengths.TryGetValue(n, out var v) && v > 0 ? v : (double?)null;
-                result.Add(new Track(loc, title: titles.TryGetValue(n, out var tt) ? tt : null, duration: len));
+                starts.TryGetValue(n, out double? start);
+                ends.TryGetValue(n, out double? end);
+                result.Add(WithChapter(new Track(loc, title: titles.TryGetValue(n, out var tt) ? tt : null, duration: len), start, end));
             }
             return result;
         }

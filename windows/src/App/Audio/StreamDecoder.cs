@@ -14,7 +14,7 @@ namespace SoriAmp.Audio
         public readonly string Location;
         public readonly DateTime CreatedAt = DateTime.UtcNow;
         readonly bool isFile;
-        readonly double startAt;
+        public readonly double StartAt;
         Process process;
         readonly object sync = new object();
         // 읽어 둔 소리. 앞에서 꺼내고 뒤에 붙임
@@ -50,14 +50,14 @@ namespace SoriAmp.Audio
                        location.StartsWith("https://", StringComparison.OrdinalIgnoreCase));
             SampleRate = sampleRate;
             LengthFrames = duration > 0 ? (long)(duration * sampleRate) : 0;
-            this.startAt = startAt;
+            StartAt = startAt;
         }
 
         public void Start()
         {
             string ffmpeg = Tools.Find("ffmpeg") ?? throw new AppException("ffmpeg를 찾을 수 없음");
             var args = new List<string> { "-nostdin", "-hide_banner", "-nostats", "-loglevel", "info" };
-            if (startAt > 0) args.AddRange(new[] { "-ss", startAt.ToString("0.000", CultureInfo.InvariantCulture) });
+            if (StartAt > 0) args.AddRange(new[] { "-ss", StartAt.ToString("0.000", CultureInfo.InvariantCulture) });
             if (!isFile) args.AddRange(new[] { "-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "5" });
             args.AddRange(new[] { "-i", Location, "-vn", "-ac", "2", "-f", "f32le", "-" });
 

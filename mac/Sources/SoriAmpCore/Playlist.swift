@@ -9,9 +9,12 @@ public struct Track: Codable, Equatable, Identifiable {
     public var duration: Double?
     /// 폴더로 넣은 곡이 든 폴더 경로. 재생목록에서 앨범으로 묶음
     public var group: String?
+    /// 영상의 한 챕터만 곡으로 쓸 때의 시작·끝 시각(초). 영상 전체면 0과 nil. duration은 이 구간의 길이임
+    public var start: Double
+    public var end: Double?
 
     public init(url: URL, title: String? = nil, artist: String? = nil, album: String? = nil, duration: Double? = nil,
-                group: String? = nil) {
+                group: String? = nil, start: Double = 0, end: Double? = nil) {
         self.id = UUID()
         self.url = url
         self.title = title
@@ -19,6 +22,16 @@ public struct Track: Codable, Equatable, Identifiable {
         self.album = album
         self.duration = duration
         self.group = group
+        self.start = start
+        self.end = end
+    }
+
+    public var isChapter: Bool { start > 0 || end != nil }
+
+    /// next가 같은 영상에서 바로 이어지는 챕터인지
+    public func continues(into next: Track) -> Bool {
+        guard let end, url == next.url else { return false }
+        return abs(next.start - end) < 0.01
     }
 
     /// 앨범 줄에 보일 이름(폴더 이름)

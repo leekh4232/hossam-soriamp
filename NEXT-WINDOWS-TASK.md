@@ -42,6 +42,15 @@
 - 컴파일이 의심스러운 곳: `MediaResolver`의 `Monitor.Wait`, `Playlist.PrepareFollowingOrder`의 `Guid`와 `Guid?` 비교, `PlayerController.NeedsAddress`의 `out DateTime failed`, `PlaylistView.OnMouseMove`의 `is Row row`, 새 파일이 빌드에 들어가는지
 - 확인: 유튜브 곡이 셋 넘는 목록에서 `다음`, 저절로 넘어가기, 직접 고르기를 한 번씩 해 보고 `%APPDATA%\SoriAmp\play-timing.log`의 단계별 시간을 봄. 곡을 여러 번 바꾼 뒤 ffmpeg가 둘을 넘지 않는지, 앱을 끈 뒤 남지 않는지 작업 관리자에서 봄
 
+### 6. 유튜브 챕터를 곡으로 나누기
+
+맥에서 코드만 고쳤고(2026-12-23) Windows에서 컴파일도 하지 않았음. 확인 전에는 릴리스하지 않음
+
+- 고친 파일: `PlayerController.cs`, `Audio/AudioEngine.cs`, `Audio/StreamDecoder.cs`, `Audio/MediaResolver.cs`, `Remote/McpServer.cs`, `../Core/Playlist.cs`, `../Core/PlaylistFile.cs`, `../Core/YouTube.cs`, `../../tests/CoreTests.cs`
+- 바뀐 동작: 주소 열기와 MCP `open`에 챕터가 둘 이상인 영상 하나를 넣으면 챕터마다 한 곡(`Track.Start`·`End`)으로 들어감. 위치·길이·탐색은 챕터 기준임. 같은 영상의 바로 다음 챕터로는 연결을 끊지 않고 이어 가고, 그 밖에는 그 시각부터 새로 엶. m3u8에는 `#EXTVLCOPT:start-time`·`stop-time`과 `#EXTART`, pls에는 `Start`·`End`로 저장함
+- 컴파일이 의심스러운 곳: `AudioEngine.Fill`의 `(chapterLeft -= n) == 0`, `PlaylistFile.ParsePLS`에서 새 변수 `s`·`e`·`start`·`end`의 이름 겹침, `YouTube.ChapterTracks`의 `double?` 비교와 뺄셈, `PlayerController.QueueNextChapter`의 `is int i` 조건식
+- 확인: 챕터가 있는 영상을 넣고 첫 곡 끝 근처로 옮겨, 소리가 끊기지 않고 다음 곡으로 넘어가며 위치와 길이가 새 곡 기준인지 봄. 셔플로 넘길 때 그 챕터의 처음부터 나오는지, 앱을 다시 켠 뒤에도 구간이 남는지 봄
+
 ## 원인 모를 꺼짐
 
 - 사실: 유튜브를 받기 시작하고 몇 초 뒤 앱이 꺼짐. 종료 코드 1, 이벤트 로그와 WER 기록 없음, `src.webm.part`가 1024바이트에서 멈춤. 0.3.0 시험 중에 났고 그 전 빌드에서도 났다고 적혀 있음

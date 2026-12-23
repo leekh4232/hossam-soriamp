@@ -24,9 +24,12 @@ namespace SoriAmp.Core
         public double? Duration;
         // 폴더로 넣은 곡이 든 폴더 경로. 재생목록에서 앨범으로 묶음
         public string Group;
+        // 영상의 한 챕터만 곡으로 쓸 때의 시작·끝 시각(초). 영상 전체면 0과 null. Duration은 이 구간의 길이임
+        public double Start;
+        public double? End;
 
         public Track(string location, string title = null, string artist = null, string album = null, double? duration = null,
-            string group = null)
+            string group = null, double start = 0, double? end = null)
         {
             Id = Guid.NewGuid();
             Location = location;
@@ -35,6 +38,8 @@ namespace SoriAmp.Core
             Album = album;
             Duration = duration;
             Group = group;
+            Start = start;
+            End = end;
         }
 
         Track(Track o)
@@ -46,6 +51,8 @@ namespace SoriAmp.Core
             Album = o.Album;
             Duration = o.Duration;
             Group = o.Group;
+            Start = o.Start;
+            End = o.End;
         }
 
         // 같은 Id를 가진 복사본
@@ -53,6 +60,11 @@ namespace SoriAmp.Core
 
         public bool IsFile =>
             !(Location.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || Location.StartsWith("https://", StringComparison.OrdinalIgnoreCase));
+
+        public bool IsChapter => Start > 0 || End != null;
+
+        // next가 같은 영상에서 바로 이어지는 챕터인지
+        public bool ContinuesInto(Track next) => End is double end && Location == next.Location && Math.Abs(next.Start - end) < 0.01;
 
         // 앨범 줄에 보일 이름(폴더 이름)
         public string GroupName => Group == null ? null : Util.LastPathComponent(Group);
