@@ -53,7 +53,7 @@
 
 ### 7. 불편한 점 보내기
 
-맥에서 코드만 썼고(2026-12-23) Windows에서 컴파일도 하지 않았음. 확인 전에는 릴리스하지 않음
+맥에서 코드를 썼고(2026-12-23) Windows에서 0.5.0 빌드와 자동 시험 66개가 통과함. 창 모양과 실제 로그인·이슈 등록은 확인하지 않음
 
 - 새 파일: `../Core/Feedback/Feedback.cs`, `FeedbackAccount.cs`, `FeedbackGitHub.cs`, `UI/FeedbackPanel.cs`, `../../tests/FeedbackTests.cs`
 - 고친 파일: `LastFM.cs`(`Credential.Set`이 성공 여부를 돌려줌), `UI/Menus.cs`, `../../tests/CoreTests.cs`(`partial`과 시험 목록), `../../Scripts/build.ps1`(`tests` 폴더의 `.cs`를 모두 컴파일)
