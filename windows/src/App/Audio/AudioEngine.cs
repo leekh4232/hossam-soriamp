@@ -22,6 +22,7 @@ namespace SoriAmp.Audio
         string streamLocation;         // 인터넷 주소나 ffmpeg로 여는 파일이면 그 위치
         int streamRate;
         StreamDecoder prepared;        // 다음 곡을 위해 미리 띄워 둔 스트림
+        bool currentWasPrepared;       // 지금 스트림이 미리 띄워 둔 것인지
         double startSeconds;
         int generation;
 
@@ -40,6 +41,8 @@ namespace SoriAmp.Audio
         public Action OnAdvance;
         public Action<string> OnStreamTitle;
         public Action<string> OnError;
+        /// 스트림의 첫 소리를 출력에 넘김. 주소를 연 때와 미리 띄워 둔 스트림인지를 함께 넘김
+        public Action<DateTime?, bool> OnStreamStarted;
         /// 재생하려던 스트림이 소리를 하나도 내지 못하고 끝남. 열려던 위치(초)를 함께 넘김
         public Action<string, double> OnOpenFailed;
 
@@ -58,6 +61,7 @@ namespace SoriAmp.Audio
         int reportedSegment;
         long segmentPos;               // 지금 디코더에서 읽은 프레임 위치
         bool sourceEnded;
+        bool streamStarted;            // 지금 스트림의 첫 소리를 넘겼는지
         bool finishPosted;
         bool flushPending;             // 출력이 버퍼를 비울 때까지 새 소리를 채우지 않음
         long devWritten;               // 출력에 넘긴 프레임 수(무음 포함)
@@ -295,6 +299,7 @@ namespace SoriAmp.Audio
         public void Unload()
         {
             Stop();
+            DiscardPrepared();
             Free(fileDecoder);
             fileDecoder = null;
             streamLocation = null;
@@ -399,6 +404,7 @@ namespace SoriAmp.Audio
             else if (streamLocation != null)
             {
                 var ready = TakePrepared(t);
+                currentWasPrepared = ready != null;
                 var sd = ready ?? new StreamDecoder(streamLocation, streamRate, IsLive ? 0 : Duration, IsLive ? 0 : t);
                 sd.OnTitle = title => UIThread.Post(() => { if (generation == gen) OnStreamTitle?.Invoke(title); });
                 try
@@ -427,6 +433,7 @@ namespace SoriAmp.Audio
                 segmentPos = fileDecoder != null ? (long)(t * fileDecoder.SampleRate) : 0;
                 playedSrc = segmentPos;
                 sourceEnded = false;
+                streamStarted = false;
                 finishPosted = false;
                 entries.Clear();
                 fillGen++;
@@ -550,6 +557,11 @@ namespace SoriAmp.Audio
                         ToStereo(decodeBuf, n, ch, buf, pos);
                         pos += n;
                         segmentPos += n;
+                        if (!streamStarted && current is StreamDecoder first)
+                        {
+                            streamStarted = true;
+                            Post(gen, () => OnStreamStarted?.Invoke(first.ConnectedAt, currentWasPrepared));
+                        }
                         continue;
                     }
                     if (n == 0) break;  // 인터넷 소리가 아직 오지 않음

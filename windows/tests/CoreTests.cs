@@ -27,6 +27,7 @@ namespace SoriAmp.Tests
                 ("선택한곡_옮기기는_목록끝을_넘지않음", 선택한곡_옮기기는_목록끝을_넘지않음),
                 ("크롭과_선택삭제", 크롭과_선택삭제),
                 // PlaylistFileTests
+                ("저장했다_읽어도_가수가_두번_붙지_않음", 저장했다_읽어도_가수가_두번_붙지_않음),
                 ("m3u_읽기_쓰기", m3u_읽기_쓰기),
                 ("pls_상대경로", pls_상대경로),
                 ("유튜브_주소_구분", 유튜브_주소_구분),
@@ -206,6 +207,17 @@ namespace SoriAmp.Tests
         }
 
         // PlaylistFileTests
+
+        static void 저장했다_읽어도_가수가_두번_붙지_않음()
+        {
+            const string url = "https://www.youtube.com/watch?v=abc";
+            var text = PlaylistFile.Serialize(new[] { new Track(url, title: "노래", artist: "가수") }, PlaylistFormat.M3u);
+            var t = PlaylistFile.Parse(text, @"C:\", PlaylistFormat.M3u)[0];
+            t.Artist = "가수";
+            Eq("가수 - 노래", t.DisplayTitle);
+            var doubled = "#EXTINF:1,가수 - 가수 - 가수 - 노래\n" + url + "\n";
+            Eq("가수 - 노래", PlaylistFile.Parse(doubled, @"C:\", PlaylistFormat.M3u)[0].Title);
+        }
 
         static void m3u_읽기_쓰기()
         {

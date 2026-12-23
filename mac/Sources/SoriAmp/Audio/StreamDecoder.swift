@@ -12,6 +12,7 @@ final class StreamDecoder {
     private let lock = NSLock()
     private var _stopped = false
     private var _queuedFrames = 0
+    private var _connectedAt: Date?
     /// 미리 띄운 동안 푼 소리를 넘기지 않고 모아 둠. deliverLock으로 순서를 지킴
     private let deliverLock = NSLock()
     private var holding = false
@@ -38,6 +39,12 @@ final class StreamDecoder {
     private var stopped: Bool {
         lock.lock(); defer { lock.unlock() }
         return _stopped
+    }
+
+    /// ffmpeg가 주소를 열고 형식을 알아낸 때
+    var connectedAt: Date? {
+        lock.lock(); defer { lock.unlock() }
+        return _connectedAt
     }
 
     func bufferPlayed(frames: Int) {
@@ -95,7 +102,11 @@ final class StreamDecoder {
             let d = h.availableData
             if d.isEmpty { h.readabilityHandler = nil; return }
             for line in String(decoding: d, as: UTF8.self).components(separatedBy: .newlines) {
-                if let r = line.range(of: "StreamTitle") {
+                if line.hasPrefix("Input #0"), let self {
+                    self.lock.lock()
+                    self._connectedAt = Date()
+                    self.lock.unlock()
+                } else if let r = line.range(of: "StreamTitle") {
                     let rest = line[r.upperBound...]
                     if let colon = rest.firstIndex(of: ":") {
                         let title = rest[rest.index(after: colon)...].trimmingCharacters(in: .whitespaces)
@@ -120,7 +131,8 @@ final class StreamDecoder {
         lock.lock()
         _stopped = true
         lock.unlock()
-        process?.terminate()
+        // 읽기를 멈춘 ffmpeg는 파이프 쓰기에서 막혀 SIGTERM(terminate)으로 끝나지 않고 계속 남으므로 바로 끝냄
+        if let p = process, p.isRunning { kill(p.processIdentifier, SIGKILL) }
         process = nil
     }
 

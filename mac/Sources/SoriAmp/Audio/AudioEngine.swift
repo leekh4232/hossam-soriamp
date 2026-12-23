@@ -48,6 +48,8 @@ final class AudioEngine {
     var onAdvance: (() -> Void)?
     var onStreamTitle: ((String) -> Void)?
     var onError: ((String) -> Void)?
+    /// 스트림의 첫 소리를 출력에 넘김. 주소를 연 때와 미리 띄워 둔 스트림인지를 함께 넘김
+    var onStreamStarted: ((_ connectedAt: Date?, _ prepared: Bool) -> Void)?
     /// 재생하려던 스트림이 소리를 하나도 내지 못하고 끝남. 열려던 위치(초)를 함께 넘김
     var onOpenFailed: ((_ message: String, _ position: Double) -> Void)?
 
@@ -242,6 +244,7 @@ final class AudioEngine {
 
     func unload() {
         stop()
+        discardPrepared()
         file = nil
         streamURL = nil
         duration = 0
@@ -362,7 +365,9 @@ final class AudioEngine {
                 started = true
                 // 첫 소리가 준비된 뒤에 재생을 시작해야 시간 표시가 앞서 나가지 않음
                 DispatchQueue.main.async {
-                    if self.generation == gen && self.state == .playing { self.player.play() }
+                    guard self.generation == gen, self.state == .playing else { return }
+                    self.player.play()
+                    self.onStreamStarted?(dec?.connectedAt, ready != nil)
                 }
             }
         }

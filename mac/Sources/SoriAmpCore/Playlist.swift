@@ -41,9 +41,10 @@ public struct Track: Codable, Equatable, Identifiable {
         url.isFileURL ? url.deletingPathExtension().lastPathComponent : url.absoluteString
     }
 
+    /// 재생목록 파일에는 "가수 - 제목"이 한 줄로 저장되므로, 제목이 이미 가수로 시작하면 또 붙이지 않음
     public var displayTitle: String {
         if let t = title, !t.isEmpty {
-            if let a = artist, !a.isEmpty { return "\(a) - \(t)" }
+            if let a = artist, !a.isEmpty, !t.hasPrefix("\(a) - ") { return "\(a) - \(t)" }
             return t
         }
         return fileName

@@ -74,6 +74,16 @@ private func tracks(_ n: Int) -> [Track] {
 }
 
 @Suite struct PlaylistFileTests {
+    @Test func 저장했다_읽어도_가수가_두번_붙지_않음() {
+        let url = URL(string: "https://www.youtube.com/watch?v=abc")!
+        let text = PlaylistFile.serialize([Track(url: url, title: "노래", artist: "가수")], format: .m3u)
+        var t = PlaylistFile.parse(text, base: URL(fileURLWithPath: "/"), format: .m3u)[0]
+        t.artist = "가수"
+        #expect(t.displayTitle == "가수 - 노래")
+        let doubled = "#EXTINF:1,가수 - 가수 - 가수 - 노래\n\(url.absoluteString)\n"
+        #expect(PlaylistFile.parse(doubled, base: URL(fileURLWithPath: "/"), format: .m3u)[0].title == "가수 - 노래")
+    }
+
     @Test func m3u_읽기_쓰기() {
         let original = [Track(url: URL(fileURLWithPath: "/a/노래.mp3"), title: "노래", duration: 125),
                          Track(url: URL(string: "https://ice1.somafm.com/groovesalad-128-mp3")!, title: "라디오")]

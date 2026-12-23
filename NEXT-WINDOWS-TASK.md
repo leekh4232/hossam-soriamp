@@ -37,10 +37,10 @@
 
 맥에서 코드만 고쳤고(2026-12-23) Windows에서 컴파일도 하지 않았음. 확인 전에는 릴리스하지 않음
 
-- 고친 파일: `PlayerController.cs`, `Audio/AudioEngine.cs`, `Audio/StreamDecoder.cs`, `Audio/MediaResolver.cs`, `../Core/Playlist.cs`, `../../tests/CoreTests.cs`
-- 바뀐 동작: 곡이 2초 넘게 나오면 다음 유튜브 곡의 주소를 얻고 ffmpeg를 미리 띄워 앞부분 약 6초를 풀어 둠. 셔플의 다음 순서도 미리 정함. 주소가 열리지 않으면 한 번만 새로 얻어 다시 엶
-- 컴파일이 의심스러운 곳: `MediaResolver.YouTubeStream`의 `Monitor.Wait`, `Playlist.PrepareFollowingOrder`의 `Guid`와 `Guid?` 비교, `PlayerController.PrepareNextStream`의 `out DateTime tried`
-- 확인: 유튜브 곡이 셋 넘는 목록에서 한 곡을 30초쯤 들은 뒤 `다음`을 누를 때와 곡이 끝나 저절로 넘어갈 때 기다림이 줄었는지 봄. 앱을 끈 뒤 ffmpeg가 남지 않는지 작업 관리자에서 봄
+- 고친 파일: `PlayerController.cs`, `Audio/AudioEngine.cs`, `Audio/StreamDecoder.cs`, `Audio/MediaResolver.cs`, `Audio/PlayTiming.cs`(새 파일), `UI/PlaylistView.cs`, `../Core/Playlist.cs`, `../Core/PlaylistFile.cs`, `../../tests/CoreTests.cs`
+- 바뀐 동작: 목록의 유튜브 곡 주소를 뒤에서 하나씩 얻음(고르려는 곡 → 다음 곡 → 지금 곡의 앞뒤 50곡, 15초 간격, 세 번 잇달아 실패하면 30분 쉼). 다음 곡만 ffmpeg를 미리 띄워 앞부분 약 6초를 풀어 둠. 주소는 `expire` 10분 전까지 기억하고, 열리지 않으면 한 번만 새로 얻음. 셔플의 다음 순서도 미리 정함. 다시 켠 뒤 제목에 가수가 두 번 붙던 것을 고침
+- 컴파일이 의심스러운 곳: `MediaResolver`의 `Monitor.Wait`, `Playlist.PrepareFollowingOrder`의 `Guid`와 `Guid?` 비교, `PlayerController.NeedsAddress`의 `out DateTime failed`, `PlaylistView.OnMouseMove`의 `is Row row`, 새 파일이 빌드에 들어가는지
+- 확인: 유튜브 곡이 셋 넘는 목록에서 `다음`, 저절로 넘어가기, 직접 고르기를 한 번씩 해 보고 `%APPDATA%\SoriAmp\play-timing.log`의 단계별 시간을 봄. 곡을 여러 번 바꾼 뒤 ffmpeg가 둘을 넘지 않는지, 앱을 끈 뒤 남지 않는지 작업 관리자에서 봄
 
 ## 원인 모를 꺼짐
 

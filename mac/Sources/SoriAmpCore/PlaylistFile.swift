@@ -91,13 +91,23 @@ public enum PlaylistFile {
             }
             if line.hasPrefix("#") { continue }
             if let url = resolve(line, base: base) {
-                result.append(Track(url: url, title: pendingTitle, duration: pendingDuration, group: pendingGroup))
+                let title = YouTube.isYouTubeURL(url) ? pendingTitle.map(withoutRepeatedArtist) : pendingTitle
+                result.append(Track(url: url, title: title, duration: pendingDuration, group: pendingGroup))
             }
             pendingTitle = nil
             pendingDuration = nil
             pendingGroup = nil
         }
         return result
+    }
+
+    /// 0.4.2까지 다시 켤 때마다 "가수 - 가수 - 제목"으로 늘어나 저장된 제목을 되돌림
+    private static func withoutRepeatedArtist(_ title: String) -> String {
+        var t = title
+        while let dash = t.range(of: " - "), t[dash.upperBound...].hasPrefix(t[..<dash.upperBound]) {
+            t = String(t[dash.upperBound...])
+        }
+        return t
     }
 
     private static func parsePLS(_ text: String, base: URL) -> [Track] {

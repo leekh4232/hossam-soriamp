@@ -500,6 +500,7 @@ namespace SoriAmp.UI
                 dragRow = ti;
                 dragMoved = 0;
             }
+            Controller.HintTrack(ti, 0);
             Controller.OnChanged();
             return true;
         }
@@ -570,8 +571,13 @@ namespace SoriAmp.UI
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
-            if (openMenu == null) return;
             var p = BasePoint(e.Location);
+            if (openMenu == null)
+            {
+                if (!IsShaded && RowAt(p) is Row row && !row.IsAlbum) Controller.HintTrack(row.Track, 0.3);
+                else Controller.HintTrack(null, 0);
+                return;
+            }
             int i = MenuRects(openMenu).FindIndex(r => r.Contains(p));
             int? next = i >= 0 ? i : (int?)null;
             if (next != hoverItem)
@@ -645,6 +651,7 @@ namespace SoriAmp.UI
                         int n = visible[Math.Max(0, Math.Min(visible.Count - 1, pos + dir))];
                         Playlist.Selection = new HashSet<Guid> { Playlist.Tracks[n].Id };
                         anchor = n;
+                        Controller.HintTrack(n, 0.3);
                         int k = DisplayRow(n);
                         if (k < scrollRow) scrollRow = k;
                         if (k >= scrollRow + VisibleRows) scrollRow = k - VisibleRows + 1;

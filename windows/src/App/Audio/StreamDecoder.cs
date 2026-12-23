@@ -35,6 +35,8 @@ namespace SoriAmp.Audio
         public long LengthFrames { get; }
         /// 소리를 한 번이라도 받았는지
         public bool Started { get; private set; }
+        /// ffmpeg가 주소를 열고 형식을 알아낸 때
+        public DateTime? ConnectedAt { get; private set; }
         /// 소리를 하나도 받지 못하고 끝남
         public bool Failed => readerDone && !Started;
         public string Error => lastError.Length > 0 ? lastError : null;
@@ -71,6 +73,7 @@ namespace SoriAmp.Audio
                     string line;
                     while ((line = p.StandardError.ReadLine()) != null)
                     {
+                        if (line.StartsWith("Input #0", StringComparison.Ordinal)) ConnectedAt = DateTime.UtcNow;
                         int k = line.IndexOf("StreamTitle", StringComparison.Ordinal);
                         if (k >= 0)
                         {

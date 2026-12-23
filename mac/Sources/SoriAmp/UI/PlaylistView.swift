@@ -431,6 +431,7 @@ final class PlaylistView: BaseView {
             dragRow = i
             dragMoved = 0
         }
+        controller.hintTrack(i, delay: 0)
         controller.changed()
         return true
     }
@@ -482,8 +483,11 @@ final class PlaylistView: BaseView {
     }
 
     override func mouseMoved(with e: NSEvent) {
-        guard let m = openMenu else { return }
         let p = basePoint(e)
+        guard let m = openMenu else {
+            if !isShaded, case .track(let i)? = row(at: p) { controller.hintTrack(i, delay: 0.3) } else { controller.hintTrack(nil, delay: 0) }
+            return
+        }
         let i = menuRects(m).firstIndex { $0.contains(p) }
         if i != hoverItem {
             hoverItem = i
@@ -547,6 +551,7 @@ final class PlaylistView: BaseView {
                 let n = visible[max(0, min(visible.count - 1, pos + dir))]
                 playlist.selection = [playlist.tracks[n].id]
                 anchor = n
+                controller.hintTrack(n, delay: 0.3)
                 let k = displayRow(ofTrack: n)
                 if CGFloat(k) < scrollRow { scrollRow = CGFloat(k) }
                 if CGFloat(k) >= scrollRow + CGFloat(visibleRows) { scrollRow = CGFloat(k - visibleRows + 1) }

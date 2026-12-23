@@ -12,6 +12,8 @@ enum MediaResolver {
         var title: String?
         var artist: String?
         var thumbnail: URL? = nil
+        /// 유튜브가 이 시각 전에는 주소를 열어 주지 않음(403)
+        var availableAt: Date? = nil
     }
 
     enum Failure: Error, LocalizedError {
@@ -26,13 +28,13 @@ enum MediaResolver {
         }
     }
 
-    /// 유튜브 오디오 주소는 몇 시간 뒤 만료되므로 잠깐만 기억함
-    private static var youtubeCache: [String: (info: StreamInfo, time: Date)] = [:]
+    /// 유튜브 오디오 주소는 몇 시간 뒤 만료되므로 until까지만 기억함
+    private static var youtubeCache: [String: (info: StreamInfo, until: Date)] = [:]
     /// 지금 확인하고 있는 주소
     private static var resolving: Set<String> = []
     private static let cacheLock = NSCondition()
 
-    /// 기억해 둔 주소. 오래됐거나 곧 만료되면 nil
+    /// 기억해 둔 주소. 곧 만료되면 nil
     static func cachedYouTube(_ page: URL) -> StreamInfo? {
         cacheLock.lock(); defer { cacheLock.unlock() }
         return fresh(page.absoluteString)
@@ -46,15 +48,29 @@ enum MediaResolver {
 
     /// cacheLock을 잡고 부름
     private static func fresh(_ key: String) -> StreamInfo? {
-        guard let c = youtubeCache[key], Date().timeIntervalSince(c.time) < 3600 else { return nil }
-        let expire = URLComponents(url: c.info.url, resolvingAgainstBaseURL: false)?.queryItems?
-            .first { $0.name == "expire" }?.value.flatMap(Double.init)
-        if let expire, expire - Date().timeIntervalSince1970 < 600 { return nil }
+        guard let c = youtubeCache[key], Date() < c.until else { return nil }
         return c.info
     }
 
-    /// 유튜브 영상의 최고 음질 오디오 스트림
-    static func youtube(_ page: URL) throws -> StreamInfo {
+    /// 주소에 적힌 만료 시각의 10분 전. 적혀 있지 않으면 1시간 뒤
+    private static func rememberUntil(_ url: URL) -> Date {
+        let expire = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
+            .first { $0.name == "expire" }?.value.flatMap(Double.init)
+        return expire.map { Date(timeIntervalSince1970: $0 - 600) } ?? Date().addingTimeInterval(3600)
+    }
+
+    /// 바로 재생할 유튜브 오디오 스트림. 유튜브가 열어 주는 시각까지 기다림
+    static func youtube(_ page: URL, timing: PlayTiming? = nil) throws -> StreamInfo {
+        let info = try lookUpYouTube(page)
+        timing?.lookedUp = Date()
+        // 대개 몇 초 뒤라서 그때까지 기다림
+        if let wait = info.availableAt?.timeIntervalSinceNow, wait > 0, wait < 60 { Thread.sleep(forTimeInterval: wait) }
+        timing?.waited = Date()
+        return info
+    }
+
+    /// 유튜브 영상의 최고 음질 오디오 스트림. 기억해 둔 것이 있으면 그것을 돌려줌
+    static func lookUpYouTube(_ page: URL) throws -> StreamInfo {
         let key = page.absoluteString
         cacheLock.lock()
         // 같은 주소를 이미 확인하고 있으면(미리 얻는 중에 그 곡으로 넘어감) yt-dlp를 또 띄우지 않고 기다림
@@ -79,11 +95,6 @@ enum MediaResolver {
             let msg = r.stderr.components(separatedBy: .newlines).first { $0.contains("ERROR") } ?? "유튜브 주소를 열 수 없음"
             throw Failure.failed(msg)
         }
-        // 유튜브가 이 시각 전에는 주소를 열어 주지 않음(403). 대개 몇 초 뒤라서 그때까지 기다림
-        if let at = json["available_at"] as? Double {
-            let wait = at - Date().timeIntervalSince1970
-            if wait > 0 && wait < 60 { Thread.sleep(forTimeInterval: wait + 0.5) }
-        }
         let info = StreamInfo(url: url,
                               sampleRate: (json["asr"] as? Double) ?? 48000,
                               channels: (json["audio_channels"] as? Int) ?? 2,
@@ -91,9 +102,10 @@ enum MediaResolver {
                               duration: json["duration"] as? Double,
                               title: json["track"] as? String ?? json["title"] as? String,
                               artist: json["artist"] as? String ?? json["uploader"] as? String ?? json["channel"] as? String,
-                              thumbnail: (json["thumbnail"] as? String).flatMap(URL.init(string:)))
+                              thumbnail: (json["thumbnail"] as? String).flatMap(URL.init(string:)),
+                              availableAt: (json["available_at"] as? Double).map { Date(timeIntervalSince1970: $0 + 0.5) })
         cacheLock.lock()
-        youtubeCache[key] = (info, Date())
+        youtubeCache[key] = (info, rememberUntil(url))
         cacheLock.unlock()
         return info
     }
@@ -119,7 +131,7 @@ enum MediaResolver {
             guard r.status == 0, !entries.isEmpty else { throw Failure.failed("재생목록을 읽을 수 없음") }
             return (entries, start ?? 0, note)
         }
-        let info = try youtube(page)
+        let info = try lookUpYouTube(page)
         let personal = DownloadText.videoAndList(page.absoluteString).list != nil
         return ([Track(url: page, title: info.title, artist: info.artist, duration: info.duration)], 0,
                 personal ? " · 개인 목록 제외" : "")

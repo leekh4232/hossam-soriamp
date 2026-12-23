@@ -24,6 +24,8 @@ namespace SoriAmp.Audio
             public string Title;
             public string Artist;
             public string Thumbnail;
+            /// 유튜브가 이 시각 전에는 주소를 열어 주지 않음(403)
+            public DateTime? AvailableAt;
         }
 
         public static AppException MissingTool(string tool) =>
@@ -31,22 +33,26 @@ namespace SoriAmp.Audio
                 ? "ffmpeg가 필요함. 명령 프롬프트에서 winget install Gyan.FFmpeg 실행"
                 : tool + "가 필요함. 환경설정 > 업데이트에서 설치");
 
-        static readonly Dictionary<string, (StreamInfo Info, DateTime Time)> youtubeCache = new Dictionary<string, (StreamInfo, DateTime)>();
+        /// 유튜브 오디오 주소는 몇 시간 뒤 만료되므로 Until까지만 기억함
+        static readonly Dictionary<string, (StreamInfo Info, DateTime Until)> youtubeCache = new Dictionary<string, (StreamInfo, DateTime)>();
         /// 지금 확인하고 있는 주소
         static readonly HashSet<string> resolving = new HashSet<string>();
         static readonly object cacheLock = new object();
 
-        /// 기억해 둔 주소. 오래됐거나 곧 만료되면 null
+        /// 기억해 둔 주소. 곧 만료되면 null
         public static StreamInfo CachedYouTube(string page)
         {
-            lock (cacheLock)
-            {
-                if (!youtubeCache.TryGetValue(page, out var c) || DateTime.UtcNow - c.Time >= TimeSpan.FromHours(1)) return null;
-                var expire = Regex.Match(c.Info.Url, @"[?&]expire=(\d{1,12})(&|$)");
-                if (expire.Success && long.Parse(expire.Groups[1].Value) - DateTimeOffset.UtcNow.ToUnixTimeSeconds() < 600) return null;
-                return c.Info;
-            }
+            lock (cacheLock) return youtubeCache.TryGetValue(page, out var c) && DateTime.UtcNow < c.Until ? c.Info : null;
         }
+
+        /// 주소에 적힌 만료 시각의 10분 전. 적혀 있지 않으면 1시간 뒤
+        static DateTime RememberUntil(string url)
+        {
+            var expire = Regex.Match(url, @"[?&]expire=(\d{1,11})(&|$)");
+            return expire.Success ? UnixTime(long.Parse(expire.Groups[1].Value) - 600) : DateTime.UtcNow.AddHours(1);
+        }
+
+        static DateTime UnixTime(double seconds) => new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(seconds);
 
         /// 열리지 않은 주소를 버려 다음에 새로 얻게 함
         public static void ForgetYouTube(string page)
@@ -72,8 +78,23 @@ namespace SoriAmp.Audio
         static string FirstError(string stderr, string fallback) =>
             stderr.Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Contains("ERROR")) ?? fallback;
 
-        /// 유튜브 영상의 최고 음질 오디오 스트림
-        public static StreamInfo YouTubeStream(string page)
+        /// 바로 재생할 유튜브 오디오 스트림. 유튜브가 열어 주는 시각까지 기다림
+        public static StreamInfo YouTubeStream(string page, PlayTiming timing = null)
+        {
+            var info = LookUpYouTube(page);
+            if (timing != null) timing.LookedUp = DateTime.UtcNow;
+            // 대개 몇 초 뒤라서 그때까지 기다림
+            if (info.AvailableAt is DateTime at)
+            {
+                double wait = (at - DateTime.UtcNow).TotalSeconds;
+                if (wait > 0 && wait < 60) Thread.Sleep((int)(wait * 1000) + 1);
+            }
+            if (timing != null) timing.Waited = DateTime.UtcNow;
+            return info;
+        }
+
+        /// 유튜브 영상의 최고 음질 오디오 스트림. 기억해 둔 것이 있으면 그것을 돌려줌
+        public static StreamInfo LookUpYouTube(string page)
         {
             lock (cacheLock)
             {
@@ -104,12 +125,6 @@ namespace SoriAmp.Audio
             var json = r.Status == 0 ? ParseJson(r.Stdout) : null;
             string url = Str(json, "url");
             if (url == null) throw new AppException(FirstError(r.Stderr, "유튜브 주소를 열 수 없음"));
-            // 유튜브가 이 시각 전에는 주소를 열어 주지 않음(403). 대개 몇 초 뒤라서 그때까지 기다림
-            if (Num(json, "available_at") is double at)
-            {
-                double wait = at - DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0;
-                if (wait > 0 && wait < 60) Thread.Sleep((int)((wait + 0.5) * 1000));
-            }
             var info = new StreamInfo
             {
                 Url = url,
@@ -120,8 +135,9 @@ namespace SoriAmp.Audio
                 Title = Str(json, "track") ?? Str(json, "title"),
                 Artist = Str(json, "artist") ?? Str(json, "uploader") ?? Str(json, "channel"),
                 Thumbnail = JpegThumbnail(json),
+                AvailableAt = Num(json, "available_at") is double at ? UnixTime(at + 0.5) : (DateTime?)null,
             };
-            lock (cacheLock) youtubeCache[page] = (info, DateTime.UtcNow);
+            lock (cacheLock) youtubeCache[page] = (info, RememberUntil(url));
             return info;
         }
 
@@ -161,7 +177,7 @@ namespace SoriAmp.Audio
                 if (r.Status != 0 || entries.Count == 0) throw new AppException("재생목록을 읽을 수 없음");
                 return (entries, Math.Max(0, start), note);
             }
-            var info = YouTubeStream(page);
+            var info = LookUpYouTube(page);
             bool personal = DownloadText.VideoAndList(page).List != null;
             return (new List<Track> { new Track(page, info.Title, info.Artist, null, info.Duration) }, 0,
                 personal ? " · 개인 목록 제외" : "");

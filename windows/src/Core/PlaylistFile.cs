@@ -151,12 +151,25 @@ namespace SoriAmp.Core
                 }
                 if (line.StartsWith("#", StringComparison.Ordinal)) continue;
                 var loc = Resolve(line, baseDir);
+                if (YouTube.IsYouTubeURL(loc)) pendingTitle = WithoutRepeatedArtist(pendingTitle);
                 if (loc != null) result.Add(new Track(loc, title: pendingTitle, duration: pendingDuration, group: pendingGroup));
                 pendingTitle = null;
                 pendingDuration = null;
                 pendingGroup = null;
             }
             return result;
+        }
+
+        // 0.4.2까지 다시 켤 때마다 "가수 - 가수 - 제목"으로 늘어나 저장된 제목을 되돌림
+        static string WithoutRepeatedArtist(string title)
+        {
+            while (title != null)
+            {
+                int end = title.IndexOf(" - ", StringComparison.Ordinal) + 3;
+                if (end < 3 || string.CompareOrdinal(title, end, title, 0, end) != 0) break;
+                title = title.Substring(end);
+            }
+            return title;
         }
 
         static List<Track> ParsePLS(string text, string baseDir)

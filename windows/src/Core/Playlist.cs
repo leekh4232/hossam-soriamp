@@ -95,7 +95,8 @@ namespace SoriAmp.Core
             {
                 if (!string.IsNullOrEmpty(Title))
                 {
-                    if (!string.IsNullOrEmpty(Artist)) return Artist + " - " + Title;
+                    // 재생목록 파일에는 "가수 - 제목"이 한 줄로 저장되므로, 제목이 이미 가수로 시작하면 또 붙이지 않음
+                    if (!string.IsNullOrEmpty(Artist) && !Title.StartsWith(Artist + " - ", StringComparison.Ordinal)) return Artist + " - " + Title;
                     return Title;
                 }
                 return FileName;
