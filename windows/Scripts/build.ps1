@@ -41,7 +41,8 @@ $app = Get-ChildItem -LiteralPath (Join-Path $Root "src\App") -Recurse -Filter *
 # 1. 테스트
 if (-not $SkipTests) {
     $tests = Join-Path $Build "tests.exe"
-    Invoke-Csc (@("-target:exe", "-out:$tests", "-r:System.Drawing.dll") + $core + (Join-Path $Root "tests\CoreTests.cs"))
+    $testFiles = @(Get-ChildItem -LiteralPath (Join-Path $Root "tests") -Filter *.cs | ForEach-Object FullName)
+    Invoke-Csc (@("-target:exe", "-out:$tests", "-r:System.Drawing.dll") + $core + $testFiles)
     & $tests
     if ($LASTEXITCODE -ne 0) { throw "tests failed" }
 }

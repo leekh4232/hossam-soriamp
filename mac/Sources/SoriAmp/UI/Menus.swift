@@ -60,6 +60,7 @@ enum Menus {
         m.addItem(ActionItem("항상 위에", checked: wm.alwaysOnTop) { wm.setAlwaysOnTop(!wm.alwaysOnTop) })
         m.addItem(ActionItem("AI 연결 (MCP 등록)…") { McpPanel.show() })
         m.addItem(ActionItem("환경설정…") { PreferencesWindow.show() })
+        m.addItem(ActionItem("불편한 점 보내기…") { FeedbackPanel.show() })
         m.addItem(.separator())
         m.addItem(ActionItem("메뉴 막대로 숨기기") { wm.hideToTray() })
         m.addItem(ActionItem("종료") { NSApp.terminate(nil) })
@@ -99,6 +100,7 @@ enum Menus {
             ActionItem("가사", front { LyricsPanel.show() }),
             ActionItem("AI 연결 (MCP 등록)…", front { McpPanel.show() }),
             ActionItem("환경설정…", front { PreferencesWindow.show() }),
+            ActionItem("불편한 점 보내기…", front { FeedbackPanel.show() }),
             .separator(),
             wm.inTray ? ActionItem("Hossam SoriAmp 창 열기") { wm.bringAllToFront() }
                       : ActionItem("메뉴 막대로 숨기기") { wm.hideToTray() },
@@ -374,6 +376,7 @@ enum Menus {
             .separator(),
             ActionItem("환경설정…", key: ",") { PreferencesWindow.show() },
             ActionItem("AI 연결 (MCP 등록)…") { McpPanel.show() },
+            ActionItem("불편한 점 보내기…") { FeedbackPanel.show() },
             .separator(),
             NSMenuItem(title: "Hossam SoriAmp 가리기", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h"),
             .separator(),

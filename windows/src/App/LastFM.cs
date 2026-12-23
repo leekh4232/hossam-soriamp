@@ -255,10 +255,12 @@ namespace SoriAmp
             finally { CredFree(p); }
         }
 
-        public static void Set(string account, string value)
+        /// 비어 있으면 지움. 넣거나 지우지 못하면 false
+        public static bool Set(string account, string value)
         {
-            CredDelete(Prefix + account, CredTypeGeneric, 0);
-            if (string.IsNullOrEmpty(value)) return;
+            const int NotFound = 1168;
+            bool deleted = CredDelete(Prefix + account, CredTypeGeneric, 0) || Marshal.GetLastWin32Error() == NotFound;
+            if (string.IsNullOrEmpty(value)) return deleted;
             byte[] bytes = Encoding.UTF8.GetBytes(value);
             IntPtr blob = Marshal.AllocHGlobal(bytes.Length);
             try
@@ -273,7 +275,7 @@ namespace SoriAmp
                     Persist = CredPersistLocalMachine,
                     UserName = "SoriAmp",
                 };
-                CredWrite(ref c, 0);
+                return CredWrite(ref c, 0);
             }
             finally { Marshal.FreeHGlobal(blob); }
         }

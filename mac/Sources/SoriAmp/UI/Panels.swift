@@ -27,6 +27,14 @@ class PanelController: NSWindowController, NSWindowDelegate {
         PanelController.open[key] = nil
     }
 
+    /// 안내가 나오고 들어갈 때 창 위쪽을 그대로 두고 높이만 내용에 맞춤
+    func fitHeight() {
+        guard let w = window, let content = w.contentView else { return }
+        content.layoutSubtreeIfNeeded()
+        let size = w.frameRect(forContentRect: NSRect(origin: .zero, size: content.fittingSize)).size
+        w.setFrame(NSRect(x: w.frame.minX, y: w.frame.maxY - size.height, width: size.width, height: size.height), display: true)
+    }
+
     static func makeWindow(_ title: String, size: NSSize) -> NSWindow {
         let w = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .resizable],
                          backing: .buffered, defer: false)

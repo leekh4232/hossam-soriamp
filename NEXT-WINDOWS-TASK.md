@@ -51,6 +51,17 @@
 - 컴파일이 의심스러운 곳: `AudioEngine.Fill`의 `(chapterLeft -= n) == 0`, `PlaylistFile.ParsePLS`에서 새 변수 `s`·`e`·`start`·`end`의 이름 겹침, `YouTube.ChapterTracks`의 `double?` 비교와 뺄셈, `PlayerController.QueueNextChapter`의 `is int i` 조건식
 - 확인: 챕터가 있는 영상을 넣고 첫 곡 끝 근처로 옮겨, 소리가 끊기지 않고 다음 곡으로 넘어가며 위치와 길이가 새 곡 기준인지 봄. 셔플로 넘길 때 그 챕터의 처음부터 나오는지, 앱을 다시 켠 뒤에도 구간이 남는지 봄
 
+### 7. 불편한 점 보내기
+
+맥에서 코드만 썼고(2026-12-23) Windows에서 컴파일도 하지 않았음. 확인 전에는 릴리스하지 않음
+
+- 새 파일: `../Core/Feedback/Feedback.cs`, `FeedbackAccount.cs`, `FeedbackGitHub.cs`, `UI/FeedbackPanel.cs`, `../../tests/FeedbackTests.cs`
+- 고친 파일: `LastFM.cs`(`Credential.Set`이 성공 여부를 돌려줌), `UI/Menus.cs`, `../../tests/CoreTests.cs`(`partial`과 시험 목록), `../../Scripts/build.ps1`(`tests` 폴더의 `.cs`를 모두 컴파일)
+- 바뀐 동작: 메인 창 오른쪽 클릭 메뉴와 트레이 메뉴의 `환경설정…` 아래에 `불편한 점 보내기…`가 생김. 제목과 내용을 `leekh4232/hossam-soriamp`의 공개 이슈로 등록함. 토큰은 자격 증명 관리자의 `SoriAmp:feedback.github`, 쓰던 글은 `%APPDATA%\SoriAmp\feedback-draft.json`에 둠
+- 컴파일이 의심스러운 곳: `FeedbackPanel`의 `(string, string)[]`과 `MaybeRegistered`를 잇는 `Concat`, `CheckAccount`·`SignOut`의 `Background(sender.SignedIn, …)` 형식 추론, `AgainForm`의 `DialogResult = result`, `FeedbackJob.Wait`의 `is TimeSpan left`, `FeedbackGitHub.Refusal`의 `case int _ when limited`
+- 자동 시험: `보내기_`로 시작하는 10개. 이 컴퓨터에 띄운 가짜 서버와 메모리 저장소만 쓰고 GitHub과 자격 증명 관리자에는 닿지 않음
+- 확인: 창을 열어 글이 잘리지 않고 로그인 칸이 나오고 들어갈 때 창 높이가 맞는지, 창을 닫았다 열어도 쓴 글이 남는지, `Esc`로 닫히는지 봄. 실제 로그인과 이슈 등록은 공개 이슈가 남으므로 먼저 주인에게 확인받음
+
 ## 원인 모를 꺼짐
 
 - 사실: 유튜브를 받기 시작하고 몇 초 뒤 앱이 꺼짐. 종료 코드 1, 이벤트 로그와 WER 기록 없음, `src.webm.part`가 1024바이트에서 멈춤. 0.3.0 시험 중에 났고 그 전 빌드에서도 났다고 적혀 있음

@@ -143,11 +143,7 @@ final class McpPanel: PanelController {
             r.add.isEnabled = canAdd && !McpRegistry.isTemporary
             r.remove.isEnabled = canRemove
         }
-        // 실패 안내가 나오고 들어갈 때 창 위쪽을 그대로 두고 높이만 맞춤
-        guard let w = window, let content = w.contentView else { return }
-        content.layoutSubtreeIfNeeded()
-        let size = w.frameRect(forContentRect: NSRect(origin: .zero, size: content.fittingSize)).size
-        w.setFrame(NSRect(x: w.frame.minX, y: w.frame.maxY - size.height, width: size.width, height: size.height), display: true)
+        fitHeight()
     }
 
     // MARK: 버튼

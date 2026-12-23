@@ -188,13 +188,22 @@ enum Keychain {
         return String(data: d, encoding: .utf8)
     }
 
-    static func set(_ account: String, _ value: String?) {
+    /// 값을 읽지 않고 있는지만 보므로 접근 허용을 묻는 창이 뜨지 않음
+    static func has(_ account: String) -> Bool {
         let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
                                 kSecAttrAccount as String: account]
-        SecItemDelete(q as CFDictionary)
-        guard let value, !value.isEmpty else { return }
+        return SecItemCopyMatching(q as CFDictionary, nil) == errSecSuccess
+    }
+
+    /// nil이면 지움. 넣거나 지우지 못하면 false
+    @discardableResult
+    static func set(_ account: String, _ value: String?) -> Bool {
+        let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+                                kSecAttrAccount as String: account]
+        let deleted = SecItemDelete(q as CFDictionary)
+        guard let value, !value.isEmpty else { return deleted == errSecSuccess || deleted == errSecItemNotFound }
         var add = q
         add[kSecValueData as String] = Data(value.utf8)
-        SecItemAdd(add as CFDictionary, nil)
+        return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
     }
 }
