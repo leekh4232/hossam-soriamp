@@ -5,6 +5,8 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
 using SoriAmp.Core;
 
 namespace SoriAmp.Audio
@@ -30,7 +32,27 @@ namespace SoriAmp.Audio
                 : tool + "가 필요함. 환경설정 > 업데이트에서 설치");
 
         static readonly Dictionary<string, (StreamInfo Info, DateTime Time)> youtubeCache = new Dictionary<string, (StreamInfo, DateTime)>();
+        /// 지금 확인하고 있는 주소
+        static readonly HashSet<string> resolving = new HashSet<string>();
         static readonly object cacheLock = new object();
+
+        /// 기억해 둔 주소. 오래됐거나 곧 만료되면 null
+        public static StreamInfo CachedYouTube(string page)
+        {
+            lock (cacheLock)
+            {
+                if (!youtubeCache.TryGetValue(page, out var c) || DateTime.UtcNow - c.Time >= TimeSpan.FromHours(1)) return null;
+                var expire = Regex.Match(c.Info.Url, @"[?&]expire=(\d{1,12})(&|$)");
+                if (expire.Success && long.Parse(expire.Groups[1].Value) - DateTimeOffset.UtcNow.ToUnixTimeSeconds() < 600) return null;
+                return c.Info;
+            }
+        }
+
+        /// 열리지 않은 주소를 버려 다음에 새로 얻게 함
+        public static void ForgetYouTube(string page)
+        {
+            lock (cacheLock) youtubeCache.Remove(page);
+        }
 
         static Dictionary<string, object> ParseJson(byte[] data)
         {
@@ -54,7 +76,28 @@ namespace SoriAmp.Audio
         public static StreamInfo YouTubeStream(string page)
         {
             lock (cacheLock)
-                if (youtubeCache.TryGetValue(page, out var c) && DateTime.UtcNow - c.Time < TimeSpan.FromHours(1)) return c.Info;
+            {
+                // 같은 주소를 이미 확인하고 있으면(미리 얻는 중에 그 곡으로 넘어감) yt-dlp를 또 띄우지 않고 기다림
+                while (resolving.Contains(page)) Monitor.Wait(cacheLock);
+                if (CachedYouTube(page) is StreamInfo cached) return cached;
+                resolving.Add(page);
+            }
+            try
+            {
+                return FetchYouTube(page);
+            }
+            finally
+            {
+                lock (cacheLock)
+                {
+                    resolving.Remove(page);
+                    Monitor.PulseAll(cacheLock);
+                }
+            }
+        }
+
+        static StreamInfo FetchYouTube(string page)
+        {
             string ytdlp = Tools.Find("yt-dlp") ?? throw MissingTool("yt-dlp");
             // bestaudio: 영상 없이 가장 좋은 오디오(대개 Opus 약 160kbps, 48kHz)
             var r = Tools.Run(ytdlp, new[] { "-J", "--no-playlist", "--no-warnings", "-f", "bestaudio/best", page }, 60000);
@@ -65,7 +108,7 @@ namespace SoriAmp.Audio
             if (Num(json, "available_at") is double at)
             {
                 double wait = at - DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0;
-                if (wait > 0 && wait < 60) System.Threading.Thread.Sleep((int)((wait + 0.5) * 1000));
+                if (wait > 0 && wait < 60) Thread.Sleep((int)((wait + 0.5) * 1000));
             }
             var info = new StreamInfo
             {

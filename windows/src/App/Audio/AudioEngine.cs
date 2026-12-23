@@ -21,6 +21,7 @@ namespace SoriAmp.Audio
         IDecoder fileDecoder;          // 로컬 파일이면 그 디코더
         string streamLocation;         // 인터넷 주소나 ffmpeg로 여는 파일이면 그 위치
         int streamRate;
+        StreamDecoder prepared;        // 다음 곡을 위해 미리 띄워 둔 스트림
         double startSeconds;
         int generation;
 
@@ -39,6 +40,8 @@ namespace SoriAmp.Audio
         public Action OnAdvance;
         public Action<string> OnStreamTitle;
         public Action<string> OnError;
+        /// 재생하려던 스트림이 소리를 하나도 내지 못하고 끝남. 열려던 위치(초)를 함께 넘김
+        public Action<string, double> OnOpenFailed;
 
         /// 출력 장치 샘플레이트를 곡에 맞출지(설정)
         public bool MatchDeviceRate = true;
@@ -261,6 +264,34 @@ namespace SoriAmp.Audio
             Prepare(sampleRate);
         }
 
+        /// 다음에 열 주소에 미리 연결해 앞부분을 풀어 둠. 이미 해 두었으면 그대로 둠. 열지 못했으면 false
+        public bool PrepareStream(string location, int sampleRate, double? duration)
+        {
+            // 오래 세워 둔 연결은 끊겼을 수 있어 새로 띄움
+            if (prepared != null && prepared.Location == location && DateTime.UtcNow - prepared.CreatedAt < TimeSpan.FromMinutes(10))
+                return !prepared.Failed;
+            DiscardPrepared();
+            var sd = new StreamDecoder(location, sampleRate, duration ?? 0, 0);
+            try { sd.Start(); } catch { return false; }
+            prepared = sd;
+            return true;
+        }
+
+        public void DiscardPrepared()
+        {
+            prepared?.Dispose();
+            prepared = null;
+        }
+
+        /// 미리 띄워 둔 스트림이 지금 열 것과 같으면 꺼내 줌
+        StreamDecoder TakePrepared(double t)
+        {
+            var p = prepared;
+            if (p == null || p.Location != streamLocation || p.SampleRate != streamRate || t != 0 || p.Failed) return null;
+            prepared = null;
+            return p;
+        }
+
         public void Unload()
         {
             Stop();
@@ -367,11 +398,12 @@ namespace SoriAmp.Audio
             }
             else if (streamLocation != null)
             {
-                var sd = new StreamDecoder(streamLocation, streamRate, IsLive ? 0 : Duration, IsLive ? 0 : t);
+                var ready = TakePrepared(t);
+                var sd = ready ?? new StreamDecoder(streamLocation, streamRate, IsLive ? 0 : Duration, IsLive ? 0 : t);
                 sd.OnTitle = title => UIThread.Post(() => { if (generation == gen) OnStreamTitle?.Invoke(title); });
                 try
                 {
-                    sd.Start();
+                    if (ready == null) sd.Start();
                 }
                 catch (Exception e)
                 {
@@ -539,7 +571,15 @@ namespace SoriAmp.Audio
                     if (current is StreamDecoder sd && !sd.Started)
                     {
                         string err = sd.Error;
-                        Post(gen, () => { OnError?.Invoke(err != null ? "재생할 수 없음: " + err : "스트림을 열 수 없음"); Stop(); });
+                        Post(gen, () =>
+                        {
+                            string message = err != null ? "재생할 수 없음: " + err : "스트림을 열 수 없음";
+                            bool wasPlaying = State == EngineState.Playing;
+                            double position = startSeconds;
+                            Stop();
+                            if (wasPlaying) OnOpenFailed?.Invoke(message, position);
+                            else OnError?.Invoke(message);
+                        });
                     }
                 }
                 Process(buf, segStart, pos - segStart);
@@ -744,6 +784,7 @@ namespace SoriAmp.Audio
         public void Shutdown()
         {
             Stop();
+            DiscardPrepared();
             StopOutput();
             Free(fileDecoder);
             fileDecoder = null;

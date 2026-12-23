@@ -11,7 +11,8 @@ namespace SoriAmp.Audio
     /// 32비트 부동소수점 스테레오로 넘김. 샘플레이트는 원본 그대로 두고(-ar을 쓰지 않음) 채널만 스테레오로 맞춤
     sealed class StreamDecoder : IDecoder
     {
-        readonly string location;
+        public readonly string Location;
+        public readonly DateTime CreatedAt = DateTime.UtcNow;
         readonly bool isFile;
         readonly double startAt;
         Process process;
@@ -34,13 +35,15 @@ namespace SoriAmp.Audio
         public long LengthFrames { get; }
         /// 소리를 한 번이라도 받았는지
         public bool Started { get; private set; }
+        /// 소리를 하나도 받지 못하고 끝남
+        public bool Failed => readerDone && !Started;
         public string Error => lastError.Length > 0 ? lastError : null;
         /// 라디오 방송국이 보내는 현재 곡 제목. 백그라운드 스레드에서 불림
         public Action<string> OnTitle;
 
         public StreamDecoder(string location, int sampleRate, double duration, double startAt)
         {
-            this.location = location;
+            Location = location;
             isFile = !(location.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
                        location.StartsWith("https://", StringComparison.OrdinalIgnoreCase));
             SampleRate = sampleRate;
@@ -54,7 +57,7 @@ namespace SoriAmp.Audio
             var args = new List<string> { "-nostdin", "-hide_banner", "-nostats", "-loglevel", "info" };
             if (startAt > 0) args.AddRange(new[] { "-ss", startAt.ToString("0.000", CultureInfo.InvariantCulture) });
             if (!isFile) args.AddRange(new[] { "-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "5" });
-            args.AddRange(new[] { "-i", location, "-vn", "-ac", "2", "-f", "f32le", "-" });
+            args.AddRange(new[] { "-i", Location, "-vn", "-ac", "2", "-f", "f32le", "-" });
 
             var p = new Process { StartInfo = Tools.StartInfo(ffmpeg, args) };
             p.Start();

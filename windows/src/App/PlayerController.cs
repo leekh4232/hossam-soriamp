@@ -197,6 +197,11 @@ namespace SoriAmp
         /// 갭리스로 이어 붙인 다음 곡과, 이어 붙이기를 이미 시도한 곡
         Guid? gaplessNext;
         Guid? gaplessTriedID;
+        /// 다음 유튜브 곡의 주소를 미리 얻는 중인지와, 곡마다 마지막으로 얻으려 한 시각
+        bool prefetching;
+        readonly Dictionary<Guid, DateTime> prefetchTried = new Dictionary<Guid, DateTime>();
+        /// 주소가 열리지 않아 새로 얻어 다시 여는 곡
+        Guid? reopenedID;
 
         // 취침 타이머
         public DateTime? SleepAt { get; private set; }
@@ -226,6 +231,7 @@ namespace SoriAmp
             Engine.OnFinish = TrackFinished;
             Engine.OnAdvance = GaplessAdvanced;
             Engine.OnError = msg => ShowFlash(msg, 5);
+            Engine.OnOpenFailed = OpenFailed;
             Engine.OnStreamTitle = title =>
             {
                 StreamTitle = title;
@@ -404,8 +410,8 @@ namespace SoriAmp
             Seek(CurrentTime + delta);
         }
 
-        /// 재생목록의 i번째 곡을 불러와 재생
-        public void PlayIndex(int i, bool autoplay = true, bool retried = false)
+        /// 재생목록의 i번째 곡을 불러와 재생. position은 시작할 위치(초)
+        public void PlayIndex(int i, bool autoplay = true, bool retried = false, double position = 0)
         {
             if (i < 0 || i >= Playlist.Count) return;
             var track = Playlist.Tracks[i];
@@ -475,6 +481,7 @@ namespace SoriAmp
                         if (info.Thumbnail is string thumb) LoadArtwork(() => Audio.Artwork.Download(thumb));
                         Engine.LoadStream(info.Url, info.SampleRate, info.Channels, info.Duration, track.Source == TrackSource.Radio);
                         SetFormat(info.BitrateKbps);
+                        if (position > 0) Engine.Seek(position);
                         if (autoplay) Engine.Play();
                     }
                     else
@@ -491,7 +498,7 @@ namespace SoriAmp
                                 if (updated)
                                 {
                                     ShowFlash("yt-dlp를 새 버전으로 바꿔 다시 시도함", 3);
-                                    PlayIndex(i, autoplay, true);
+                                    PlayIndex(i, autoplay, true, position);
                                 }
                                 else
                                 {
@@ -508,6 +515,28 @@ namespace SoriAmp
                     OnChanged();
                 });
             });
+        }
+
+        /// 기억해 둔 유튜브 주소가 만료됐을 수 있으므로 버리고 한 번만 새로 얻어 다시 엶
+        void OpenFailed(string message, double position)
+        {
+            var track = CurrentTrack;
+            if (track == null || track.Source != TrackSource.YouTube || !(Playlist.CurrentIndex is int i))
+            {
+                ShowFlash(message, 5);
+                return;
+            }
+            MediaResolver.ForgetYouTube(track.Location);
+            if (reopenedID == track.Id)
+            {
+                reopenedID = null;
+                ShowFlash(message, 5);
+            }
+            else
+            {
+                reopenedID = track.Id;
+                PlayIndex(i, position: position);
+            }
         }
 
         /// 새 곡을 열 때마다: 앨범 아트, 가사, 음량 평준화 값, Last.fm 기록 준비
@@ -568,7 +597,7 @@ namespace SoriAmp
             if (!gapless || SleepAfterTrack || !IsPlaying || cur == null || cur.Source != TrackSource.File ||
                 gaplessTriedID == cur.Id || Engine.Duration <= 0 || Engine.Duration - CurrentTime >= 10) return;
             gaplessTriedID = cur.Id;
-            if (!(Playlist.NextIndex(shuffle, repeatOn) is int i) || i == Playlist.CurrentIndex) return;
+            if (!(Playlist.PeekNextIndex(shuffle, repeatOn) is int i) || i == Playlist.CurrentIndex) return;
             var next = Playlist.Tracks[i];
             if (next.Source != TrackSource.File || MetadataLoader.FfmpegOnly.Contains(next.Extension) || !Engine.QueueNext(next.Location)) return;
             gaplessNext = next.Id;
@@ -585,12 +614,48 @@ namespace SoriAmp
                 return;
             }
             var track = Playlist.Tracks[i];
+            Playlist.NextIndex(shuffle, repeatOn);  // 셔플의 마지막 곡이었으면 새 순서로 바꿈
             Playlist.CurrentIndex = i;
             StreamTitle = null;
             TrackStarting(track);
             if (eqAuto && autoPresets.TryGetValue(track.Location, out EQPreset p)) Apply(p);
             SetFileFormat(track.Location);
             OnChanged();
+        }
+
+        // MARK: 다음 유튜브 곡 준비
+
+        /// 지금 곡이 나오는 동안 다음 유튜브 곡의 주소를 얻고 앞부분을 풀어 두어 곡 사이의 기다림을 줄임
+        /// 셔플·순서 바꾸기·삭제로 다음 곡이 바뀌면 다음 Tick에서 새 곡으로 바꿈. 실패해도 지금 곡은 그대로 둠
+        void PrepareNextStream()
+        {
+            if (Engine.State == EngineState.Stopped && !IsResolving) Engine.DiscardPrepared();
+            // 곡을 빠르게 넘기는 동안에는 유튜브에 묻지 않음
+            if (!IsPlaying || CurrentTime <= 2) return;
+            // 「다음」 버튼은 반복을 꺼도 처음으로 돌아가므로 항상 반복으로 봄
+            if (!(Playlist.PeekNextIndex(shuffle, true) is int i) || i == Playlist.CurrentIndex ||
+                Playlist.Tracks[i].Source != TrackSource.YouTube)
+            {
+                Engine.DiscardPrepared();
+                return;
+            }
+            var next = Playlist.Tracks[i];
+            string page = next.Location;
+            if (MediaResolver.CachedYouTube(page) is MediaResolver.StreamInfo info)
+            {
+                if (!Engine.PrepareStream(info.Url, info.SampleRate, info.Duration)) MediaResolver.ForgetYouTube(page);
+                return;
+            }
+            Engine.DiscardPrepared();
+            // 한 번에 하나만 묻고, 얻지 못한 곡은 10분 동안 다시 묻지 않음
+            if (prefetching || prefetchTried.TryGetValue(next.Id, out DateTime tried) && DateTime.UtcNow - tried < TimeSpan.FromMinutes(10)) return;
+            prefetching = true;
+            prefetchTried[next.Id] = DateTime.UtcNow;
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                try { MediaResolver.YouTubeStream(page); } catch { }
+                UIThread.Post(() => prefetching = false);
+            });
         }
 
         // MARK: 주기 작업
@@ -603,6 +668,7 @@ namespace SoriAmp
             double dt = Math.Min(1, (now - lastTick).TotalSeconds);
             lastTick = now;
             PrepareGapless();
+            PrepareNextStream();
             TrackListening(dt);
             CheckSleep(now);
         }
@@ -730,7 +796,11 @@ namespace SoriAmp
         /// 재생에 성공하면 실패 횟수를 지움
         public void NoteHealthyPlayback()
         {
-            if (IsPlaying && CurrentTime > 1) failureCount = 0;
+            if (IsPlaying && CurrentTime > 1)
+            {
+                failureCount = 0;
+                reopenedID = null;
+            }
         }
 
         // MARK: 재생목록에 넣기

@@ -33,6 +33,15 @@
 - 컴파일이 의심스러운 곳: `Downloads.cs`의 `fetchSlots.WaitAsync().ContinueWith(…, TaskScheduler.Default)`, `Engine.Fetch`·`MediaResolver.YouTubeEntries`·`YouTube.ParseFlatPlaylist`의 세 값 튜플
 - 확인: 받기 창에 영상 65개가 넘는 공개 재생목록의 `watch?v=…&list=…` 주소를 넣고 [예]를 눌러, 모든 항목이 정보를 다 가져오는지와 알림 띠의 수를 봄(받기는 하지 않음). 같은 주소를 주소 열기에 "지금 목록을 바꾸고 바로 재생"으로 넣어 전체가 들어가고 그 영상부터 재생되는지 봄. 믹스 주소(`watch?v=…&list=RD…`)도 두 곳에 넣어 50곡에서 끊기고 "믹스 50곡까지"가 나오는지 봄
 
+### 5. 유튜브 곡 사이 기다림
+
+맥에서 코드만 고쳤고(2026-12-23) Windows에서 컴파일도 하지 않았음. 확인 전에는 릴리스하지 않음
+
+- 고친 파일: `PlayerController.cs`, `Audio/AudioEngine.cs`, `Audio/StreamDecoder.cs`, `Audio/MediaResolver.cs`, `../Core/Playlist.cs`, `../../tests/CoreTests.cs`
+- 바뀐 동작: 곡이 2초 넘게 나오면 다음 유튜브 곡의 주소를 얻고 ffmpeg를 미리 띄워 앞부분 약 6초를 풀어 둠. 셔플의 다음 순서도 미리 정함. 주소가 열리지 않으면 한 번만 새로 얻어 다시 엶
+- 컴파일이 의심스러운 곳: `MediaResolver.YouTubeStream`의 `Monitor.Wait`, `Playlist.PrepareFollowingOrder`의 `Guid`와 `Guid?` 비교, `PlayerController.PrepareNextStream`의 `out DateTime tried`
+- 확인: 유튜브 곡이 셋 넘는 목록에서 한 곡을 30초쯤 들은 뒤 `다음`을 누를 때와 곡이 끝나 저절로 넘어갈 때 기다림이 줄었는지 봄. 앱을 끈 뒤 ffmpeg가 남지 않는지 작업 관리자에서 봄
+
 ## 원인 모를 꺼짐
 
 - 사실: 유튜브를 받기 시작하고 몇 초 뒤 앱이 꺼짐. 종료 코드 1, 이벤트 로그와 WER 기록 없음, `src.webm.part`가 1024바이트에서 멈춤. 0.3.0 시험 중에 났고 그 전 빌드에서도 났다고 적혀 있음

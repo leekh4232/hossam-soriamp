@@ -5,12 +5,19 @@ import Foundation
 /// 샘플레이트는 원본 그대로 두고(-ar을 쓰지 않음) 채널만 스테레오로 맞춤
 final class StreamDecoder {
     let format: AVAudioFormat
-    private let url: URL
+    let url: URL
+    let createdAt = Date()
     private let startAt: Double
     private var process: Process?
     private let lock = NSLock()
     private var _stopped = false
     private var _queuedFrames = 0
+    /// 미리 띄운 동안 푼 소리를 넘기지 않고 모아 둠. deliverLock으로 순서를 지킴
+    private let deliverLock = NSLock()
+    private var holding = false
+    private var held: [AVAudioPCMBuffer] = []
+    private var ended = false
+    private var endError: String?
 
     /// 백그라운드 스레드에서 불림
     var onBuffer: ((AVAudioPCMBuffer) -> Void)?
@@ -44,7 +51,24 @@ final class StreamDecoder {
         return Double(_queuedFrames) / format.sampleRate
     }
 
-    func start() throws {
+    /// 미리 띄웠는데 소리를 하나도 받지 못하고 끝남
+    var failed: Bool {
+        deliverLock.lock(); defer { deliverLock.unlock() }
+        return holding && ended && held.isEmpty
+    }
+
+    /// 모아 둔 소리를 넘기고 그 뒤로는 바로 넘김. onBuffer와 onEnd를 정한 뒤에 부름
+    func release() {
+        deliverLock.lock(); defer { deliverLock.unlock() }
+        holding = false
+        held.forEach { onBuffer?($0) }
+        held = []
+        if ended { onEnd?(endError) }
+    }
+
+    /// holding이면 release를 부를 때까지 앞부분(maxAhead)을 모아 둠
+    func start(holding: Bool = false) throws {
+        self.holding = holding
         guard let ffmpeg = Tools.path("ffmpeg") else {
             throw NSError(domain: "SoriAmp", code: 1, userInfo: [NSLocalizedDescriptionKey: "ffmpeg를 찾을 수 없음"])
         }
@@ -86,7 +110,7 @@ final class StreamDecoder {
         let thread = Thread { [weak self] in
             self?.readLoop(out.fileHandleForReading)
             let msg = lastError.isEmpty ? nil : lastError
-            if let self, !self.stopped { self.onEnd?(msg) }
+            if let self, !self.stopped { self.finish(msg) }
         }
         thread.qualityOfService = .userInitiated
         thread.start()
@@ -134,6 +158,14 @@ final class StreamDecoder {
         lock.lock()
         _queuedFrames += frames
         lock.unlock()
-        onBuffer?(buf)
+        deliverLock.lock(); defer { deliverLock.unlock() }
+        if holding { held.append(buf) } else { onBuffer?(buf) }
+    }
+
+    private func finish(_ error: String?) {
+        deliverLock.lock(); defer { deliverLock.unlock() }
+        ended = true
+        endError = error
+        if !holding { onEnd?(error) }
     }
 }

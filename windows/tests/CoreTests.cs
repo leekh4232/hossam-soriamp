@@ -22,6 +22,7 @@ namespace SoriAmp.Tests
                 // PlaylistTests
                 ("다음곡_반복꺼짐이면_끝에서_멈춤", 다음곡_반복꺼짐이면_끝에서_멈춤),
                 ("셔플은_모든곡을_한번씩_재생", 셔플은_모든곡을_한번씩_재생),
+                ("셔플에서_미리_본_다음곡이_그대로_나옴", 셔플에서_미리_본_다음곡이_그대로_나옴),
                 ("정렬해도_현재곡과_선택이_유지됨", 정렬해도_현재곡과_선택이_유지됨),
                 ("선택한곡_옮기기는_목록끝을_넘지않음", 선택한곡_옮기기는_목록끝을_넘지않음),
                 ("크롭과_선택삭제", 크롭과_선택삭제),
@@ -155,6 +156,22 @@ namespace SoriAmp.Tests
                 p.CurrentIndex = i;
             }
             Eq(10, seen.Count);
+        }
+
+        static void 셔플에서_미리_본_다음곡이_그대로_나옴()
+        {
+            var p = new Playlist(MakeTracks(4));
+            p.CurrentIndex = 0;
+            p.ResetShuffle();
+            // 세 바퀴를 돌며 순서가 새로 섞이는 자리까지 봄
+            for (int k = 0; k < 12; k++)
+            {
+                var peeked = p.PeekNextIndex(true, true);
+                Eq(peeked, p.PeekNextIndex(true, true));
+                Check(peeked != p.CurrentIndex, "같은 곡이 이어짐");
+                Eq(peeked, p.NextIndex(true, true));
+                p.CurrentIndex = peeked;
+            }
         }
 
         static void 정렬해도_현재곡과_선택이_유지됨()

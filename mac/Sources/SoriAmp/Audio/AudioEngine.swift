@@ -18,6 +18,8 @@ final class AudioEngine {
 
     private var file: AVAudioFile?
     private var stream: StreamDecoder?
+    /// 다음 곡을 위해 미리 띄워 둔 스트림
+    private var prepared: StreamDecoder?
     private var streamURL: URL?
     private var streamEnded = false
     private var startSeconds: Double = 0
@@ -46,6 +48,8 @@ final class AudioEngine {
     var onAdvance: (() -> Void)?
     var onStreamTitle: ((String) -> Void)?
     var onError: ((String) -> Void)?
+    /// 재생하려던 스트림이 소리를 하나도 내지 못하고 끝남. 열려던 위치(초)를 함께 넘김
+    var onOpenFailed: ((_ message: String, _ position: Double) -> Void)?
 
     /// 출력 장치 샘플레이트를 곡에 맞출지(설정)
     var matchDeviceRate = true
@@ -213,6 +217,29 @@ final class AudioEngine {
         prepare(for: AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2)!)
     }
 
+    /// 다음에 열 주소에 미리 연결해 앞부분을 풀어 둠. 이미 해 두었으면 그대로 둠. 열지 못했으면 false
+    func prepareStream(_ url: URL, sampleRate: Double) -> Bool {
+        // 오래 세워 둔 연결은 끊겼을 수 있어 새로 띄움
+        if let p = prepared, p.url == url, Date().timeIntervalSince(p.createdAt) < 600 { return !p.failed }
+        discardPrepared()
+        let dec = StreamDecoder(url: url, sampleRate: sampleRate)
+        do { try dec.start(holding: true) } catch { return false }
+        prepared = dec
+        return true
+    }
+
+    func discardPrepared() {
+        prepared?.stop()
+        prepared = nil
+    }
+
+    /// 미리 띄워 둔 스트림이 지금 열 것과 같으면 꺼내 줌
+    private func takePrepared(_ url: URL, rate: Double, at t: Double) -> StreamDecoder? {
+        guard let p = prepared, p.url == url, p.format.sampleRate == rate, t == 0, !p.failed else { return nil }
+        prepared = nil
+        return p
+    }
+
     func unload() {
         stop()
         file = nil
@@ -307,7 +334,8 @@ final class AudioEngine {
 
     private func startStream(_ url: URL, at t: Double, gen: Int, play: Bool) {
         guard let rate = graphFormat?.sampleRate else { return }
-        let dec = StreamDecoder(url: url, sampleRate: rate, startAt: isLive ? 0 : t)
+        let ready = takePrepared(url, rate: rate, at: t)
+        let dec = ready ?? StreamDecoder(url: url, sampleRate: rate, startAt: isLive ? 0 : t)
         streamEnded = false
         var started = false
         var pending = 0
@@ -345,8 +373,10 @@ final class AudioEngine {
                 pendingLock.lock(); let left = pending; pendingLock.unlock()
                 if left == 0 {
                     if !started {
-                        self.onError?(error.map { "재생할 수 없음: \($0)" } ?? "스트림을 열 수 없음")
+                        let message = error.map { "재생할 수 없음: \($0)" } ?? "스트림을 열 수 없음"
+                        let wasPlaying = self.state == .playing
                         self.stop()
+                        if wasPlaying { self.onOpenFailed?(message, t) } else { self.onError?(message) }
                     } else if self.isLive {
                         self.onError?("방송 연결이 끊어짐")
                         self.stop()
@@ -363,7 +393,7 @@ final class AudioEngine {
             }
         }
         do {
-            try dec.start()
+            if ready == nil { try dec.start() } else { dec.release() }
             stream = dec
         } catch {
             onError?(error.localizedDescription)

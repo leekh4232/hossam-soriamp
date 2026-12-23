@@ -30,6 +30,20 @@ private func tracks(_ n: Int) -> [Track] {
         #expect(seen.count == 10)
     }
 
+    @Test func 셔플에서_미리_본_다음곡이_그대로_나옴() {
+        let p = Playlist(tracks: tracks(4))
+        p.currentIndex = 0
+        p.resetShuffle()
+        // 세 바퀴를 돌며 순서가 새로 섞이는 자리까지 봄
+        for _ in 0..<12 {
+            let peeked = p.peekNextIndex(shuffle: true, repeat: true)
+            #expect(p.peekNextIndex(shuffle: true, repeat: true) == peeked)
+            #expect(peeked != p.currentIndex)
+            #expect(p.nextIndex(shuffle: true, repeat: true) == peeked)
+            p.currentIndex = peeked
+        }
+    }
+
     @Test func 정렬해도_현재곡과_선택이_유지됨() {
         let p = Playlist(tracks: tracks(5))
         let current = p.tracks[3].id

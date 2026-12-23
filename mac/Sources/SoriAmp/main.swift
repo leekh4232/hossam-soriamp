@@ -88,6 +88,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         guard launched else { return }  // 두 번째 실행이 저장된 설정을 덮어쓰지 않게
         PlayerController.shared.engine.stop()
+        PlayerController.shared.engine.discardPrepared()
         PlayerController.shared.save()
         WindowManager.shared.save()
         StatusItem.shared.remove()

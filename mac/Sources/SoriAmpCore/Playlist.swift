@@ -56,6 +56,8 @@ public final class Playlist {
     public var selection: Set<UUID> = []
     public var currentID: UUID?
     private var shuffleOrder: [UUID] = []
+    /// 셔플을 한 바퀴 돈 뒤에 쓸 순서. 다음 곡을 미리 볼 때 정해 두고 실제로 넘어갈 때 그대로 씀
+    private var followingOrder: [UUID] = []
 
     public init(tracks: [Track] = []) {
         self.tracks = tracks
@@ -224,15 +226,26 @@ public final class Playlist {
 
     // MARK: 다음·이전 곡
 
+    /// 다음 곡으로 넘어갈 때 부름. 셔플의 마지막 곡이었으면 새로 섞은 순서로 바꿈
     public func nextIndex(shuffle: Bool, repeat repeatOn: Bool) -> Int? {
+        let next = peekNextIndex(shuffle: shuffle, repeat: repeatOn)
+        if shuffle, next != nil, shuffleOrder.last == currentID {
+            shuffleOrder = followingOrder
+            followingOrder = []
+        }
+        return next
+    }
+
+    /// 다음 곡을 미리 봄. 여러 번 불러도 같은 곡이고, 이어서 nextIndex를 부르면 그 곡이 나옴
+    public func peekNextIndex(shuffle: Bool, repeat repeatOn: Bool) -> Int? {
         guard !tracks.isEmpty else { return nil }
         if shuffle {
             ensureShuffleOrder()
             let pos = currentID.flatMap { shuffleOrder.firstIndex(of: $0) } ?? -1
             if pos + 1 < shuffleOrder.count { return index(of: shuffleOrder[pos + 1]) }
             guard repeatOn else { return nil }
-            regenerateShuffle(avoidingFirst: currentID)
-            return index(of: shuffleOrder[0])
+            if followingOrder.isEmpty { prepareFollowingOrder() }
+            return index(of: followingOrder[0])
         }
         guard let i = currentIndex else { return 0 }
         if i + 1 < tracks.count { return i + 1 }
@@ -267,6 +280,7 @@ public final class Playlist {
         let ids = tracks.map(\.id)
         if shuffleOrder.count == tracks.count, shuffleSignature == ids { return }
         shuffleSignature = ids
+        followingOrder = []
         shuffleOrder = albums.flatMap { r -> [UUID] in
             var part = tracks[r].map(\.id).shuffled()
             if let c = currentID, let p = part.firstIndex(of: c) {
@@ -277,9 +291,9 @@ public final class Playlist {
         }
     }
 
-    private func regenerateShuffle(avoidingFirst id: UUID?) {
-        shuffleSignature = tracks.map(\.id)
-        shuffleOrder = albums.flatMap { r -> [UUID] in tracks[r].map(\.id).shuffled() }
-        if shuffleOrder.count > 1, let id, shuffleOrder[0] == id, albums.first?.count ?? 0 > 1 { shuffleOrder.swapAt(0, 1) }
+    /// 방금 들은 곡(지금 곡)이 바로 다시 나오지 않게 함
+    private func prepareFollowingOrder() {
+        followingOrder = albums.flatMap { r -> [UUID] in tracks[r].map(\.id).shuffled() }
+        if followingOrder.count > 1, followingOrder[0] == currentID, albums.first?.count ?? 0 > 1 { followingOrder.swapAt(0, 1) }
     }
 }

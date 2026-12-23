@@ -126,6 +126,8 @@ namespace SoriAmp.Core
         public Guid? CurrentID;
         List<Guid> shuffleOrder = new List<Guid>();
         List<Guid> shuffleSignature = new List<Guid>();
+        // 셔플을 한 바퀴 돈 뒤에 쓸 순서. 다음 곡을 미리 볼 때 정해 두고 실제로 넘어갈 때 그대로 씀
+        List<Guid> followingOrder = new List<Guid>();
 
         public Playlist(IEnumerable<Track> tracks = null)
         {
@@ -345,7 +347,20 @@ namespace SoriAmp.Core
 
         // 다음·이전 곡
 
+        // 다음 곡으로 넘어갈 때 부름. 셔플의 마지막 곡이었으면 새로 섞은 순서로 바꿈
         public int? NextIndex(bool shuffle, bool repeat)
+        {
+            int? next = PeekNextIndex(shuffle, repeat);
+            if (shuffle && next != null && CurrentID is Guid id && shuffleOrder[shuffleOrder.Count - 1] == id)
+            {
+                shuffleOrder = followingOrder;
+                followingOrder = new List<Guid>();
+            }
+            return next;
+        }
+
+        // 다음 곡을 미리 봄. 여러 번 불러도 같은 곡이고, 이어서 NextIndex를 부르면 그 곡이 나옴
+        public int? PeekNextIndex(bool shuffle, bool repeat)
         {
             if (tracks.Count == 0) return null;
             if (shuffle)
@@ -354,8 +369,8 @@ namespace SoriAmp.Core
                 int pos = CurrentID is Guid id ? shuffleOrder.IndexOf(id) : -1;
                 if (pos + 1 < shuffleOrder.Count) return IndexOf(shuffleOrder[pos + 1]);
                 if (!repeat) return null;
-                RegenerateShuffle(CurrentID);
-                return IndexOf(shuffleOrder[0]);
+                if (followingOrder.Count == 0) PrepareFollowingOrder();
+                return IndexOf(followingOrder[0]);
             }
             if (!(CurrentIndex is int i)) return 0;
             if (i + 1 < tracks.Count) return i + 1;
@@ -397,6 +412,7 @@ namespace SoriAmp.Core
             var ids = tracks.Select(t => t.Id).ToList();
             if (shuffleOrder.Count == tracks.Count && shuffleSignature.SequenceEqual(ids)) return;
             shuffleSignature = ids;
+            followingOrder = new List<Guid>();
             shuffleOrder = Albums.SelectMany(r =>
             {
                 var part = tracks.Skip(r.Start).Take(r.End - r.Start).Select(t => t.Id).ToList();
@@ -414,22 +430,22 @@ namespace SoriAmp.Core
             }).ToList();
         }
 
-        void RegenerateShuffle(Guid? avoidingFirst)
+        // 방금 들은 곡(지금 곡)이 바로 다시 나오지 않게 함
+        void PrepareFollowingOrder()
         {
-            shuffleSignature = tracks.Select(t => t.Id).ToList();
             var albums = Albums;
-            shuffleOrder = albums.SelectMany(r =>
+            followingOrder = albums.SelectMany(r =>
             {
                 var part = tracks.Skip(r.Start).Take(r.End - r.Start).Select(t => t.Id).ToList();
                 Shuffle(part);
                 return part;
             }).ToList();
             bool firstAlbumHasMore = albums.Count > 0 && albums[0].End - albums[0].Start > 1;
-            if (shuffleOrder.Count > 1 && avoidingFirst is Guid id && shuffleOrder[0] == id && firstAlbumHasMore)
+            if (followingOrder.Count > 1 && followingOrder[0] == CurrentID && firstAlbumHasMore)
             {
-                var tmp = shuffleOrder[0];
-                shuffleOrder[0] = shuffleOrder[1];
-                shuffleOrder[1] = tmp;
+                var tmp = followingOrder[0];
+                followingOrder[0] = followingOrder[1];
+                followingOrder[1] = tmp;
             }
         }
     }

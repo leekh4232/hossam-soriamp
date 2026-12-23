@@ -28,17 +28,49 @@ enum MediaResolver {
 
     /// 유튜브 오디오 주소는 몇 시간 뒤 만료되므로 잠깐만 기억함
     private static var youtubeCache: [String: (info: StreamInfo, time: Date)] = [:]
-    private static let cacheLock = NSLock()
+    /// 지금 확인하고 있는 주소
+    private static var resolving: Set<String> = []
+    private static let cacheLock = NSCondition()
+
+    /// 기억해 둔 주소. 오래됐거나 곧 만료되면 nil
+    static func cachedYouTube(_ page: URL) -> StreamInfo? {
+        cacheLock.lock(); defer { cacheLock.unlock() }
+        return fresh(page.absoluteString)
+    }
+
+    /// 열리지 않은 주소를 버려 다음에 새로 얻게 함
+    static func forgetYouTube(_ page: URL) {
+        cacheLock.lock(); defer { cacheLock.unlock() }
+        youtubeCache[page.absoluteString] = nil
+    }
+
+    /// cacheLock을 잡고 부름
+    private static func fresh(_ key: String) -> StreamInfo? {
+        guard let c = youtubeCache[key], Date().timeIntervalSince(c.time) < 3600 else { return nil }
+        let expire = URLComponents(url: c.info.url, resolvingAgainstBaseURL: false)?.queryItems?
+            .first { $0.name == "expire" }?.value.flatMap(Double.init)
+        if let expire, expire - Date().timeIntervalSince1970 < 600 { return nil }
+        return c.info
+    }
 
     /// 유튜브 영상의 최고 음질 오디오 스트림
     static func youtube(_ page: URL) throws -> StreamInfo {
         let key = page.absoluteString
         cacheLock.lock()
-        if let c = youtubeCache[key], Date().timeIntervalSince(c.time) < 3600 {
+        // 같은 주소를 이미 확인하고 있으면(미리 얻는 중에 그 곡으로 넘어감) yt-dlp를 또 띄우지 않고 기다림
+        while resolving.contains(key) { cacheLock.wait() }
+        if let info = fresh(key) {
             cacheLock.unlock()
-            return c.info
+            return info
         }
+        resolving.insert(key)
         cacheLock.unlock()
+        defer {
+            cacheLock.lock()
+            resolving.remove(key)
+            cacheLock.broadcast()
+            cacheLock.unlock()
+        }
         guard let ytdlp = Tools.path("yt-dlp") else { throw Failure.missingTool("yt-dlp") }
         // bestaudio: 영상 없이 가장 좋은 오디오(대개 Opus 약 160kbps, 48kHz)
         let r = Tools.run(ytdlp, ["-J", "--no-playlist", "--no-warnings", "-f", "bestaudio/best", key], timeout: 60)
