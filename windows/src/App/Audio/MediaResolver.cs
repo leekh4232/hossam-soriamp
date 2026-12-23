@@ -105,16 +105,23 @@ namespace SoriAmp.Audio
             string ytdlp = Tools.Find("yt-dlp") ?? throw MissingTool("yt-dlp");
             if (YouTube.IsPlaylistURL(page))
             {
-                var r = Tools.Run(ytdlp, new[] { "--flat-playlist", "-J", "--no-warnings", DownloadText.OnlyList(page) }, 120000);
+                var r = Tools.Run(ytdlp, new[] { "--flat-playlist", "-J", "--no-warnings" }
+                    .Concat(DownloadText.MixLimitArgs(page)).Append(DownloadText.OnlyList(page)).ToArray(), 120000);
                 var (_, entries, unavailable) = YouTube.ParseFlatPlaylist(Encoding.UTF8.GetString(r.Stdout));
-                if (r.Status != 0 || entries.Count == 0) throw new AppException("재생목록을 읽을 수 없음");
+                string note = DownloadText.MixNote(page, entries.Count + unavailable) + YouTube.UnavailableNote(unavailable);
                 string first = DownloadText.OnlyVideo(page);
-                return (entries, Math.Max(0, entries.FindIndex(t => t.Location == first)), YouTube.UnavailableNote(unavailable));
+                int start = entries.FindIndex(t => t.Location == first);
+                // 믹스에 주소의 영상이 빠져 있으면 맨 앞에 넣음
+                var (video, list) = DownloadText.VideoAndList(page);
+                if (start < 0 && video != null && DownloadText.IsMix(list))
+                    entries = entries.Take(DownloadText.MixLimit - 1).Prepend(new Track(first)).ToList();
+                if (r.Status != 0 || entries.Count == 0) throw new AppException("재생목록을 읽을 수 없음");
+                return (entries, Math.Max(0, start), note);
             }
             var info = YouTubeStream(page);
-            bool mix = DownloadText.VideoAndList(page).List != null;
+            bool personal = DownloadText.VideoAndList(page).List != null;
             return (new List<Track> { new Track(page, info.Title, info.Artist, null, info.Duration) }, 0,
-                mix ? " · 믹스·개인 목록 제외" : "");
+                personal ? " · 개인 목록 제외" : "");
         }
 
         /// Windows가 직접 못 여는 로컬 파일(ogg, opus 등)의 형식

@@ -28,10 +28,10 @@
 
 맥에서 코드만 고쳤고(2026-12-23) Windows에서 컴파일도 하지 않았음. 확인 전에는 릴리스하지 않음
 
-- 고친 파일: `Download/Downloads.cs`, `Download/Engine.cs`, `Remote/ControlServer.cs`, `Remote/McpServer.cs`, `UI/DownloadWindow.cs`, `PlayerController.cs`, `Audio/MediaResolver.cs`, `../Core/YouTube.cs`, `../../tests/CoreTests.cs`
-- 바뀐 동작: `watch?v=…&list=…`의 기본 선택이 재생목록 전체로 바뀜(받기 창의 묻는 창, MCP `whole_playlist`). 비공개·삭제된 영상은 빼고 수를 알림 띠에 보임. 재생목록 창의 "선택한 유튜브 곡 받기"는 묻지 않고 그 곡만 넣음. 플레이어의 주소 열기와 MCP `open`도 `watch?v=…&list=…`를 재생목록 전체로 넣고 그 영상부터 재생함
+- 고친 파일: `Download/Downloads.cs`, `Download/Engine.cs`, `Remote/ControlServer.cs`, `Remote/McpServer.cs`, `UI/DownloadWindow.cs`, `PlayerController.cs`, `Audio/MediaResolver.cs`, `../Core/YouTube.cs`, `../Core/DownloadText.cs`, `../../tests/CoreTests.cs`
+- 바뀐 동작: `watch?v=…&list=…`의 기본 선택이 재생목록 전체로 바뀜(받기 창의 묻는 창, MCP `whole_playlist`). 비공개·삭제된 영상은 빼고 수를 알림 띠에 보임. 재생목록 창의 "선택한 유튜브 곡 받기"는 묻지 않고 그 곡만 넣음. 플레이어의 주소 열기와 MCP `open`도 `watch?v=…&list=…`를 재생목록 전체로 넣고 그 영상부터 재생함. 자동 믹스(`list=RD…`, `UL…`)는 50곡까지(`DownloadText.MixLimit`), 개인 목록(`LL`, `WL`)은 영상만 넣음
 - 컴파일이 의심스러운 곳: `Downloads.cs`의 `fetchSlots.WaitAsync().ContinueWith(…, TaskScheduler.Default)`, `Engine.Fetch`·`MediaResolver.YouTubeEntries`·`YouTube.ParseFlatPlaylist`의 세 값 튜플
-- 확인: 받기 창에 영상 65개가 넘는 공개 재생목록의 `watch?v=…&list=…` 주소를 넣고 [예]를 눌러, 모든 항목이 정보를 다 가져오는지와 알림 띠의 수를 봄(받기는 하지 않음). 같은 주소를 주소 열기에 "지금 목록을 바꾸고 바로 재생"으로 넣어 전체가 들어가고 그 영상부터 재생되는지 봄
+- 확인: 받기 창에 영상 65개가 넘는 공개 재생목록의 `watch?v=…&list=…` 주소를 넣고 [예]를 눌러, 모든 항목이 정보를 다 가져오는지와 알림 띠의 수를 봄(받기는 하지 않음). 같은 주소를 주소 열기에 "지금 목록을 바꾸고 바로 재생"으로 넣어 전체가 들어가고 그 영상부터 재생되는지 봄. 믹스 주소(`watch?v=…&list=RD…`)도 두 곳에 넣어 50곡에서 끊기고 "믹스 50곡까지"가 나오는지 봄
 
 ## 원인 모를 꺼짐
 

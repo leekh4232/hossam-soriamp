@@ -18,7 +18,7 @@ namespace SoriAmp.Core
             return Hosts.Contains(u.Host.ToLowerInvariant());
         }
 
-        // 재생목록 전체를 넣을 주소인지. watch?v=...&list=... 처럼 둘 다 있어도 전체로 봄(자동 믹스·개인 목록은 영상 하나)
+        // 재생목록 전체를 넣을 주소인지. watch?v=...&list=... 처럼 둘 다 있어도 전체로 봄(개인 목록은 영상 하나)
         public static bool IsPlaylistURL(string url)
         {
             var (video, list) = DownloadText.VideoAndList(url ?? "");

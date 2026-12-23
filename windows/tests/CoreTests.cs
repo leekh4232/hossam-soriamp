@@ -221,7 +221,8 @@ namespace SoriAmp.Tests
             Check(YouTube.IsPlaylistURL("https://www.youtube.com/playlist?list=PL1"), "재생목록");
             Check(YouTube.IsPlaylistURL("https://www.youtube.com/watch?v=a&list=PL1"), "영상+목록");
             Check(YouTube.IsPlaylistURL("https://youtu.be/abc?list=PL1"), "짧은 주소+목록");
-            Check(!YouTube.IsPlaylistURL("https://www.youtube.com/watch?v=a&list=RDa"), "자동 믹스는 영상 하나");
+            Check(YouTube.IsPlaylistURL("https://www.youtube.com/watch?v=a&list=RDa"), "자동 믹스");
+            Check(!YouTube.IsPlaylistURL("https://www.youtube.com/watch?v=a&list=LL"), "개인 목록은 영상 하나");
             Check(!YouTube.IsPlaylistURL("https://www.youtube.com/watch?v=a"), "영상 하나");
             Eq(TrackSource.YouTube, new Track("https://music.youtube.com/watch?v=a").Source);
         }
@@ -833,7 +834,14 @@ namespace SoriAmp.Tests
             Eq("v:BBBBBBBBBBB", DownloadText.UrlKey("https://www.youtube.com/shorts/BBBBBBBBBBB"));
             Eq("https://www.youtube.com/watch?v=AAAAAAAAAAA", DownloadText.OnlyVideo(u[1]));
             Eq("https://www.youtube.com/playlist?list=PL123", DownloadText.OnlyList(u[1]));
-            Check(DownloadText.IsPersonalList("RDabc") && !DownloadText.IsPersonalList("PL1"), "개인 목록");
+            Check(DownloadText.IsPersonalList("LL") && !DownloadText.IsPersonalList("RDabc") && !DownloadText.IsPersonalList("PL1"), "개인 목록");
+            string mix = "https://www.youtube.com/watch?v=AAAAAAAAAAA&list=RDabc";
+            Eq(mix, DownloadText.OnlyList(mix + "&start_radio=1"));
+            Eq("l:RDabc", DownloadText.UrlKey(mix));
+            Seq(new[] { "--playlist-items", ":50" }, DownloadText.MixLimitArgs(mix));
+            Eq(0, DownloadText.MixLimitArgs(u[1]).Length);
+            Eq(" · 믹스 50곡까지", DownloadText.MixNote(mix, 50));
+            Eq("", DownloadText.MixNote(mix, 49));
             Eq("bestvideo*[height<=1080]+bestaudio/best[height<=1080]", DownloadText.VideoFormat("1080p", 0));
             Eq("요청이 너무 많아 유튜브가 잠시 막았습니다", DownloadText.Friendly("ERROR: HTTP Error 429: Too Many Requests").Short);
             Eq("이상한 일", DownloadText.Friendly("ERROR: [youtube] abcdefghijk: 이상한 일").Short);

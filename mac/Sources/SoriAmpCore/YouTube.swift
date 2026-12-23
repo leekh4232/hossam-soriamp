@@ -10,7 +10,7 @@ public enum YouTube {
         return hosts.contains(h)
     }
 
-    /// 재생목록 전체를 넣을 주소인지. watch?v=...&list=... 처럼 둘 다 있어도 전체로 봄(자동 믹스·개인 목록은 영상 하나)
+    /// 재생목록 전체를 넣을 주소인지. watch?v=...&list=... 처럼 둘 다 있어도 전체로 봄(개인 목록은 영상 하나)
     public static func isPlaylistURL(_ url: URL) -> Bool {
         let (video, list) = DownloadText.videoAndList(url.absoluteString)
         return isYouTubeURL(url) && list != nil && (video == nil || !DownloadText.isPersonalList(list))

@@ -197,7 +197,9 @@ namespace SoriAmp.Download
         public static (MediaInfo Info, List<string> Entries, int Unavailable) Fetch(string url, RunContext ctx)
         {
             var args = YtArgs(ctx);
-            args.AddRange(new[] { "-J", "--flat-playlist", url });
+            args.AddRange(new[] { "-J", "--flat-playlist" });
+            args.AddRange(DownloadText.MixLimitArgs(url));
+            args.Add(url);
             var r = Run(YtDlp, args, ctx);
             var j = r.Status == 0 ? Json(r.Stdout) : null;
             if (j == null) throw new AppException(LastError(r.Stderr, "정보를 가져오지 못함"));
@@ -209,6 +211,10 @@ namespace SoriAmp.Download
                 var entries = visible
                     .Select(x => Str(x, "url") is string u && u.StartsWith("http") ? u : (Str(x, "id") is string id ? "https://www.youtube.com/watch?v=" + id : null))
                     .Where(u => u != null).ToList();
+                // 믹스에 주소의 영상이 빠져 있으면 맨 앞에 넣음
+                var (video, mix) = DownloadText.VideoAndList(url);
+                if (video != null && DownloadText.IsMix(mix) && !entries.Any(u => DownloadText.UrlKey(u) == "v:" + video))
+                    entries = entries.Take(DownloadText.MixLimit - 1).Prepend(DownloadText.OnlyVideo(url)).ToList();
                 return (null, entries, all.Count - visible.Count);
             }
             return (ToInfo(j, url), null, 0);

@@ -129,7 +129,7 @@ final class Downloads {
             if v != nil, let list {
                 if DownloadText.isPersonalList(list) {
                     u = DownloadText.onlyVideo(u)
-                    addNotice("자동 믹스·개인 재생목록은 빼고 영상만 넣습니다: " + u)
+                    addNotice("개인 재생목록은 빼고 영상만 넣습니다: " + u)
                 } else {
                     switch choose(u) {
                     case "video": u = DownloadText.onlyVideo(u)
@@ -202,7 +202,8 @@ final class Downloads {
                 children.append(child)
                 fetch(child)
             }
-            var notice = "재생목록에서 \(children.count)개를 넣었습니다" + YouTube.unavailableNote(unavailable)
+            var notice = "재생목록에서 \(children.count)개를 넣었습니다" + DownloadText.mixNote(it.url, count: entries.count + unavailable)
+                + YouTube.unavailableNote(unavailable)
             let repeated = entries.count - children.count
             if repeated > 0 { notice += " · 중복 영상 \(repeated)개 제외" }
             addNotice(notice)

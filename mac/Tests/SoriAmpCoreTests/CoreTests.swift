@@ -83,7 +83,8 @@ private func tracks(_ n: Int) -> [Track] {
         #expect(YouTube.isPlaylistURL(URL(string: "https://www.youtube.com/playlist?list=PL1")!))
         #expect(YouTube.isPlaylistURL(URL(string: "https://www.youtube.com/watch?v=a&list=PL1")!))
         #expect(YouTube.isPlaylistURL(URL(string: "https://youtu.be/abc?list=PL1")!))
-        #expect(!YouTube.isPlaylistURL(URL(string: "https://www.youtube.com/watch?v=a&list=RDa")!), "자동 믹스는 영상 하나")
+        #expect(YouTube.isPlaylistURL(URL(string: "https://www.youtube.com/watch?v=a&list=RDa")!), "자동 믹스")
+        #expect(!YouTube.isPlaylistURL(URL(string: "https://www.youtube.com/watch?v=a&list=LL")!), "개인 목록은 영상 하나")
         #expect(!YouTube.isPlaylistURL(URL(string: "https://www.youtube.com/watch?v=a")!))
         #expect(Track(url: URL(string: "https://music.youtube.com/watch?v=a")!).source == .youtube)
     }
@@ -462,7 +463,12 @@ private func tracks(_ n: Int) -> [Track] {
         #expect(DownloadText.urlKey("https://www.youtube.com/shorts/BBBBBBBBBBB") == "v:BBBBBBBBBBB")
         #expect(DownloadText.onlyVideo(u[1]) == "https://www.youtube.com/watch?v=AAAAAAAAAAA")
         #expect(DownloadText.onlyList(u[1]) == "https://www.youtube.com/playlist?list=PL123")
-        #expect(DownloadText.isPersonalList("RDabc") && !DownloadText.isPersonalList("PL1"), "개인 목록")
+        #expect(DownloadText.isPersonalList("LL") && !DownloadText.isPersonalList("RDabc") && !DownloadText.isPersonalList("PL1"), "개인 목록")
+        let mix = "https://www.youtube.com/watch?v=AAAAAAAAAAA&list=RDabc"
+        #expect(DownloadText.onlyList(mix + "&start_radio=1") == mix)
+        #expect(DownloadText.urlKey(mix) == "l:RDabc")
+        #expect(DownloadText.mixLimitArgs(mix) == ["--playlist-items", ":50"] && DownloadText.mixLimitArgs(u[1]).isEmpty)
+        #expect(DownloadText.mixNote(mix, count: 50) == " · 믹스 50곡까지" && DownloadText.mixNote(mix, count: 49).isEmpty)
         #expect(DownloadText.videoFormat("1080p", 0) == "bestvideo*[height<=1080]+bestaudio/best[height<=1080]")
         #expect(DownloadText.friendly("ERROR: HTTP Error 429: Too Many Requests").short == "요청이 너무 많아 유튜브가 잠시 막았습니다")
         #expect(DownloadText.friendly("ERROR: [youtube] abcdefghijk: 이상한 일").short == "이상한 일")

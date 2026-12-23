@@ -71,17 +71,26 @@ enum MediaResolver {
     static func youtubeEntries(_ page: URL) throws -> (tracks: [Track], start: Int, note: String) {
         guard let ytdlp = Tools.path("yt-dlp") else { throw Failure.missingTool("yt-dlp") }
         if YouTube.isPlaylistURL(page) {
-            let r = Tools.run(ytdlp, ["--flat-playlist", "-J", "--no-warnings", DownloadText.onlyList(page.absoluteString)], timeout: 120)
-            let (_, entries, unavailable) = YouTube.parseFlatPlaylist(r.stdout)
+            let address = page.absoluteString
+            let r = Tools.run(ytdlp, ["--flat-playlist", "-J", "--no-warnings"] + DownloadText.mixLimitArgs(address)
+                + [DownloadText.onlyList(address)], timeout: 120)
+            let (_, listed, unavailable) = YouTube.parseFlatPlaylist(r.stdout)
+            var entries = listed
+            let note = DownloadText.mixNote(address, count: entries.count + unavailable) + YouTube.unavailableNote(unavailable)
+            let first = DownloadText.onlyVideo(address)
+            let start = entries.firstIndex { $0.url.absoluteString == first }
+            // 믹스에 주소의 영상이 빠져 있으면 맨 앞에 넣음
+            let (video, list) = DownloadText.videoAndList(address)
+            if start == nil, video != nil, DownloadText.isMix(list), let url = URL(string: first) {
+                entries = [Track(url: url)] + entries.prefix(DownloadText.mixLimit - 1)
+            }
             guard r.status == 0, !entries.isEmpty else { throw Failure.failed("재생목록을 읽을 수 없음") }
-            let first = DownloadText.onlyVideo(page.absoluteString)
-            let start = entries.firstIndex { $0.url.absoluteString == first } ?? 0
-            return (entries, start, YouTube.unavailableNote(unavailable))
+            return (entries, start ?? 0, note)
         }
         let info = try youtube(page)
-        let mix = DownloadText.videoAndList(page.absoluteString).list != nil
+        let personal = DownloadText.videoAndList(page.absoluteString).list != nil
         return ([Track(url: page, title: info.title, artist: info.artist, duration: info.duration)], 0,
-                mix ? " · 믹스·개인 목록 제외" : "")
+                personal ? " · 개인 목록 제외" : "")
     }
 
     /// AVAudioFile이 열지 못하는 로컬 파일(ogg, opus 등)의 형식

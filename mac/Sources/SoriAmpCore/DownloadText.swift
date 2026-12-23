@@ -509,8 +509,8 @@ public enum DownloadText {
     /// 같은 영상·재생목록인지 비교하는 열쇠
     public static func urlKey(_ url: String) -> String {
         let (v, list) = videoAndList(url)
+        if let list, v == nil || isMix(list) { return "l:" + list }
         if let v { return "v:" + v }
-        if let list { return "l:" + list }
         var u = url
         while u.hasSuffix("/") { u.removeLast() }
         return u
@@ -527,14 +527,36 @@ public enum DownloadText {
         "https://www.youtube.com/watch?v=" + escape(videoAndList(url).video)
     }
 
+    /// 재생목록 전체를 읽을 주소. 자동 믹스는 재생목록 페이지가 없어 영상 주소에 붙은 채로 읽음
     public static func onlyList(_ url: String) -> String {
-        "https://www.youtube.com/playlist?list=" + escape(videoAndList(url).list)
+        let (video, list) = videoAndList(url)
+        if isMix(list), video != nil { return onlyVideo(url) + "&list=" + escape(list) }
+        return "https://www.youtube.com/playlist?list=" + escape(list)
     }
 
-    /// 자동 믹스·좋아요 목록은 끝이 없거나 개인 목록이라 영상만 받음
+    /// 자동 믹스에서 가져올 최대 곡 수(믹스는 끝없이 이어질 수 있음)
+    public static let mixLimit = 50
+
+    /// 유튜브가 자동으로 만드는 믹스
+    public static func isMix(_ list: String?) -> Bool {
+        guard let list else { return false }
+        return list.hasPrefix("RD") || list.hasPrefix("UL")
+    }
+
+    /// 믹스를 상한까지만 읽는 yt-dlp 인자. 믹스가 아니면 비어 있음
+    public static func mixLimitArgs(_ url: String) -> [String] {
+        isMix(videoAndList(url).list) ? ["--playlist-items", ":\(mixLimit)"] : []
+    }
+
+    /// 상한에서 끊은 믹스임을 알리는 문구. 아니면 빈 글
+    public static func mixNote(_ url: String, count: Int) -> String {
+        isMix(videoAndList(url).list) && count >= mixLimit ? " · 믹스 \(mixLimit)곡까지" : ""
+    }
+
+    /// 좋아요·나중에 볼 동영상 목록은 로그인이 필요한 개인 목록이라 영상만 받음
     public static func isPersonalList(_ list: String?) -> Bool {
         guard let list else { return false }
-        return ["RD", "UL", "LL", "WL"].contains { list.hasPrefix($0) }
+        return list.hasPrefix("LL") || list.hasPrefix("WL")
     }
 
     // MARK: 화질

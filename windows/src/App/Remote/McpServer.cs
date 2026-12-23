@@ -43,7 +43,7 @@ namespace SoriAmp.Remote
             }),
             Tool("open", "음악 파일·폴더·재생목록 파일·유튜브 주소·인터넷 라디오 주소를 재생목록에 넣는다", new Dictionary<string, object>
             {
-                ["items"] = new Dictionary<string, object> { ["type"] = "array", ["items"] = Prop("string", null), ["description"] = "절대 경로나 http(s) 주소 목록. 유튜브 재생목록 주소와 재생목록 안의 영상 주소(watch?v=…&list=…)는 재생목록 전체를 넣는다. 영상 하나만 넣으려면 list를 뺀 주소를 쓴다. 자동 믹스·개인 목록(RD·UL·LL·WL)이 붙은 영상 주소는 영상만 넣는다" },
+                ["items"] = new Dictionary<string, object> { ["type"] = "array", ["items"] = Prop("string", null), ["description"] = "절대 경로나 http(s) 주소 목록. 유튜브 재생목록 주소와 재생목록 안의 영상 주소(watch?v=…&list=…)는 재생목록 전체를 넣는다. 영상 하나만 넣으려면 list를 뺀 주소를 쓴다. 자동 믹스(RD·UL)는 50곡까지만 넣고, 개인 목록(LL·WL)이 붙은 영상 주소는 영상만 넣는다" },
                 ["replace"] = Prop("boolean", "true면 지금 목록을 바꾸고 첫 곡부터 재생(재생목록 안의 영상 주소면 그 영상부터). 기본 false(뒤에 붙임)"),
             }, "items"),
             Tool("playlist", "재생목록의 곡을 본다", new Dictionary<string, object>
@@ -77,7 +77,7 @@ namespace SoriAmp.Remote
                 ["album_position"] = Prop("integer", "기존 앨범의 몇 번째 곡 뒤에 넣을지(0이면 맨 앞, 빼면 맨 뒤)"),
                 ["outdir"] = Prop("string", "저장 폴더 절대 경로. 빼면 받기 창의 설정"),
                 ["jobs"] = Prop("integer", "동시에 받을 개수 1~8. 기본 3"),
-                ["whole_playlist"] = Prop("boolean", "영상+재생목록 주소(watch?v=…&list=…)일 때 재생목록 전체를 받음. 기본 true. 영상 하나만 받으려면 false. 자동 믹스·개인 목록(RD·UL·LL·WL)은 항상 영상만"),
+                ["whole_playlist"] = Prop("boolean", "영상+재생목록 주소(watch?v=…&list=…)일 때 재생목록 전체를 받음. 기본 true. 영상 하나만 받으려면 false. 자동 믹스(RD·UL)는 50곡까지만 받고, 개인 목록(LL·WL)은 항상 영상만"),
                 ["cookies_browser"] = Enum("로봇 확인·연령 제한 영상용 로그인 정보를 읽을 브라우저", "none", "chrome", "edge", "firefox", "brave", "whale"),
                 ["start"] = Prop("boolean", "false면 목록에 넣기만 함. 기본 true"),
                 ["wait_seconds"] = Prop("integer", "정보를 가져올 때까지 기다릴 최대 초. 기본 180"),

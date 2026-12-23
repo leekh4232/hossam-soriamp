@@ -115,7 +115,7 @@ namespace SoriAmp.Download
                     if (DownloadText.IsPersonalList(list))
                     {
                         u = DownloadText.OnlyVideo(u);
-                        AddNotice("자동 믹스·개인 재생목록은 빼고 영상만 넣습니다: " + u);
+                        AddNotice("개인 재생목록은 빼고 영상만 넣습니다: " + u);
                     }
                     else
                     {
@@ -188,7 +188,8 @@ namespace SoriAmp.Download
                             children.Add(child);
                             Fetch(child);
                         }
-                        string notice = $"재생목록에서 {children.Count}개를 넣었습니다" + YouTube.UnavailableNote(unavailable);
+                        string notice = $"재생목록에서 {children.Count}개를 넣었습니다" + DownloadText.MixNote(it.Url, entries.Count + unavailable)
+                            + YouTube.UnavailableNote(unavailable);
                         int repeated = entries.Count - children.Count;
                         if (repeated > 0) notice += $" · 중복 영상 {repeated}개 제외";
                         AddNotice(notice);
