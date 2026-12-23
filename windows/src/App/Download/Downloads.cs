@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using SoriAmp.Core;
 
 namespace SoriAmp.Download
@@ -31,6 +32,9 @@ namespace SoriAmp.Download
 
         readonly List<string> log = new List<string>();
         readonly SemaphoreSlim fetchSlots = new SemaphoreSlim(3);
+
+        /// 마지막으로 넣은 주소에서 재생목록을 어떻게 처리했는지(받기 창 알림 띠와 MCP가 보여 줌)
+        public List<string> Notices { get; } = new List<string>();
 
         Downloads()
         {
@@ -101,6 +105,7 @@ namespace SoriAmp.Download
         {
             var keys = new HashSet<string>(Items.Select(i => DownloadText.UrlKey(i.Url)));
             var added = new List<DownloadItem>();
+            Notices.Clear();
             foreach (var raw in urls)
             {
                 string u = raw;
@@ -110,7 +115,7 @@ namespace SoriAmp.Download
                     if (DownloadText.IsPersonalList(list))
                     {
                         u = DownloadText.OnlyVideo(u);
-                        Log("자동 믹스·개인 재생목록은 빼고 영상만 넣습니다: " + u);
+                        AddNotice("자동 믹스·개인 재생목록은 빼고 영상만 넣습니다: " + u);
                     }
                     else
                     {
@@ -134,18 +139,25 @@ namespace SoriAmp.Download
             return added;
         }
 
+        void AddNotice(string msg)
+        {
+            Notices.Add(msg);
+            Log(msg);
+        }
+
         void Fetch(DownloadItem it)
         {
             it.State = ItemState.Loading;
             it.Label = "정보 가져오는 중…";
             string cookies = string.IsNullOrEmpty(Options.Cookies) ? null : Options.Cookies;
-            ThreadPool.QueueUserWorkItem(_ =>
+            // 스레드를 잡지 않고 차례를 기다림: 긴 재생목록이 스레드를 다 차지하면 yt-dlp 출력을 읽는 일이 밀림
+            fetchSlots.WaitAsync().ContinueWith(_ =>
             {
-                fetchSlots.Wait();
                 MediaInfo info = null;
                 List<string> entries = null;
+                int unavailable = 0;
                 string error = null;
-                try { (info, entries) = Engine.Fetch(it.Url, new RunContext { Cookies = cookies }); }
+                try { (info, entries, unavailable) = Engine.Fetch(it.Url, new RunContext { Cookies = cookies }); }
                 catch (Exception e) { error = e.Message; }
                 finally { fetchSlots.Release(); }
                 UIThread.Post(() =>
@@ -164,7 +176,6 @@ namespace SoriAmp.Download
                     else if (entries != null)
                     {
                         // 재생목록: 자리 표시 항목을 안의 영상들로 바꿈
-                        Log($"재생목록에서 {entries.Count}개 항목을 찾았습니다");
                         int at = Items.IndexOf(it);
                         Items.Remove(it);
                         var keys = new HashSet<string>(Items.Select(i => DownloadText.UrlKey(i.Url)));
@@ -177,12 +188,17 @@ namespace SoriAmp.Download
                             children.Add(child);
                             Fetch(child);
                         }
+                        string notice = $"재생목록에서 {children.Count}개를 넣었습니다";
+                        if (unavailable > 0) notice += $" · 비공개·삭제된 영상 {unavailable}개 제외";
+                        int repeated = entries.Count - children.Count;
+                        if (repeated > 0) notice += $" · 중복 영상 {repeated}개 제외";
+                        AddNotice(notice);
                         Expanded?.Invoke(it, children);
                     }
                     else it.Fill(info);
                     Notify();
                 });
-            });
+            }, TaskScheduler.Default);
         }
 
         /// 재생목록 자리 표시 항목이 영상 항목들로 바뀜(MCP가 기다리는 항목을 이어받게)

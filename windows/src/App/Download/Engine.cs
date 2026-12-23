@@ -193,8 +193,8 @@ namespace SoriAmp.Download
             return info;
         }
 
-        /// 주소 하나의 정보. 재생목록이면 안의 영상 주소 목록을, 영상이면 정보를 돌려줌
-        public static (MediaInfo Info, List<string> Entries) Fetch(string url, RunContext ctx)
+        /// 주소 하나의 정보. 재생목록이면 안의 영상 주소 목록과 비공개·삭제로 빠진 수를, 영상이면 정보를 돌려줌
+        public static (MediaInfo Info, List<string> Entries, int Unavailable) Fetch(string url, RunContext ctx)
         {
             var args = YtArgs(ctx);
             args.AddRange(new[] { "-J", "--flat-playlist", url });
@@ -203,14 +203,15 @@ namespace SoriAmp.Download
             if (j == null) throw new AppException(LastError(r.Stderr, "정보를 가져오지 못함"));
             if (Str(j, "_type") == "playlist")
             {
-                var entries = j.TryGetValue("entries", out object e) && e is IEnumerable list
-                    ? list.OfType<Dictionary<string, object>>()
-                        .Select(x => Str(x, "url") is string u && u.StartsWith("http") ? u : (Str(x, "id") is string id ? "https://www.youtube.com/watch?v=" + id : null))
-                        .Where(u => u != null).ToList()
-                    : new List<string>();
-                return (null, entries);
+                var all = j.TryGetValue("entries", out object e) && e is IEnumerable list
+                    ? list.OfType<Dictionary<string, object>>().ToList() : new List<Dictionary<string, object>>();
+                var visible = all.Where(x => !YouTube.IsUnavailable(Str(x, "title"))).ToList();
+                var entries = visible
+                    .Select(x => Str(x, "url") is string u && u.StartsWith("http") ? u : (Str(x, "id") is string id ? "https://www.youtube.com/watch?v=" + id : null))
+                    .Where(u => u != null).ToList();
+                return (null, entries, all.Count - visible.Count);
             }
-            return (ToInfo(j, url), null);
+            return (ToInfo(j, url), null, 0);
         }
 
         static string LastError(string stderr, string fallback)

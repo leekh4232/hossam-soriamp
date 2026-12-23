@@ -268,7 +268,7 @@ namespace SoriAmp.Remote
             if (urls.Count == 0) throw new AppException("urls에 유튜브 영상·재생목록 주소를 넣어 주세요");
             string fmt = Str(a, "format") ?? "mp3";
             if (fmt != "mp3" && fmt != "mp4") throw new AppException("format은 mp3 또는 mp4");
-            bool whole = Bool(a, "whole_playlist") ?? false;
+            bool whole = Bool(a, "whole_playlist") ?? true;
             bool start = Bool(a, "start") ?? true;
             int waitSeconds = Math.Max(10, Math.Min(600, Int(a, "wait_seconds") ?? 180));
 
@@ -310,7 +310,8 @@ namespace SoriAmp.Remote
                 var report = new Dictionary<string, object>
                 {
                     ["items"] = list.Select(D.ItemReport).ToArray(),
-                    ["skipped_already_listed"] = urls.Count > 0 && list.Count == 0 ? "모든 주소가 이미 받기 목록에 있음. download_start로 받을 수 있음" : null,
+                    ["notices"] = D.Notices.ToArray(),
+                    ["skipped_already_listed"] = list.Count == 0 && D.Notices.Count == 0 ? "모든 주소가 이미 받기 목록에 있음. download_start로 받을 수 있음" : null,
                 };
                 var notReady = list.Where(i => i.State == ItemState.Loading).ToList();
                 if (notReady.Count > 0) report["note"] = $"{notReady.Count}개는 아직 정보를 가져오는 중. 끝나면 download_start로 받음";

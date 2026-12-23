@@ -393,7 +393,7 @@ enum Commands {
         if urls.isEmpty { throw DownloadError("urls에 유튜브 영상·재생목록 주소를 넣어 주세요") }
         let fmt = str(a, "format") ?? "mp3"
         if fmt != "mp3" && fmt != "mp4" { throw DownloadError("format은 mp3 또는 mp4") }
-        let whole = bool(a, "whole_playlist") ?? false
+        let whole = bool(a, "whole_playlist") ?? true
         let start = bool(a, "start") ?? true
         let waitSeconds = try max(10, min(600, int(a, "wait_seconds") ?? 180))
 
@@ -425,7 +425,8 @@ enum Commands {
             try applyJobOptions(a)
             var report: [String: Any] = [
                 "items": list.map(d.itemReport),
-                "skipped_already_listed": list.isEmpty ? "모든 주소가 이미 받기 목록에 있음. download_start로 받을 수 있음" as Any : NSNull(),
+                "notices": d.notices,
+                "skipped_already_listed": list.isEmpty && d.notices.isEmpty ? "모든 주소가 이미 받기 목록에 있음. download_start로 받을 수 있음" as Any : NSNull(),
             ]
             let notReady = list.filter { $0.state == .loading }
             if !notReady.isEmpty { report["note"] = "\(notReady.count)개는 아직 정보를 가져오는 중. 끝나면 download_start로 받음" }

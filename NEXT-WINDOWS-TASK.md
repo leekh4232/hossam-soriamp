@@ -24,6 +24,15 @@
 - 돌아가기 전에 `D.Notify()`를 부름
 - 확인: 받기 창을 연 채 MCP `download`를 `start: false`와 `outdir`로 불러 창의 저장 폴더를 봄
 
+### 4. 재생목록 전체 넣기
+
+맥에서 코드만 고쳤고(2026-12-23) Windows에서 컴파일도 하지 않았음. 확인 전에는 릴리스하지 않음
+
+- 고친 파일: `Download/Downloads.cs`, `Download/Engine.cs`, `Remote/ControlServer.cs`, `Remote/McpServer.cs`, `UI/DownloadWindow.cs`, `../Core/YouTube.cs`
+- 바뀐 동작: `watch?v=…&list=…`의 기본 선택이 재생목록 전체로 바뀜(받기 창의 묻는 창, MCP `whole_playlist`). 비공개·삭제된 영상은 빼고 수를 알림 띠에 보임. 재생목록 창의 "선택한 유튜브 곡 받기"는 묻지 않고 그 곡만 넣음
+- 컴파일이 의심스러운 곳: `Downloads.cs`의 `fetchSlots.WaitAsync().ContinueWith(…, TaskScheduler.Default)`, `Engine.Fetch`의 세 값 튜플
+- 확인: 받기 창에 영상 65개가 넘는 공개 재생목록의 `watch?v=…&list=…` 주소를 넣고 [예]를 눌러, 모든 항목이 정보를 다 가져오는지와 알림 띠의 수를 봄(받기는 하지 않음)
+
 ## 원인 모를 꺼짐
 
 - 사실: 유튜브를 받기 시작하고 몇 초 뒤 앱이 꺼짐. 종료 코드 1, 이벤트 로그와 WER 기록 없음, `src.webm.part`가 1024바이트에서 멈춤. 0.3.0 시험 중에 났고 그 전 빌드에서도 났다고 적혀 있음

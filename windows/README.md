@@ -143,6 +143,7 @@ codex mcp add soriamp -- "C:\Users\<이름>\Apps\SoriAmp\Hossam SoriAmp.exe" mcp
 
 - 도구는 `status`, `playback`, `seek`, `set`, `open`, `playlist`, `play_index`, `show`, `download`, `download_start`, `download_status`, `download_stop`, `download_clear`입니다.
 - `download`는 부를 때마다 저장 방식을 정합니다. 정하지 않으면 각각 저장하고, 폴더를 정하지 않으면 받기 창에서 고른 폴더에 저장합니다.
+- `download`에 재생목록 안의 영상 주소(`watch?v=…&list=…`)를 넘기면 재생목록 전체를 받습니다. 그 영상만 받으려면 `whole_playlist`를 `false`로 넘깁니다.
 - 에이전트가 받기를 시작하면 받기 창이 열려 진행을 함께 볼 수 있습니다.
 
 ### 설정 위치

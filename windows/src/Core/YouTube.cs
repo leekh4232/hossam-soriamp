@@ -36,6 +36,9 @@ namespace SoriAmp.Core
             return names.Contains("list") && !names.Contains("v");
         }
 
+        // 비공개·삭제된 영상은 재생목록에서 제목이 이렇게 표시됨
+        public static bool IsUnavailable(string title) => title == "[Private video]" || title == "[Deleted video]";
+
         // yt-dlp --flat-playlist -J 출력에서 영상 목록을 꺼냄
         public static (string Title, List<Track> Entries) ParseFlatPlaylist(string json)
         {
@@ -62,8 +65,7 @@ namespace SoriAmp.Core
                 var url = "https://www.youtube.com/watch?v=" + id;
                 if (!Uri.TryCreate(url, UriKind.Absolute, out _)) continue;
                 var name = e.TryGetValue("title", out var no) ? no as string : null;
-                // 비공개·삭제된 영상은 제목이 이렇게 표시됨
-                if (name == "[Private video]" || name == "[Deleted video]") continue;
+                if (IsUnavailable(name)) continue;
                 var artist = (e.TryGetValue("uploader", out var up) ? up as string : null)
                     ?? (e.TryGetValue("channel", out var ch) ? ch as string : null);
                 var duration = e.TryGetValue("duration", out var du) ? Util.AsDouble(du) : null;

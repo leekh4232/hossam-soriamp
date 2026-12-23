@@ -8,9 +8,10 @@ import SoriAmpCore
 final class DownloadWindow: PanelController {
     static func show() { _ = open() }
 
-    /// 주소를 넣은 채로 엶(재생목록의 유튜브 곡 → 받기)
+    /// 주소를 넣은 채로 엶(재생목록의 유튜브 곡 → 받기). 고른 곡만 받게 주소에 붙은 재생목록은 뗌
     static func show(with urls: [String]) {
-        open().model.addUrls(urls.joined(separator: "\n"))
+        let songs = urls.map { DownloadText.videoAndList($0).video == nil ? $0 : DownloadText.onlyVideo($0) }
+        open().model.addUrls(songs.joined(separator: "\n"))
     }
 
     private static func open() -> DownloadWindow {
@@ -85,6 +86,7 @@ final class DownloadModel: ObservableObject {
     @Published var showPrompt = false
     @Published var finalProgress = 0.0
     private var anchor: Int?
+    private var shownNotices: [String] = []
 
     var selected: [DownloadItem] { d.items.filter { selection.contains($0.id) } }
 
@@ -121,6 +123,12 @@ final class DownloadModel: ObservableObject {
     func onChanged() {
         let ids = Set(d.items.map(\.id))
         if !selection.isSubset(of: ids) { selection = selection.intersection(ids) }
+        if d.notices != shownNotices {
+            shownNotices = d.notices
+            if !shownNotices.isEmpty {
+                infoBanner = BannerData(tone: "info", title: "재생목록 주소를 처리했습니다", text: shownNotices.joined(separator: "\n"))
+            }
+        }
         touch()
     }
 
@@ -211,12 +219,12 @@ final class DownloadModel: ObservableObject {
         let a = NSAlert()
         a.messageText = "재생목록 안의 영상 주소입니다"
         a.informativeText = u
-        a.addButton(withTitle: "이 영상만")
         a.addButton(withTitle: "재생목록 전체")
+        a.addButton(withTitle: "이 영상만")
         a.addButton(withTitle: "넣지 않음")
         switch a.runModal() {
-        case .alertFirstButtonReturn: return "video"
-        case .alertSecondButtonReturn: return "list"
+        case .alertFirstButtonReturn: return "list"
+        case .alertSecondButtonReturn: return "video"
         default: return nil
         }
     }

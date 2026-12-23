@@ -78,7 +78,7 @@ enum McpServer {
             "album_position": prop("integer", "기존 앨범의 몇 번째 곡 뒤에 넣을지(0이면 맨 앞, 빼면 맨 뒤)"),
             "outdir": prop("string", "저장 폴더 절대 경로. 빼면 받기 창의 설정"),
             "jobs": prop("integer", "동시에 받을 개수 1~8. 기본 3"),
-            "whole_playlist": prop("boolean", "영상+재생목록 주소일 때 재생목록 전체를 받음. 기본 false(그 영상만)"),
+            "whole_playlist": prop("boolean", "영상+재생목록 주소(watch?v=…&list=…)일 때 재생목록 전체를 받음. 기본 true. 영상 하나만 받으려면 false. 자동 믹스·개인 목록(RD·UL·LL·WL)은 항상 영상만"),
             "cookies_browser": choice("로봇 확인·연령 제한 영상용 로그인 정보를 읽을 브라우저", "none", "chrome", "safari", "edge", "firefox", "brave", "whale"),
             "start": prop("boolean", "false면 목록에 넣기만 함. 기본 true"),
             "wait_seconds": prop("integer", "정보를 가져올 때까지 기다릴 최대 초. 기본 180"),

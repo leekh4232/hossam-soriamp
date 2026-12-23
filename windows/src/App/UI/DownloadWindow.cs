@@ -18,11 +18,11 @@ namespace SoriAmp.UI
     {
         public static new void Show() => Present("download", Make);
 
-        /// 주소를 넣은 채로 엶(재생목록의 유튜브 곡 → 받기)
+        /// 주소를 넣은 채로 엶(재생목록의 유튜브 곡 → 받기). 고른 곡만 받게 주소에 붙은 재생목록은 뗌
         public static void ShowWith(IEnumerable<string> urls)
         {
             var w = Present("download", Make);
-            w.AddUrls(string.Join("\n", urls));
+            w.AddUrls(string.Join("\n", urls.Select(u => DownloadText.VideoAndList(u).Video == null ? u : DownloadText.OnlyVideo(u))));
         }
 
         /// 테마는 창의 부품(필드)을 만들기 전에 골라야 글 칸 바탕색까지 맞음
@@ -39,6 +39,7 @@ namespace SoriAmp.UI
         readonly Downloads d = Downloads.Shared;
         readonly Timer timer = new Timer { Interval = 400 };
         bool binding;
+        string shownNotices = "";
 
         // 머리줄·알림
         readonly Control header;
@@ -706,7 +707,7 @@ namespace SoriAmp.UI
         string AskPlaylist(string u)
         {
             var r = MessageBox.Show(this, "재생목록 안의 영상 주소입니다.\n\n" + u + "\n\n[예] 재생목록 전체   [아니요] 이 영상만   [취소] 넣지 않음",
-                "유튜브 받기", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
+                "유튜브 받기", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1);
             return r == DialogResult.Yes ? "list" : r == DialogResult.No ? "video" : null;
         }
 
@@ -805,6 +806,16 @@ namespace SoriAmp.UI
             SyncRows();
             RefreshProgress();
             RefreshSaveTab();
+            string notices = string.Join("\n", d.Notices);
+            if (notices != shownNotices)
+            {
+                shownNotices = notices;
+                if (notices.Length > 0)
+                {
+                    infoBanner.Show("info", "재생목록 주소를 처리했습니다", notices);
+                    PerformLayout();
+                }
+            }
             // 고른 항목이 정보를 다 받으면 설정 칸을 다시 채움(입력 중인 칸은 건드리지 않음)
             if (table.Selected.Count > 0 && !chText.Box.Focused && !name.Box.Focused) BindItems();
         }

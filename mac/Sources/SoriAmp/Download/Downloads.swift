@@ -27,7 +27,16 @@ final class Downloads {
     private let defaults = UserDefaults.standard
     private var log: [String] = []
     private let logLock = NSLock()
-    private let fetchSlots = DispatchSemaphore(value: 3)
+    /// 정보는 한 번에 3개씩 가져옴. 세마포어로 기다리면 긴 재생목록이 스레드를 다 차지해 yt-dlp 출력을 읽지 못함
+    private let fetchQueue: OperationQueue = {
+        let q = OperationQueue()
+        q.maxConcurrentOperationCount = 3
+        q.qualityOfService = .userInitiated
+        return q
+    }()
+
+    /// 마지막으로 넣은 주소에서 재생목록을 어떻게 처리했는지(받기 창 알림 띠와 MCP가 보여 줌)
+    private(set) var notices: [String] = []
 
     /// 재생목록 자리 표시 항목이 영상 항목들로 바뀜(MCP가 기다리는 항목을 이어받게)
     private var expandHandlers: [Int: (DownloadItem, [DownloadItem]) -> Void] = [:]
@@ -113,13 +122,14 @@ final class Downloads {
     func addUrls(_ urls: [String], fmt: String, choose: (String) -> String?) -> [DownloadItem] {
         var keys = Set(items.map { DownloadText.urlKey($0.url) })
         var added: [DownloadItem] = []
+        notices = []
         for raw in urls {
             var u = raw
             let (v, list) = DownloadText.videoAndList(u)
             if v != nil, let list {
                 if DownloadText.isPersonalList(list) {
                     u = DownloadText.onlyVideo(u)
-                    addLog("자동 믹스·개인 재생목록은 빼고 영상만 넣습니다: " + u)
+                    addNotice("자동 믹스·개인 재생목록은 빼고 영상만 넣습니다: " + u)
                 } else {
                     switch choose(u) {
                     case "video": u = DownloadText.onlyVideo(u)
@@ -141,28 +151,32 @@ final class Downloads {
         return added
     }
 
+    private func addNotice(_ msg: String) {
+        notices.append(msg)
+        addLog(msg)
+    }
+
     private func fetch(_ it: DownloadItem) {
         it.state = .loading
         it.label = "정보 가져오는 중…"
         let cookies = options.cookies.isEmpty ? nil : options.cookies
         let url = it.url
-        DispatchQueue.global(qos: .userInitiated).async {
-            self.fetchSlots.wait()
+        fetchQueue.addOperation {
             var info: MediaInfo?
             var entries: [String]?
+            var unavailable = 0
             var failure: String?
             do {
-                (info, entries) = try Engine.fetch(url, RunContext(cookies: cookies))
+                (info, entries, unavailable) = try Engine.fetch(url, RunContext(cookies: cookies))
             } catch {
                 failure = error.localizedDescription
             }
-            self.fetchSlots.signal()
-            let (i, e, f) = (info, entries, failure)
-            DispatchQueue.main.async { self.fetched(it, i, e, f) }
+            let (i, e, n, f) = (info, entries, unavailable, failure)
+            DispatchQueue.main.async { self.fetched(it, i, e, n, f) }
         }
     }
 
-    private func fetched(_ it: DownloadItem, _ info: MediaInfo?, _ entries: [String]?, _ failure: String?) {
+    private func fetched(_ it: DownloadItem, _ info: MediaInfo?, _ entries: [String]?, _ unavailable: Int, _ failure: String?) {
         guard items.contains(where: { $0 === it }) else { return }
         if let failure {
             let (s, h) = DownloadText.friendly(failure)
@@ -174,7 +188,6 @@ final class Downloads {
             addLog("정보를 가져오지 못했습니다: \(it.url) | \(failure)")
         } else if let entries {
             // 재생목록: 자리 표시 항목을 안의 영상들로 바꿈
-            addLog("재생목록에서 \(entries.count)개 항목을 찾았습니다")
             var at = items.firstIndex { $0 === it } ?? items.count
             items.removeAll { $0 === it }
             var keys = Set(items.map { DownloadText.urlKey($0.url) })
@@ -189,6 +202,11 @@ final class Downloads {
                 children.append(child)
                 fetch(child)
             }
+            var notice = "재생목록에서 \(children.count)개를 넣었습니다"
+            if unavailable > 0 { notice += " · 비공개·삭제된 영상 \(unavailable)개 제외" }
+            let repeated = entries.count - children.count
+            if repeated > 0 { notice += " · 중복 영상 \(repeated)개 제외" }
+            addNotice(notice)
             for h in expandHandlers.values { h(it, children) }
         } else if let info {
             it.fill(info)
