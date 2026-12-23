@@ -219,7 +219,10 @@ namespace SoriAmp.Tests
         {
             Check(YouTube.IsYouTubeURL("https://youtu.be/abc"), "youtu.be");
             Check(YouTube.IsPlaylistURL("https://www.youtube.com/playlist?list=PL1"), "재생목록");
-            Check(!YouTube.IsPlaylistURL("https://www.youtube.com/watch?v=a&list=PL1"), "영상+목록");
+            Check(YouTube.IsPlaylistURL("https://www.youtube.com/watch?v=a&list=PL1"), "영상+목록");
+            Check(YouTube.IsPlaylistURL("https://youtu.be/abc?list=PL1"), "짧은 주소+목록");
+            Check(!YouTube.IsPlaylistURL("https://www.youtube.com/watch?v=a&list=RDa"), "자동 믹스는 영상 하나");
+            Check(!YouTube.IsPlaylistURL("https://www.youtube.com/watch?v=a"), "영상 하나");
             Eq(TrackSource.YouTube, new Track("https://music.youtube.com/watch?v=a").Source);
         }
 
@@ -699,9 +702,10 @@ namespace SoriAmp.Tests
                 "{\"id\":\"b2\",\"title\":\"[Private video]\"}," +
                 "{\"id\":\"c3\",\"title\":\"셋째\",\"channel\":\"채널\",\"duration\":61.5}," +
                 "{\"title\":\"id 없음\"}]}";
-            var (title, entries) = YouTube.ParseFlatPlaylist(json);
+            var (title, entries, unavailable) = YouTube.ParseFlatPlaylist(json);
             Eq("목록", title);
             Eq(2, entries.Count);
+            Eq(1, unavailable);
             Eq("https://www.youtube.com/watch?v=a1", entries[0].Location);
             Eq("올린이", entries[0].Artist);
             Eq(215.0, entries[0].Duration);

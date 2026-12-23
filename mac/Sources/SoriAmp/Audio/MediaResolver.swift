@@ -67,16 +67,21 @@ enum MediaResolver {
     }
 
     /// 유튜브 재생목록이나 영상 주소를 재생목록 항목으로 바꿈
-    static func youtubeEntries(_ page: URL) throws -> [Track] {
+    /// start는 처음 재생할 위치(재생목록 안의 영상 주소면 그 영상), note는 빠진 영상 안내(없으면 빈 글)
+    static func youtubeEntries(_ page: URL) throws -> (tracks: [Track], start: Int, note: String) {
         guard let ytdlp = Tools.path("yt-dlp") else { throw Failure.missingTool("yt-dlp") }
         if YouTube.isPlaylistURL(page) {
-            let r = Tools.run(ytdlp, ["--flat-playlist", "-J", "--no-warnings", page.absoluteString], timeout: 120)
-            let entries = YouTube.parseFlatPlaylist(r.stdout).entries
+            let r = Tools.run(ytdlp, ["--flat-playlist", "-J", "--no-warnings", DownloadText.onlyList(page.absoluteString)], timeout: 120)
+            let (_, entries, unavailable) = YouTube.parseFlatPlaylist(r.stdout)
             guard r.status == 0, !entries.isEmpty else { throw Failure.failed("재생목록을 읽을 수 없음") }
-            return entries
+            let first = DownloadText.onlyVideo(page.absoluteString)
+            let start = entries.firstIndex { $0.url.absoluteString == first } ?? 0
+            return (entries, start, YouTube.unavailableNote(unavailable))
         }
         let info = try youtube(page)
-        return [Track(url: page, title: info.title, artist: info.artist, duration: info.duration)]
+        let mix = DownloadText.videoAndList(page.absoluteString).list != nil
+        return ([Track(url: page, title: info.title, artist: info.artist, duration: info.duration)], 0,
+                mix ? " · 믹스·개인 목록 제외" : "")
     }
 
     /// AVAudioFile이 열지 못하는 로컬 파일(ogg, opus 등)의 형식

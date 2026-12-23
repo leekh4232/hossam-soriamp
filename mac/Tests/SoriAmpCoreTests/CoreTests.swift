@@ -81,7 +81,10 @@ private func tracks(_ n: Int) -> [Track] {
     @Test func 유튜브_주소_구분() {
         #expect(YouTube.isYouTubeURL(URL(string: "https://youtu.be/abc")!))
         #expect(YouTube.isPlaylistURL(URL(string: "https://www.youtube.com/playlist?list=PL1")!))
-        #expect(!YouTube.isPlaylistURL(URL(string: "https://www.youtube.com/watch?v=a&list=PL1")!))
+        #expect(YouTube.isPlaylistURL(URL(string: "https://www.youtube.com/watch?v=a&list=PL1")!))
+        #expect(YouTube.isPlaylistURL(URL(string: "https://youtu.be/abc?list=PL1")!))
+        #expect(!YouTube.isPlaylistURL(URL(string: "https://www.youtube.com/watch?v=a&list=RDa")!), "자동 믹스는 영상 하나")
+        #expect(!YouTube.isPlaylistURL(URL(string: "https://www.youtube.com/watch?v=a")!))
         #expect(Track(url: URL(string: "https://music.youtube.com/watch?v=a")!).source == .youtube)
     }
 }

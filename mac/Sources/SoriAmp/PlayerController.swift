@@ -566,7 +566,8 @@ final class PlayerController {
         if !youtube.isEmpty { addYouTube(youtube, replace: replace && tracks.isEmpty) }
     }
 
-    private func insert(_ tracks: [Track], replace: Bool, at index: Int?) {
+    /// start는 넣은 곡 가운데 처음 재생할 위치
+    private func insert(_ tracks: [Track], replace: Bool, at index: Int?, start: Int = 0) {
         guard !tracks.isEmpty else { return }
         if replace {
             engine.unload()
@@ -575,9 +576,11 @@ final class PlayerController {
             playlist.insert(tracks, at: index)
         } else {
             playlist.append(tracks)
+            // 빈 목록에 넣었으면 재생을 누를 때 start부터 나오게 함
+            if start > 0 && playlist.count == tracks.count { playlist.currentIndex = start }
         }
         loadMetadata(tracks)
-        if replace { playIndex(0) }
+        if replace { playIndex(start) }
         changed()
     }
 
@@ -586,14 +589,25 @@ final class PlayerController {
         showFlash("유튜브 목록을 읽는 중…", seconds: 30)
         DispatchQueue.global(qos: .userInitiated).async {
             var all: [Track] = []
+            var start = 0
+            var notes = ""
             var failure: String?
             for u in urls {
-                do { all += try MediaResolver.youtubeEntries(u) } catch { failure = error.localizedDescription }
+                do {
+                    let r = try MediaResolver.youtubeEntries(u)
+                    if all.isEmpty { start = r.start }
+                    all += r.tracks
+                    notes += r.note
+                } catch { failure = error.localizedDescription }
             }
             DispatchQueue.main.async {
                 self.isResolving = false
-                if let failure { self.showFlash(failure, seconds: 5) } else { self.showFlash("유튜브 \(all.count)곡 추가") }
-                self.insert(all, replace: replace, at: nil)
+                if let failure {
+                    self.showFlash(failure, seconds: 5)
+                } else {
+                    self.showFlash("유튜브 \(all.count)곡 추가" + notes, seconds: notes.isEmpty ? 1.5 : 8)
+                }
+                self.insert(all, replace: replace, at: nil, start: start)
                 self.changed()
             }
         }

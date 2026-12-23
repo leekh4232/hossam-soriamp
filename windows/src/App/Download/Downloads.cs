@@ -188,8 +188,7 @@ namespace SoriAmp.Download
                             children.Add(child);
                             Fetch(child);
                         }
-                        string notice = $"재생목록에서 {children.Count}개를 넣었습니다";
-                        if (unavailable > 0) notice += $" · 비공개·삭제된 영상 {unavailable}개 제외";
+                        string notice = $"재생목록에서 {children.Count}개를 넣었습니다" + YouTube.UnavailableNote(unavailable);
                         int repeated = entries.Count - children.Count;
                         if (repeated > 0) notice += $" · 중복 영상 {repeated}개 제외";
                         AddNotice(notice);

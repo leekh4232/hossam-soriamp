@@ -202,8 +202,7 @@ final class Downloads {
                 children.append(child)
                 fetch(child)
             }
-            var notice = "재생목록에서 \(children.count)개를 넣었습니다"
-            if unavailable > 0 { notice += " · 비공개·삭제된 영상 \(unavailable)개 제외" }
+            var notice = "재생목록에서 \(children.count)개를 넣었습니다" + YouTube.unavailableNote(unavailable)
             let repeated = entries.count - children.count
             if repeated > 0 { notice += " · 중복 영상 \(repeated)개 제외" }
             addNotice(notice)

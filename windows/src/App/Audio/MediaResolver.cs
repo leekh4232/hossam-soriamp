@@ -99,18 +99,22 @@ namespace SoriAmp.Audio
         }
 
         /// 유튜브 재생목록이나 영상 주소를 재생목록 항목으로 바꿈
-        public static List<Track> YouTubeEntries(string page)
+        /// Start는 처음 재생할 위치(재생목록 안의 영상 주소면 그 영상), Note는 빠진 영상 안내(없으면 빈 글)
+        public static (List<Track> Tracks, int Start, string Note) YouTubeEntries(string page)
         {
             string ytdlp = Tools.Find("yt-dlp") ?? throw MissingTool("yt-dlp");
             if (YouTube.IsPlaylistURL(page))
             {
-                var r = Tools.Run(ytdlp, new[] { "--flat-playlist", "-J", "--no-warnings", page }, 120000);
-                var entries = YouTube.ParseFlatPlaylist(Encoding.UTF8.GetString(r.Stdout)).Entries;
+                var r = Tools.Run(ytdlp, new[] { "--flat-playlist", "-J", "--no-warnings", DownloadText.OnlyList(page) }, 120000);
+                var (_, entries, unavailable) = YouTube.ParseFlatPlaylist(Encoding.UTF8.GetString(r.Stdout));
                 if (r.Status != 0 || entries.Count == 0) throw new AppException("재생목록을 읽을 수 없음");
-                return entries;
+                string first = DownloadText.OnlyVideo(page);
+                return (entries, Math.Max(0, entries.FindIndex(t => t.Location == first)), YouTube.UnavailableNote(unavailable));
             }
             var info = YouTubeStream(page);
-            return new List<Track> { new Track(page, info.Title, info.Artist, null, info.Duration) };
+            bool mix = DownloadText.VideoAndList(page).List != null;
+            return (new List<Track> { new Track(page, info.Title, info.Artist, null, info.Duration) }, 0,
+                mix ? " · 믹스·개인 목록 제외" : "");
         }
 
         /// Windows가 직접 못 여는 로컬 파일(ogg, opus 등)의 형식

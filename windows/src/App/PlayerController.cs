@@ -748,7 +748,8 @@ namespace SoriAmp
 
         int insertCount;
 
-        void Insert(List<Track> tracks, bool replace, int? index)
+        /// start는 넣은 곡 가운데 처음 재생할 위치
+        void Insert(List<Track> tracks, bool replace, int? index, int start = 0)
         {
             if (tracks.Count == 0) return;
             insertCount++;
@@ -758,9 +759,14 @@ namespace SoriAmp
                 Playlist.ReplaceAll(tracks);
             }
             else if (index is int at) Playlist.Insert(tracks, at);
-            else Playlist.Append(tracks);
+            else
+            {
+                Playlist.Append(tracks);
+                // 빈 목록에 넣었으면 재생을 누를 때 start부터 나오게 함
+                if (start > 0 && Playlist.Count == tracks.Count) Playlist.CurrentIndex = start;
+            }
             LoadMetadata(tracks);
-            if (replace) PlayIndex(0);
+            if (replace) PlayIndex(start);
             OnChanged();
         }
 
@@ -772,18 +778,25 @@ namespace SoriAmp
             ThreadPool.QueueUserWorkItem(_ =>
             {
                 var all = new List<Track>();
-                string failure = null;
+                int start = 0;
+                string notes = "", failure = null;
                 foreach (var u in urls)
                 {
-                    try { all.AddRange(MediaResolver.YouTubeEntries(u)); }
+                    try
+                    {
+                        var r = MediaResolver.YouTubeEntries(u);
+                        if (all.Count == 0) start = r.Start;
+                        all.AddRange(r.Tracks);
+                        notes += r.Note;
+                    }
                     catch (Exception e) { failure = e.Message; }
                 }
                 UIThread.Post(() =>
                 {
                     IsResolving = false;
-                    if (failure != null) ShowFlash(failure, 5); else ShowFlash($"유튜브 {all.Count}곡 추가");
+                    if (failure != null) ShowFlash(failure, 5); else ShowFlash($"유튜브 {all.Count}곡 추가" + notes, notes.Length > 0 ? 8 : 1.5);
                     // 읽는 동안 다른 곡이 들어왔으면 목록을 바꾸지 않고 이어 붙임(그 곡이 사라지지 않게)
-                    Insert(all, replace && insertCount == before, null);
+                    Insert(all, replace && insertCount == before, null, start);
                     OnChanged();
                 });
             });
