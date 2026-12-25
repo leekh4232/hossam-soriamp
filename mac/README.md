@@ -12,6 +12,15 @@ macOS 14 이상, Apple Silicon과 Intel 맥에서 돌아가는 Hossam SoriAmp입
 
 SoriAmp는 Apple 개발자 인증서 대신 임시 서명을 쓰기 때문에 처음 한 번 이 과정이 필요합니다. 앱이 스스로 받는 업데이트에는 이 경고가 뜨지 않습니다.
 
+### Homebrew로 설치
+
+맥에서는 [Homebrew](https://brew.sh/)로도 설치할 수 있습니다. 서명이 없는 앱이라 처음 열기 전에 둘째 명령을 한 번 실행합니다. 이 명령은 macOS의 확인 절차를 건너뛰므로 믿을 수 있을 때만 씁니다.
+
+```sh
+brew install --cask leekh4232/tap/hossam-soriamp
+xattr -dr com.apple.quarantine "/Applications/Hossam SoriAmp.app"
+```
+
 ### 필요한 도구
 
 유튜브와 라디오, ogg·opus 같은 형식을 재생하려면 ffmpeg가 있어야 합니다.

@@ -49,6 +49,15 @@ SoriAmp에는 MCP 서버가 들어 있습니다. MCP는 AI 프로그램이 다�
 | macOS 14 이상 | `Hossam-SoriAmp-<버전>.zip` | [mac/README.md](mac/README.md) |
 | Windows 10·11 | `Hossam-SoriAmp-Windows-<버전>.zip` | [windows/README.md](windows/README.md) |
 
+### Homebrew로 설치
+
+맥에서는 [Homebrew](https://brew.sh/)로도 설치할 수 있습니다. 서명이 없는 앱이라 처음 열기 전에 둘째 명령을 한 번 실행합니다. 이 명령은 macOS의 확인 절차를 건너뛰므로 믿을 수 있을 때만 씁니다.
+
+```sh
+brew install --cask leekh4232/tap/hossam-soriamp
+xattr -dr com.apple.quarantine "/Applications/Hossam SoriAmp.app"
+```
+
 ## 특징
 
 ### 음질 우선
