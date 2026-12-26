@@ -68,7 +68,9 @@ public struct Track: Codable, Equatable, Identifiable {
 public final class Playlist {
     public private(set) var tracks: [Track] = []
     public var selection: Set<UUID> = []
-    public var currentID: UUID?
+    public var currentID: UUID? { didSet { if currentID != nil { removedSpot = nil } } }
+    /// 재생하던 곡을 지웠을 때 그 앞뒤에 남은 곡. 다음·이전으로 넘어갈 자리를 잃지 않게 함
+    private var removedSpot: (previous: UUID?, next: UUID?)?
     private var shuffleOrder: [UUID] = []
     /// 셔플을 한 바퀴 돈 뒤에 쓸 순서. 다음 곡을 미리 볼 때 정해 두고 실제로 넘어갈 때 그대로 씀
     private var followingOrder: [UUID] = []
@@ -105,6 +107,7 @@ public final class Playlist {
         tracks = new
         selection = []
         currentID = nil
+        removedSpot = nil
     }
 
     public func update(_ track: Track) {
@@ -112,15 +115,13 @@ public final class Playlist {
     }
 
     public func removeSelected() {
-        tracks.removeAll { selection.contains($0.id) }
+        keep { !selection.contains($0.id) }
         selection = []
-        dropMissingCurrent()
     }
 
     /// 선택한 곡만 남김
     public func crop() {
-        tracks = tracks.filter { selection.contains($0.id) }
-        dropMissingCurrent()
+        keep { selection.contains($0.id) }
     }
 
     public func removeAll() {
@@ -131,15 +132,35 @@ public final class Playlist {
     @discardableResult
     public func removeDead(exists: (URL) -> Bool) -> Int {
         let before = tracks.count
-        tracks.removeAll { !exists($0.url) }
-        selection = selection.filter { id in tracks.contains { $0.id == id } }
-        dropMissingCurrent()
+        keep { exists($0.url) }
+        selection.formIntersection(tracks.map(\.id))
         return before - tracks.count
     }
 
-    private func dropMissingCurrent() {
-        if let id = currentID, index(of: id) == nil { currentID = nil }
+    private func keep(_ stays: (Track) -> Bool) {
+        let old = tracks
+        let spot = currentIndex
+        tracks = old.filter(stays)
+        let left = Set(tracks.map(\.id))
+        if let spot, !left.contains(old[spot].id) {
+            currentID = nil
+            removedSpot = (old[..<spot].last { left.contains($0.id) }?.id, old[spot...].first { left.contains($0.id) }?.id)
+        } else if let r = removedSpot {
+            // 지운 자리 옆의 곡까지 지웠으면 그 너머의 곡으로 옮김
+            func near(_ id: UUID?, _ step: Int) -> UUID? {
+                guard let id, var i = old.firstIndex(where: { $0.id == id }) else { return nil }
+                while old.indices.contains(i) {
+                    if left.contains(old[i].id) { return old[i].id }
+                    i += step
+                }
+                return nil
+            }
+            removedSpot = (near(r.previous, -1), near(r.next, 1))
+        }
     }
+
+    /// 재생하던 곡을 지웠으면 이어서 재생할 곡
+    public var resumeIndex: Int? { (removedSpot?.next ?? removedSpot?.previous).flatMap(index(of:)) }
 
     // MARK: 선택
 
@@ -261,6 +282,7 @@ public final class Playlist {
             if followingOrder.isEmpty { prepareFollowingOrder() }
             return index(of: followingOrder[0])
         }
+        if let removedSpot { return removedSpot.next.flatMap(index(of:)) ?? (repeatOn ? 0 : nil) }
         guard let i = currentIndex else { return 0 }
         if i + 1 < tracks.count { return i + 1 }
         return repeatOn ? 0 : nil
@@ -274,6 +296,7 @@ public final class Playlist {
             if pos - 1 >= 0 { return index(of: shuffleOrder[pos - 1]) }
             return repeatOn ? index(of: shuffleOrder[shuffleOrder.count - 1]) : nil
         }
+        if let removedSpot { return removedSpot.previous.flatMap(index(of:)) ?? (repeatOn ? tracks.count - 1 : nil) }
         guard let i = currentIndex else { return 0 }
         if i - 1 >= 0 { return i - 1 }
         return repeatOn ? tracks.count - 1 : nil

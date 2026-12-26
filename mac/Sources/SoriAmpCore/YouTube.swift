@@ -1,13 +1,11 @@
 import Foundation
 
 public enum YouTube {
-    private static let hosts: Set<String> = [
-        "youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be", "www.youtu.be",
-    ]
+    private static let hosts = ["youtube.com", "youtu.be", "youtube-nocookie.com"]
 
     public static func isYouTubeURL(_ url: URL) -> Bool {
         guard let h = url.host?.lowercased() else { return false }
-        return hosts.contains(h)
+        return hosts.contains { h == $0 || h.hasSuffix("." + $0) }
     }
 
     /// 재생목록 전체를 넣을 주소인지. watch?v=...&list=... 처럼 둘 다 있어도 전체로 봄(개인 목록은 영상 하나)
@@ -36,7 +34,7 @@ public enum YouTube {
         let cleaned = DownloadText.cleanTitle(info.title)
         // 앨범 이름은 경로의 마지막 부분만 보이므로 제목의 빗금을 모양이 같은 글자로 바꿈
         let album = (cleaned.isEmpty ? "YouTube" : cleaned)
-            .replacingOccurrences(of: "/", with: "／").replacingOccurrences(of: "\\", with: "＼")
+            .replacingOccurrences(of: "/", with: "／", options: .literal).replacingOccurrences(of: "\\", with: "＼", options: .literal)
         return chapters.map { c in
             let tag = DownloadText.tags(info, c.title, order, nil)
             let end = c.end ?? total
@@ -47,7 +45,7 @@ public enum YouTube {
 
     /// yt-dlp --flat-playlist -J 출력에서 영상 목록과 비공개·삭제로 빠진 수를 꺼냄
     public static func parseFlatPlaylist(_ data: Data) -> (title: String?, entries: [Track], unavailable: Int) {
-        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return (nil, [], 0) }
+        guard let root = LooseJSON.object(data) else { return (nil, [], 0) }
         let title = root["title"] as? String
         var unavailable = 0
         let entries = (root["entries"] as? [[String: Any]] ?? []).compactMap { e -> Track? in

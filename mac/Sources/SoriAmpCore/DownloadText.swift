@@ -126,8 +126,11 @@ public enum DownloadText {
             switch cat {
             case .mathSymbol, .currencySymbol, .modifierSymbol, .otherSymbol:
                 if ascii { out.append(ch) } else { out.append(" ") }
-            case .format, .privateUse, .surrogate, .unassigned, .nonspacingMark, .enclosingMark:
+            case .format, .privateUse, .surrogate, .unassigned, .enclosingMark:
                 continue
+            case .nonspacingMark:
+                // 글자 위에 덧붙인 장식과 이모지 모양 표시만 지움. 힌디어·태국어·아랍어의 모음은 글자의 일부라 남김
+                if !isDecoration(ch) { out.append(ch) }
             default:
                 if ch.properties.isWhitespace { out.append(" ") } else { out.append(ch) }
             }
@@ -136,10 +139,22 @@ public enum DownloadText {
         // '( official video)'처럼 괄호 안쪽의 빈칸을 붙임: 떨어진 '('가 외톨이 부호로 지워져 짝이 깨지지 않게
         text = Rx(#"([(\[{（［【])\s+"#).replace(text, "$1")
         text = Rx(#"\s+([)\]}）］】])"#).replace(text, "$1")
-        while head.isMatch(text) { text = head.replaceFirst(text, "") }
+        while head.isMatch(text) {
+            let rest = head.replaceFirst(text, "")
+            // 말머리뿐인 제목은 괄호만 벗겨 이름을 남김
+            guard hasAlnum(rest) || !hasAlnum(text) else {
+                text = trim(text, " []【】〔〕「」『』《》〈〉［］")
+                break
+            }
+            text = rest
+        }
         // 아이콘을 지우고 남은 외톨이 문장부호는 지움. '가수 - 곡명'의 '-'는 남김
         let kept = words(text).filter { w in hasAlnum(w) || w.allSatisfy { keepSym.contains($0) } }
         return trim(kept.joined(separator: " "), " -")
+    }
+
+    private static func isDecoration(_ ch: Unicode.Scalar) -> Bool {
+        (0x0300...0x036F).contains(ch.value) || (0xFE00...0xFE0F).contains(ch.value) || (0xE0100...0xE01EF).contains(ch.value)
     }
 
     private static func hasAlnum(_ w: String) -> Bool {
@@ -162,12 +177,21 @@ public enum DownloadText {
         if !noTail.isEmpty { name = noTail }
         var s = Rx(#"[\\/*?:"<>|]"#).replace(name, "")
         s = Rx(#"\s+"#).replace(s, " ").trimmingCharacters(in: .whitespaces)
-        if s.count > limit { s = String(s.prefix(limit)).trimmingCharacters(in: .whitespaces) + "…" }
+        // 점으로 시작하면 숨김 파일이 됨
+        while let first = s.first, first == "." || first == " " { s.removeFirst() }
+        if s.count > limit || tooLongForFile(s) {
+            s = String(s.prefix(limit))
+            while tooLongForFile(s) { s.removeLast() }
+            s = s.trimmingCharacters(in: .whitespaces) + "…"
+        }
         // Windows는 이름 끝의 점·빈칸을 지우고 CON·NUL 같은 예약 이름을 쓸 수 없음(두 판의 파일 이름을 같게 맞춤)
         while let last = s.last, last == "." || last == " " { s.removeLast() }
         if Rx(#"^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$"#, ignoreCase: true).isMatch(s) { s = "_" + s }
         return s.isEmpty ? "untitled" : s
     }
+
+    /// macOS의 파일 이름은 풀어 쓴 자모로 세어 255자까지임. 번호·확장자·「(2)」가 붙을 자리를 남김
+    private static func tooLongForFile(_ s: String) -> Bool { s.decomposedStringWithCanonicalMapping.utf16.count > 200 }
 
     // MARK: 챕터
 
@@ -491,16 +515,15 @@ public enum DownloadText {
         return nil
     }
 
-    /// 주소의 영상 ID와 재생목록 ID
+    /// 주소의 영상 ID와 재생목록 ID. 유튜브 주소가 아니면 둘 다 nil
     public static func videoAndList(_ url: String) -> (video: String?, list: String?) {
+        guard let uri = URL(string: url), YouTube.isYouTubeURL(uri) else { return (nil, nil) }
         var v = query(url, "v")
-        let uri = URL(string: url)
-        if (v?.isEmpty ?? true), let host = uri?.host?.lowercased(), host.hasSuffix("youtu.be") {
-            v = uri!.path.split(separator: "/").first.map(String.init)
+        if v?.isEmpty ?? true, uri.host?.lowercased().hasSuffix("youtu.be") == true {
+            v = uri.path.split(separator: "/").first.map(String.init)
         }
-        if (v?.isEmpty ?? true), let path = uri?.path,
-           let m = Rx(#"^/(?:shorts|live|embed)/([\w-]{11})"#).match(path) {
-            v = Rx.group(m, 1, in: path)
+        if v?.isEmpty ?? true, let m = Rx(#"^/(?:shorts|live|embed)/([\w-]{11})"#).match(uri.path) {
+            v = Rx.group(m, 1, in: uri.path)
         }
         let list = query(url, "list")
         return ((v?.isEmpty ?? true) ? nil : v, (list?.isEmpty ?? true) ? nil : list)
@@ -591,6 +614,9 @@ public enum DownloadText {
         (Rx(#"HTTP Error 403|Forbidden"#, ignoreCase: true), "유튜브가 받기를 거절했습니다 (403, 3번 다시 시도함)",
          "환경설정 > 업데이트에서 yt-dlp·deno를 최신으로 맞춘 뒤 다시 받아 주세요"),
         (Rx(#"Requested format is not available"#, ignoreCase: true), "고른 화질·코덱의 영상이 없습니다", "화질을 '최고'로 바꿔 다시 받아 주세요"),
+        (Rx(#"Operation not permitted.*Safari|com\.apple\.Safari.*Operation not permitted"#, ignoreCase: true, dotAll: true),
+         "Safari 로그인 정보를 읽을 권한이 없습니다",
+         "시스템 설정 > 개인정보 보호 및 보안 > 전체 디스크 접근 권한에서 Hossam SoriAmp를 켜고 앱을 다시 열거나, 다른 브라우저를 골라 주세요"),
         (Rx(#"could not find .* cookies|cookies? database|Operation not permitted.*Cookies|failed to decrypt|Could not copy .*cookie"#,
             ignoreCase: true, dotAll: true),
          "브라우저 로그인 정보를 읽지 못했습니다", "그 브라우저를 모두 닫고 다시 시도해 주세요"),

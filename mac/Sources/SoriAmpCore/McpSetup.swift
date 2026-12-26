@@ -118,6 +118,12 @@ public enum McpSetup {
 
     private static func quote(_ s: String) -> String {
         let plain = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_./")
-        return s.unicodeScalars.allSatisfy(plain.contains) ? s : "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'"
+        return s.unicodeScalars.allSatisfy(plain.contains) ? s : shellQuote(s)
+    }
+
+    /// 셸이 글자 그대로 읽게 작은따옴표로 묶음
+    /// .literal이 없으면 결합 문자가 붙은 작은따옴표를 다른 글자로 보고 건너뛰어, 뒤에 이어진 글이 명령으로 실행될 수 있음
+    public static func shellQuote(_ s: String) -> String {
+        "'" + s.replacingOccurrences(of: "'", with: "'\\''", options: .literal) + "'"
     }
 }

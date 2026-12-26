@@ -8,11 +8,11 @@ public enum TimeFormat {
         return String(format: "%d:%02d", s / 60, s % 60)
     }
 
-    /// 메인 창 큰 시계: "02:05"
+    /// 메인 창 큰 시계: "02:05". 100분부터는 분이 세 자리가 됨
     public static func clock(_ seconds: Double) -> String {
         guard seconds.isFinite, seconds >= 0 else { return "00:00" }
         let s = Int(seconds)
-        return String(format: "%02d:%02d", min(s / 60, 99), s % 60)
+        return String(format: "%02d:%02d", s / 60, s % 60)
     }
 
     /// 재생목록 아래 합계: 한 시간이 넘으면 "1:02:05"
