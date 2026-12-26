@@ -460,6 +460,7 @@ struct DownloadRoot: View {
 
 struct DownloadView: View {
     @ObservedObject var model: DownloadModel
+    @ViewState private var toolsAnchor = MenuAnchor.Holder()
     @Environment(\.tube) private var P
     private var d: Downloads { model.d }
 
@@ -526,7 +527,8 @@ struct DownloadView: View {
             Chip(text: model.depText, tone: model.depTone)
                 .onTapGesture { model.checkTools() }
             Chip(text: model.ytText)
-            TubeButton("도구 ▾", .ghost) { TK.popUp(model.toolsMenu()) }
+            TubeButton("도구 ▾", .ghost) { TK.popUp(model.toolsMenu(), under: toolsAnchor) }
+                .background(MenuAnchor(holder: toolsAnchor))
         }
     }
 

@@ -90,26 +90,21 @@ final class WindowManager: NSObject, NSWindowDelegate {
                              display: true)
     }
 
+    /// 숨긴 창의 WindowKind.allCases 안 번호(Snap에 넘길 때 씀)
+    private var hiddenIndices: Set<Int> { Set(WindowKind.allCases.indices.filter { !isVisible(WindowKind.allCases[$0]) }) }
+
     /// 창 높이가 바뀔 때 위쪽은 그대로 두고, 바로 아래 붙어 있던 창들을 함께 올리거나 내림
+    /// 숨긴 창도 함께 옮겨야 다시 띄울 때 다른 창과 겹치지 않음
     private func resize(_ k: WindowKind, to size: NSSize) {
         let old = windows[k]!.frame
         let new = NSRect(x: old.minX, y: old.maxY - size.height, width: size.width, height: size.height)
         let dy = new.minY - old.minY
         var below: [WindowKind] = []
         if abs(dy) > 0.5 {
-            var frontier = [old]
-            var seen: Set<WindowKind> = [k]
-            while let r = frontier.popLast() {
-                for o in visibleKinds where !seen.contains(o) {
-                    let f = windows[o]!.frame
-                    let overlapX = f.minX < r.maxX - 1 && f.maxX > r.minX + 1
-                    if overlapX && abs(f.maxY - r.minY) <= 1 {
-                        seen.insert(o)
-                        below.append(o)
-                        frontier.append(f)
-                    }
-                }
-            }
+            let kinds = WindowKind.allCases, start = kinds.firstIndex(of: k)!
+            below = Snap.attached(from: start, rects: kinds.map { windows[$0]!.frame }, hidden: hiddenIndices) { r, f in
+                f.minX < r.maxX - 1 && f.maxX > r.minX + 1 && abs(f.maxY - r.minY) <= 1
+            }.subtracting([start]).map { kinds[$0] }
         }
         windows[k]!.setFrame(new, display: true)
         for o in below {
@@ -263,15 +258,15 @@ final class WindowManager: NSObject, NSWindowDelegate {
 
     // MARK: 끌어서 옮기기
 
-    /// 메인 창을 끌면 붙어 있는 창이 함께 움직임. shift를 누르면 혼자 움직임
+    /// 메인 창을 끌면 붙어 있는 창이(숨긴 창도) 함께 움직임. shift를 누르면 혼자 움직임
     func beginDrag(_ k: WindowKind, alone: Bool) {
         dragKind = k
         dragStartMouse = NSEvent.mouseLocation
-        let kinds = visibleKinds
+        let kinds = WindowKind.allCases
         if k == .main && !alone {
             let rects = kinds.map { windows[$0]!.frame }
             let idx = kinds.firstIndex(of: .main)!
-            dragGroup = Snap.connected(from: idx, rects: rects, tolerance: 1.5).map { kinds[$0] }
+            dragGroup = Snap.connected(from: idx, rects: rects, hidden: hiddenIndices, tolerance: 1.5).map { kinds[$0] }
         } else {
             dragGroup = [k]
         }
@@ -352,19 +347,28 @@ final class WindowManager: NSObject, NSWindowDelegate {
         shaded = Set((defaults.stringArray(forKey: "shaded") ?? []).compactMap(WindowKind.init(rawValue:)))
         alwaysOnTop = defaults.bool(forKey: "alwaysOnTop")
 
-        let mainW = 275 * scale
+        // 저장한 자리가 화면 안인 창은 그대로 두고, 화면 밖이 된 창(모니터가 바뀜 등)은 겹치지 않게 그 옆에 놓음
+        var frames: [WindowKind: NSRect] = [:]
+        for k in WindowKind.allCases {
+            guard let p = defaults.array(forKey: "pos.\(k.rawValue)") as? [Double], p.count == 2 else { continue }
+            let saved = NSPoint(x: p[0], y: p[1]), size = pixelSize(k)
+            if NSScreen.screens.contains(where: { $0.frame.insetBy(dx: -20, dy: -20).contains(saved) }) {
+                frames[k] = NSRect(x: saved.x, y: saved.y - size.height, width: size.width, height: size.height)
+            }
+        }
+        // 남은 자리가 하나도 없으면(처음 실행 등) 세 창을 화면 위쪽 가운데에 세로로 쌓음
+        let stacks = frames.isEmpty
+        let x = screen.midX - 275 * scale / 2
         var y = screen.maxY - 30
-        let x = screen.midX - mainW / 2
         for k in WindowKind.allCases {
             let size = pixelSize(k)
-            var tl = NSPoint(x: x, y: y)
-            if let p = defaults.array(forKey: "pos.\(k.rawValue)") as? [Double], p.count == 2 {
-                let saved = NSPoint(x: p[0], y: p[1])
-                // 연결된 모니터가 바뀌어 화면 밖이면 기본 위치로
-                if NSScreen.screens.contains(where: { $0.frame.insetBy(dx: -20, dy: -20).contains(saved) }) { tl = saved }
-            }
-            setFrame(k, topLeft: tl, size: size)
             y -= size.height
+            if frames[k] == nil {
+                let spot = stacks ? nil : Snap.freeSpot(for: size, beside: WindowKind.allCases.compactMap { frames[$0] },
+                                                        screens: NSScreen.screens.map(\.visibleFrame))
+                frames[k] = spot ?? NSRect(origin: NSPoint(x: x, y: y), size: size)
+            }
+            windows[k]!.setFrame(frames[k]!, display: true)
             windows[k]!.level = alwaysOnTop ? .floating : .normal
         }
         windows[.main]!.makeKeyAndOrderFront(nil)

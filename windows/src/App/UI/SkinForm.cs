@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using SoriAmp.Core;
 
@@ -42,6 +43,16 @@ namespace SoriAmp.UI
                 cp.Style |= 0x20000 | 0x80000; // WS_MINIMIZEBOX | WS_SYSMENU: 작업 표시줄에서 눌러 내리고 올릴 수 있게
                 return cp;
             }
+        }
+
+        [DllImport("imm32.dll")]
+        static extern IntPtr ImmAssociateContext(IntPtr window, IntPtr context);
+
+        /// 글자를 넣는 칸이 없는 창이므로 입력기를 떼어 냄. 붙어 있으면 한글 상태에서 글자 키가 모두 VK_PROCESSKEY로 와 단축키가 듣지 않음
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            ImmAssociateContext(Handle, IntPtr.Zero);
         }
 
         protected PlayerController Controller => PlayerController.Shared;

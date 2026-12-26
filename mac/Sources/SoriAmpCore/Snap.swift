@@ -45,15 +45,39 @@ public enum Snap {
     }
 
     /// start와 직접 또는 다른 창을 거쳐 붙어 있는 창들의 번호
-    public static func connected(from start: Int, rects: [CGRect], tolerance: CGFloat = 1) -> Set<Int> {
+    public static func connected(from start: Int, rects: [CGRect], hidden: Set<Int> = [], tolerance: CGFloat = 1) -> Set<Int> {
+        attached(from: start, rects: rects, hidden: hidden) { touching($0, $1, tolerance: tolerance) }
+    }
+
+    /// start에서 joins 관계로 이어지는 창들의 번호
+    /// 숨긴 창(hidden)도 따라오지만, 숨긴 창을 거쳐서 보이는 창을 잇지는 않음
+    public static func attached(from start: Int, rects: [CGRect], hidden: Set<Int>,
+                                by joins: (CGRect, CGRect) -> Bool) -> Set<Int> {
         var found: Set<Int> = [start]
-        var queue = [start]
-        while let i = queue.popLast() {
-            for j in rects.indices where !found.contains(j) && touching(rects[i], rects[j], tolerance: tolerance) {
-                found.insert(j)
-                queue.append(j)
+        for pickHidden in [false, true] {
+            var queue = Array(found)
+            while let i = queue.popLast() {
+                for j in rects.indices where hidden.contains(j) == pickHidden && !found.contains(j) && joins(rects[i], rects[j]) {
+                    found.insert(j)
+                    queue.append(j)
+                }
             }
         }
         return found
+    }
+
+    /// 이미 놓인 창들(others)의 아래·위·오른쪽·왼쪽 가운데, 화면 안이면서 아무 창과도 겹치지 않는 첫 자리. 없으면 nil
+    /// macOS 좌표(y가 위로 갈수록 커짐) 기준임
+    public static func freeSpot(for size: CGSize, beside others: [CGRect], screens: [CGRect]) -> CGRect? {
+        for r in others {
+            let origins = [CGPoint(x: r.minX, y: r.minY - size.height), CGPoint(x: r.minX, y: r.maxY),
+                           CGPoint(x: r.maxX, y: r.maxY - size.height),
+                           CGPoint(x: r.minX - size.width, y: r.maxY - size.height)]
+            for o in origins {
+                let spot = CGRect(origin: o, size: size)
+                if screens.contains(where: { $0.contains(spot) }) && !others.contains(where: { $0.intersects(spot) }) { return spot }
+            }
+        }
+        return nil
     }
 }

@@ -80,13 +80,24 @@ enum TK {
     static let body = font(13)
     static let mono = Font.system(size: 13, design: .monospaced)
 
-    /// 지금 창의 모양으로 NSMenu를 마우스 자리에 띄움(드롭다운·도구·오른쪽 클릭 메뉴)
-    static func popUp(_ items: [NSMenuItem]) {
+    /// 창의 모양으로 NSMenu를 단추 바로 아래에 띄움(드롭다운·도구 메뉴)
+    static func popUp(_ items: [NSMenuItem], under anchor: MenuAnchor.Holder) {
+        let v = anchor.view
         let m = NSMenu()
         items.forEach(m.addItem)
-        m.appearance = NSApp.keyWindow?.effectiveAppearance
-        _ = m.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+        m.appearance = v.effectiveAppearance
+        m.minimumWidth = v.bounds.width
+        m.popUp(positioning: nil, at: NSPoint(x: 0, y: -2), in: v)
     }
+}
+
+/// 메뉴를 띄울 자리를 알려고 단추 뒤에 까는 빈 뷰
+struct MenuAnchor: NSViewRepresentable {
+    final class Holder { lazy var view = NSView() }
+    let holder: Holder
+
+    func makeNSView(context: Context) -> NSView { holder.view }
+    func updateNSView(_ view: NSView, context: Context) {}
 }
 
 /// 둥근 상자 바탕(채움 + 1pt 테두리)
@@ -349,10 +360,11 @@ struct TubeDropdown: View {
     @Environment(\.tube) private var P
     @Environment(\.isEnabled) private var enabled
     @ViewState private var hover = false
+    @ViewState private var anchor = MenuAnchor.Holder()
 
     var body: some View {
         Button {
-            TK.popUp(items.indices.map { i in ActionItem(items[i], checked: i == selected) { onPick(i) } })
+            TK.popUp(items.indices.map { i in ActionItem(items[i], checked: i == selected) { onPick(i) } }, under: anchor)
         } label: {
             HStack(spacing: 8) {
                 Text(selected >= 0 && selected < items.count ? items[selected] : "")
@@ -371,6 +383,7 @@ struct TubeDropdown: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .background(MenuAnchor(holder: anchor))
         .onHover { hover = $0 }
     }
 }

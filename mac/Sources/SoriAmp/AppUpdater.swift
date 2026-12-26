@@ -60,7 +60,7 @@ enum AppUpdater {
         let j: [String: Any]
         do {
             j = try ToolUpdater.json(URL(string: "https://api.github.com/repos/\(repo)/releases/latest")!)
-        } catch let e as ToolUpdater.Failure where e.errorDescription == "서버 응답 404" {
+        } catch let e as ToolUpdater.Failure where e.status == 404 {
             return nil  // 아직 올린 릴리스가 없음
         }
         guard let tag = j["tag_name"] as? String, let assets = j["assets"] as? [[String: Any]] else { return nil }

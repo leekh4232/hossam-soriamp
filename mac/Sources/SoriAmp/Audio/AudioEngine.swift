@@ -26,9 +26,7 @@ final class AudioEngine {
     private var streamStart: Double = 0
     private var cutsAtEnd = false
     private var cut: ChapterCut?
-    private var startSeconds: Double = 0
-    /// 지금 곡이 시작된 플레이어 샘플 위치. 갭리스로 다음 곡을 이어 붙이면 앞 곡 길이만큼 늘어남
-    private var baseSampleTime: AVAudioFramePosition = 0
+    private var position = PlayPosition()
     /// 지금 곡에서 예약한 프레임 수
     private var segmentFrames: AVAudioFramePosition = 0
     /// 갭리스로 이어 붙여 둔 다음 곡
@@ -205,7 +203,6 @@ final class AudioEngine {
         sourceSampleRate = f.fileFormat.sampleRate
         sourceChannels = Int(f.fileFormat.channelCount)
         sourceBitDepth = Int(f.fileFormat.streamDescription.pointee.mBitsPerChannel)
-        startSeconds = 0
         prepare(for: f.processingFormat)
     }
 
@@ -223,7 +220,6 @@ final class AudioEngine {
         sourceSampleRate = sampleRate
         sourceChannels = channels
         sourceBitDepth = 0
-        startSeconds = 0
         prepare(for: AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2)!)
     }
 
@@ -275,13 +271,14 @@ final class AudioEngine {
         case .playing:
             restart(at: 0, play: true)  // Winamp처럼 재생 중에 누르면 처음부터
         case .stopped:
-            restart(at: startSeconds, play: true)
+            restart(at: position.start, play: true)
         }
     }
 
     func pause() {
         switch state {
         case .playing:
+            _ = currentTime  // 멈추면 플레이어가 시각을 알려 주지 않으므로 지금 위치를 적어 둠
             player.pause()
             state = .paused
         case .paused:
@@ -299,7 +296,7 @@ final class AudioEngine {
         nextFile = nil
         player.stop()
         state = .stopped
-        startSeconds = 0
+        position.begin(at: 0)
         clearVis()
     }
 
@@ -307,7 +304,7 @@ final class AudioEngine {
         guard canSeek else { return }
         let target = max(0, min(t, max(0, duration - 0.05)))
         if state == .stopped {
-            startSeconds = target
+            position.begin(at: target)
             return
         }
         restart(at: target, play: state == .playing)
@@ -321,8 +318,7 @@ final class AudioEngine {
         nextFile = nil
         player.stop()
         startEngine()
-        startSeconds = t
-        baseSampleTime = 0
+        position.begin(at: t)
         state = play ? .playing : .paused
 
         if let file {
@@ -453,9 +449,8 @@ final class AudioEngine {
     /// 이어 붙인 챕터의 소리가 나기 시작함
     private func chapterDone(_ gen: Int) {
         guard gen == generation, let next = cut?.takeCrossed() else { return }
-        baseSampleTime += segmentFrames
+        position.advance(by: segmentFrames)
         segmentFrames = AVAudioFramePosition((next.duration * (graphFormat?.sampleRate ?? sourceSampleRate)).rounded())
-        startSeconds = 0
         streamStart = next.start
         duration = next.duration
         onAdvance?()
@@ -493,9 +488,8 @@ final class AudioEngine {
         guard let next = nextFile else { finished(gen); return }
         nextFile = nil
         file = next
-        baseSampleTime += segmentFrames
+        position.advance(by: segmentFrames)
         segmentFrames = next.length
-        startSeconds = 0
         duration = Double(next.length) / next.processingFormat.sampleRate
         sourceSampleRate = next.fileFormat.sampleRate
         sourceChannels = Int(next.fileFormat.channelCount)
@@ -505,12 +499,8 @@ final class AudioEngine {
 
     var currentTime: Double {
         guard hasSource else { return 0 }
-        if state != .stopped, let nt = player.lastRenderTime, let pt = player.playerTime(forNodeTime: nt),
-           pt.sampleRate > 0 {
-            let t = startSeconds + Double(pt.sampleTime - baseSampleTime) / pt.sampleRate
-            return duration > 0 ? min(max(0, t), duration) : max(0, t)
-        }
-        return startSeconds
+        let played = state == .playing ? player.lastRenderTime.flatMap(player.playerTime(forNodeTime:)) : nil
+        return position.now(sampleTime: played?.sampleTime, rate: played?.sampleRate ?? 0, duration: duration)
     }
 
     // MARK: 소리 조절

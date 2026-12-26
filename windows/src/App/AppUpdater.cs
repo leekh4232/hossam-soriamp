@@ -81,7 +81,7 @@ namespace SoriAmp
             {
                 j = Net.Json($"https://api.github.com/repos/{Repo}/releases/latest");
             }
-            catch (AppException e) when (e.Message == "서버 응답 404")
+            catch (AppException e) when (e.Status == 404)
             {
                 return null;  // 아직 올린 릴리스가 없음
             }

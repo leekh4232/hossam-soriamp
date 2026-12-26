@@ -74,7 +74,12 @@ enum ToolUpdater {
 
     struct Failure: LocalizedError {
         var errorDescription: String?
-        init(_ s: String) { errorDescription = s }
+        /// 서버가 거절했으면 그 응답 번호
+        var status: Int?
+        init(_ s: String, status: Int? = nil) {
+            errorDescription = s
+            self.status = status
+        }
     }
 
     /// 새 버전을 설치했으면 그 버전, 이미 최신이면 nil
@@ -150,7 +155,8 @@ enum ToolUpdater {
             if let error {
                 result = .failure(error)
             } else if let http = response as? HTTPURLResponse, http.statusCode != 200 {
-                result = .failure(Failure("서버 응답 \(http.statusCode)"))
+                let text = GitHubRefusal.text(status: http.statusCode) { http.value(forHTTPHeaderField: $0) }
+                result = .failure(Failure(text, status: http.statusCode))
             } else if let data {
                 result = .success(data)
             }

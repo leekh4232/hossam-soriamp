@@ -229,6 +229,80 @@ private func tracks(_ n: Int) -> [Track] {
                      CGRect(x: 500, y: 0, width: 100, height: 50)]
         #expect(Snap.connected(from: 0, rects: rects) == [0, 1, 2])
     }
+
+    @Test func 숨긴_창은_따라오지만_보이는_창을_잇지_않음() {
+        let main = CGRect(x: 0, y: 100, width: 100, height: 50)
+        let eq = CGRect(x: 0, y: 50, width: 100, height: 50)
+        let playlist = CGRect(x: 0, y: 0, width: 100, height: 50)
+        #expect(Snap.connected(from: 0, rects: [main, eq, playlist], hidden: [2]) == [0, 1, 2])
+        #expect(Snap.connected(from: 0, rects: [main, eq, playlist], hidden: [1]) == [0, 1])
+        #expect(Snap.connected(from: 0, rects: [main, eq, playlist], hidden: [1, 2]) == [0, 1, 2])
+    }
+
+    @Test func 화면_밖이_된_창은_겹치지_않는_자리에_놓음() {
+        let screen = CGRect(x: 0, y: 0, width: 1000, height: 600)
+        let size = CGSize(width: 200, height: 100)
+        // 아래에 자리가 있으면 바로 아래
+        let high = CGRect(x: 300, y: 400, width: 200, height: 100)
+        #expect(Snap.freeSpot(for: size, beside: [high], screens: [screen]) == CGRect(x: 300, y: 300, width: 200, height: 100))
+        // 화면 맨 아래에 붙어 있고 위는 다른 창이 있으면 오른쪽
+        let low = CGRect(x: 300, y: 0, width: 200, height: 100), above = low.offsetBy(dx: 0, dy: 100)
+        #expect(Snap.freeSpot(for: size, beside: [low, above], screens: [screen]) == CGRect(x: 500, y: 0, width: 200, height: 100))
+        // 들어갈 자리가 없음
+        #expect(Snap.freeSpot(for: CGSize(width: 900, height: 550), beside: [low], screens: [screen]) == nil)
+    }
+}
+
+@Suite struct PlayPositionTests {
+    @Test func 플레이어가_시각을_모르면_마지막_위치를_보여_줌() {
+        var p = PlayPosition()
+        p.begin(at: 10)
+        #expect(p.now(sampleTime: nil, rate: 0, duration: 60) == 10)
+        #expect(p.now(sampleTime: 88200, rate: 44100, duration: 60) == 12)
+        #expect(p.now(sampleTime: nil, rate: 0, duration: 60) == 12)
+        #expect(p.now(sampleTime: 44100 * 100, rate: 44100, duration: 60) == 60)
+    }
+
+    @Test func 이어_붙인_곡은_처음부터_셈() {
+        var p = PlayPosition()
+        p.begin(at: 0)
+        _ = p.now(sampleTime: 441000, rate: 44100, duration: 10)
+        p.advance(by: 441000)
+        #expect(p.now(sampleTime: nil, rate: 0, duration: 30) == 0)
+        #expect(p.now(sampleTime: 441000 + 44100, rate: 44100, duration: 30) == 1)
+        p.begin(at: 0)
+        #expect(p.now(sampleTime: nil, rate: 0, duration: 30) == 0)
+    }
+}
+
+@Suite struct ShortcutKeyTests {
+    @Test func 한글_입력_상태에서도_글자를_알아냄() {
+        #expect(ShortcutKey.letter("ㅋ", keyCode: 6) == "z")
+        #expect(ShortcutKey.letter("ㅌ", keyCode: 7) == "x")
+        #expect(ShortcutKey.letter("Z", keyCode: 6) == "z")
+        // 영문 자판 배열이 다르면(드보락 등) 자리보다 글자를 따름
+        #expect(ShortcutKey.letter("j", keyCode: 8) == "j")
+        #expect(ShortcutKey.letter("ㅁ", keyCode: 0) == nil)
+    }
+}
+
+@Suite struct GitHubRefusalTests {
+    private func text(_ status: Int, _ headers: [String: String] = [:]) -> String {
+        GitHubRefusal.text(status: status, now: Date(timeIntervalSince1970: 0), timeZone: TimeZone(secondsFromGMT: 0)!) { headers[$0] }
+    }
+
+    @Test func 조회_한도를_넘으면_까닭과_다시_할_시각을_알림() {
+        let s = text(403, ["X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "55200"])  // 15:20
+        #expect(s.contains("조회 한도를 넘었습니다"))
+        #expect(s.contains("오후 3:21 이후에"))
+        #expect(text(429, ["X-RateLimit-Remaining": "0"]).contains("한 시간쯤 뒤에"))
+    }
+
+    @Test func 한도가_아닌_거절은_한도라고_하지_않음() {
+        #expect(!text(403).contains("한도"))
+        #expect(text(503).contains("GitHub 서버에 문제"))
+        #expect(text(404) == "서버 응답 404")
+    }
 }
 
 @Suite struct ThemeTests {

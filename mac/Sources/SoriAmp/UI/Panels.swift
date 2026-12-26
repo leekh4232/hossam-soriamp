@@ -316,9 +316,11 @@ final class RadioPanel: PanelController, NSTableViewDataSource, NSTableViewDeleg
         search.action = #selector(runSearch)
         koreaOnly.target = self
         koreaOnly.action = #selector(runSearch)
-        let (scroll, t) = Self.table([("name", "방송", 300), ("tags", "장르", 170), ("country", "나라", 50),
-                                       ("codec", "형식", 60), ("bitrate", "kbps", 60)], owner: self)
+        let (scroll, t) = Self.table([("name", "방송", 240), ("tags", "장르", 150), ("country", "나라", 44),
+                                       ("codec", "형식", 56), ("bitrate", "kbps", 50)], owner: self)
         table = t
+        // 창 너비가 달라지면 방송 이름 칸만 늘고 줄어 오른쪽 kbps 칸이 잘리지 않게 함
+        table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
         table.doubleAction = #selector(addSelected)
         table.target = self
         status.stringValue = "음질이 높은 방송부터 보여 줌. 두 번 누르면 재생목록에 추가"

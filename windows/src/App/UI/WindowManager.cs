@@ -93,7 +93,13 @@ namespace SoriAmp.UI
 
         List<WindowKind> VisibleKinds => AllKinds.Where(IsVisible).ToList();
 
+        List<RectangleF> AllBounds => AllKinds.Select(k => (RectangleF)Windows[k].Bounds).ToList();
+
+        /// 숨긴 창의 AllKinds 안 번호(Snap에 넘길 때 씀)
+        HashSet<int> HiddenIndices => new HashSet<int>(Enumerable.Range(0, AllKinds.Length).Where(i => !IsVisible(AllKinds[i])));
+
         /// 창 높이가 바뀔 때 위쪽은 그대로 두고, 바로 아래 붙어 있던 창들을 함께 올리거나 내림
+        /// 숨긴 창도 함께 옮겨야 다시 띄울 때 다른 창과 겹치지 않음
         void Resize(WindowKind k, Size size)
         {
             var old = Windows[k].Bounds;
@@ -101,24 +107,9 @@ namespace SoriAmp.UI
             var below = new List<WindowKind>();
             if (dy != 0)
             {
-                var frontier = new Stack<Rectangle>();
-                frontier.Push(old);
-                var seen = new HashSet<WindowKind> { k };
-                while (frontier.Count > 0)
-                {
-                    var r = frontier.Pop();
-                    foreach (var o in VisibleKinds.Where(o => !seen.Contains(o)))
-                    {
-                        var f = Windows[o].Bounds;
-                        bool overlapX = f.Left < r.Right - 1 && f.Right > r.Left + 1;
-                        if (overlapX && Math.Abs(f.Top - r.Bottom) <= 1)
-                        {
-                            seen.Add(o);
-                            below.Add(o);
-                            frontier.Push(f);
-                        }
-                    }
-                }
+                below = Snap.Attached(Array.IndexOf(AllKinds, k), AllBounds, HiddenIndices, (r, f) =>
+                    f.Left < r.Right - 1 && f.Right > r.Left + 1 && Math.Abs(f.Top - r.Bottom) <= 1)
+                    .Select(i => AllKinds[i]).Where(o => o != k).ToList();
             }
             Windows[k].Bounds = new Rectangle(old.Location, size);
             foreach (var o in below)
@@ -186,20 +177,18 @@ namespace SoriAmp.UI
 
         // MARK: 끌어서 옮기기
 
-        /// 메인 창을 끌면 붙어 있는 창이 함께 움직임. Shift를 누르면 혼자 움직임
+        /// 메인 창을 끌면 붙어 있는 창이(숨긴 창도) 함께 움직임. Shift를 누르면 혼자 움직임
         public void BeginDrag(WindowKind k, bool alone)
         {
             dragKind = k;
             dragStartMouse = Cursor.Position;
-            var kinds = VisibleKinds;
             if (k == WindowKind.Main && !alone)
             {
-                var rects = kinds.Select(o => (RectangleF)Windows[o].Bounds).ToList();
-                int idx = kinds.IndexOf(WindowKind.Main);
-                dragGroup = Snap.Connected(idx, rects, 1.5f).Select(i => kinds[i]).ToList();
+                int idx = Array.IndexOf(AllKinds, WindowKind.Main);
+                dragGroup = Snap.Connected(idx, AllBounds, HiddenIndices, 1.5f).Select(i => AllKinds[i]).ToList();
             }
             else dragGroup = new List<WindowKind> { k };
-            dragStartFrames = kinds.ToDictionary(o => o, o => Windows[o].Bounds);
+            dragStartFrames = AllKinds.ToDictionary(o => o, o => Windows[o].Bounds);
         }
 
         public void ContinueDrag()
@@ -288,20 +277,30 @@ namespace SoriAmp.UI
                 foreach (var k in AllKinds) if (Key(k) == s) shaded.Add(k);
             AlwaysOnTop = Settings.GetBool("alwaysOnTop");
 
+            // 저장한 자리가 화면 안인 창은 그대로 두고, 화면 밖이 된 창(모니터가 바뀜 등)은 겹치지 않게 그 옆에 놓음
+            var frames = new Dictionary<WindowKind, Rectangle>();
+            foreach (var k in AllKinds)
+            {
+                if (!(Settings.GetDoubles("pos." + Key(k)) is double[] p) || p.Length != 2) continue;
+                var saved = new Point((int)p[0], (int)p[1]);
+                if (Screen.AllScreens.Any(sc => Rectangle.Inflate(sc.WorkingArea, 20, 20).Contains(saved))) frames[k] = new Rectangle(saved, PixelSize(k));
+            }
+            // 남은 자리가 하나도 없으면(처음 실행 등) 세 창을 화면 위쪽 가운데에 세로로 쌓음
+            bool stacks = frames.Count == 0;
+            var screens = Screen.AllScreens.Select(sc => (RectangleF)sc.WorkingArea).ToList();
             int x = screen.Left + (screen.Width - (int)(275 * PixelScale)) / 2;
             int y = screen.Top + 30;
             foreach (var k in AllKinds)
             {
                 var size = PixelSize(k);
-                var tl = new Point(x, y);
-                if (Settings.GetDoubles("pos." + Key(k)) is double[] p && p.Length == 2)
+                if (!frames.ContainsKey(k))
                 {
-                    var saved = new Point((int)p[0], (int)p[1]);
-                    // 연결된 모니터가 바뀌어 화면 밖이면 기본 위치로
-                    if (Screen.AllScreens.Any(sc => Rectangle.Inflate(sc.WorkingArea, 20, 20).Contains(saved))) tl = saved;
+                    var placed = AllKinds.Where(frames.ContainsKey).Select(o => (RectangleF)frames[o]).ToList();
+                    var spot = stacks ? null : Snap.FreeSpot(size, placed, screens);
+                    frames[k] = spot is RectangleF r ? Rectangle.Round(r) : new Rectangle(new Point(x, y), size);
                 }
-                Windows[k].Bounds = new Rectangle(tl, size);
                 y += size.Height;
+                Windows[k].Bounds = frames[k];
                 Windows[k].TopMost = AlwaysOnTop;
             }
         }

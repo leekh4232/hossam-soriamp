@@ -468,9 +468,10 @@ enum KeyCommands {
         let c = PlayerController.shared
         let mods = e.modifierFlags.intersection([.command, .control, .option])
         guard mods.isEmpty else { return false }
+        let letter = ShortcutKey.letter(e.charactersIgnoringModifiers, keyCode: e.keyCode)
         // ⇧Z·⇧B: 이전·다음 앨범
         if e.modifierFlags.contains(.shift) {
-            switch e.charactersIgnoringModifiers?.lowercased() {
+            switch letter {
             case "z": c.previousAlbum(); return true
             case "b": c.nextAlbum(); return true
             default: break
@@ -484,7 +485,7 @@ enum KeyCommands {
         case 49: c.isPlaying ? c.pause() : c.play(); return true  // space
         default: break
         }
-        switch e.charactersIgnoringModifiers?.lowercased() {
+        switch letter {
         case "z": c.previous()
         case "x": c.play()
         case "c": c.pause()

@@ -9,7 +9,9 @@ namespace SoriAmp
 {
     sealed class AppException : Exception
     {
-        public AppException(string message) : base(message) { }
+        /// 서버가 거절했으면 그 응답 번호. 아니면 0
+        public readonly int Status;
+        public AppException(string message, int status = 0) : base(message) { Status = status; }
     }
 
     /// 인터넷 요청. 모두 백그라운드 스레드에서 부름
@@ -25,7 +27,7 @@ namespace SoriAmp
 
         public static byte[] Download(string url, int timeoutSeconds = 300) => Request(url, null, null, timeoutSeconds);
 
-        public static byte[] Request(string url, string method, byte[] body, int timeoutSeconds, string contentType = null)
+        public static byte[] Request(string url, string method, byte[] body, int timeoutSeconds, string contentType = null, bool github = false)
         {
             var req = (HttpWebRequest)WebRequest.Create(url);
             req.UserAgent = UserAgent;
@@ -51,6 +53,8 @@ namespace SoriAmp
             }
             catch (WebException e) when (e.Response is HttpWebResponse r)
             {
+                // GitHub도 거절할 때 JSON을 보내므로 본문을 정상 응답으로 읽지 않게 먼저 가려냄
+                if (github) throw new AppException(Core.GitHubRefusal.Text((int)r.StatusCode, DateTimeOffset.Now, name => r.Headers[name]), (int)r.StatusCode);
                 // Last.fm은 오류도 본문(JSON)에 담아 4xx로 보내므로 본문을 돌려줌
                 if (r.ContentType != null && r.ContentType.Contains("json"))
                 {
@@ -69,9 +73,10 @@ namespace SoriAmp
             }
         }
 
+        /// GitHub 릴리스 정보
         public static Dictionary<string, object> Json(string url)
         {
-            var obj = Settings.Json().DeserializeObject(Encoding.UTF8.GetString(Download(url, 60))) as Dictionary<string, object>;
+            var obj = Settings.Json().DeserializeObject(Encoding.UTF8.GetString(Request(url, null, null, 60, github: true))) as Dictionary<string, object>;
             if (obj == null) throw new AppException("릴리스 정보를 읽을 수 없음");
             return obj;
         }

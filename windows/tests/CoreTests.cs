@@ -42,6 +42,11 @@ namespace SoriAmp.Tests
                 // SnapTests
                 ("가까운_가장자리에_붙음", 가까운_가장자리에_붙음),
                 ("붙어있는_창_묶음", 붙어있는_창_묶음),
+                ("숨긴_창은_따라오지만_보이는_창을_잇지_않음", 숨긴_창은_따라오지만_보이는_창을_잇지_않음),
+                ("화면_밖이_된_창은_겹치지_않는_자리에_놓음", 화면_밖이_된_창은_겹치지_않는_자리에_놓음),
+                // GitHubRefusalTests
+                ("조회_한도를_넘으면_까닭과_다시_할_시각을_알림", 조회_한도를_넘으면_까닭과_다시_할_시각을_알림),
+                ("한도가_아닌_거절은_한도라고_하지_않음", 한도가_아닌_거절은_한도라고_하지_않음),
                 // ThemeTests
                 ("내장테마_10개_시각화색_24개", 내장테마_10개_시각화색_24개),
                 ("pledit와_viscolor로_테마만들기", pledit와_viscolor로_테마만들기),
@@ -399,7 +404,50 @@ namespace SoriAmp.Tests
                 new RectangleF(0, 0, 100, 50),
                 new RectangleF(500, 0, 100, 50),
             };
-            Check(Snap.Connected(0, rects).SetEquals(new[] { 0, 1, 2 }), "묶음");
+            Check(Snap.Connected(0, rects, new int[0]).SetEquals(new[] { 0, 1, 2 }), "묶음");
+        }
+
+        static void 숨긴_창은_따라오지만_보이는_창을_잇지_않음()
+        {
+            var rects = new[] { new RectangleF(0, 0, 100, 50), new RectangleF(0, 50, 100, 50), new RectangleF(0, 100, 100, 50) };
+            Check(Snap.Connected(0, rects, new[] { 2 }).SetEquals(new[] { 0, 1, 2 }), "맨 아래 창을 숨김");
+            Check(Snap.Connected(0, rects, new[] { 1 }).SetEquals(new[] { 0, 1 }), "가운데 창을 숨김");
+            Check(Snap.Connected(0, rects, new[] { 1, 2 }).SetEquals(new[] { 0, 1, 2 }), "둘 다 숨김");
+        }
+
+        static void 화면_밖이_된_창은_겹치지_않는_자리에_놓음()
+        {
+            var screens = new[] { new RectangleF(0, 0, 1000, 600) };
+            var size = new SizeF(200, 100);
+            // 아래에 자리가 있으면 바로 아래
+            var high = new RectangleF(300, 100, 200, 100);
+            Check(Snap.FreeSpot(size, new[] { high }, screens) == new RectangleF(300, 200, 200, 100), "바로 아래");
+            // 화면 맨 아래에 붙어 있고 위는 다른 창이 있으면 오른쪽
+            var low = new RectangleF(300, 500, 200, 100);
+            var above = new RectangleF(300, 400, 200, 100);
+            Check(Snap.FreeSpot(size, new[] { low, above }, screens) == new RectangleF(500, 500, 200, 100), "오른쪽");
+            Check(Snap.FreeSpot(new SizeF(900, 550), new[] { low }, screens) == null, "들어갈 자리가 없음");
+        }
+
+        // GitHubRefusalTests
+
+        static string Refusal(int status, string remaining = null, string reset = null) =>
+            GitHubRefusal.Text(status, DateTimeOffset.FromUnixTimeSeconds(0),
+                name => name == "X-RateLimit-Remaining" ? remaining : name == "X-RateLimit-Reset" ? reset : null);
+
+        static void 조회_한도를_넘으면_까닭과_다시_할_시각을_알림()
+        {
+            string s = Refusal(403, "0", "55200");  // 15:20
+            Check(s.Contains("조회 한도를 넘었습니다"), s);
+            Check(s.Contains("오후 3:21 이후에"), s);
+            Check(Refusal(429, "0").Contains("한 시간쯤 뒤에"), "시각을 모를 때");
+        }
+
+        static void 한도가_아닌_거절은_한도라고_하지_않음()
+        {
+            Check(!Refusal(403).Contains("한도"), "한도가 아닌 403");
+            Check(Refusal(503).Contains("GitHub 서버에 문제"), "503");
+            Eq("서버 응답 404", Refusal(404));
         }
 
         // ThemeTests

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Linq;
 
 namespace SoriAmp.Core
 {
@@ -58,22 +59,48 @@ namespace SoriAmp.Core
         }
 
         // start와 직접 또는 다른 창을 거쳐 붙어 있는 창들의 번호
-        public static HashSet<int> Connected(int start, IList<RectangleF> rects, float tolerance = 1)
+        public static HashSet<int> Connected(int start, IList<RectangleF> rects, ICollection<int> hidden, float tolerance = 1) =>
+            Attached(start, rects, hidden, (a, b) => Touching(a, b, tolerance));
+
+        // start에서 joins 관계로 이어지는 창들의 번호
+        // 숨긴 창(hidden)도 따라오지만, 숨긴 창을 거쳐서 보이는 창을 잇지는 않음
+        public static HashSet<int> Attached(int start, IList<RectangleF> rects, ICollection<int> hidden, Func<RectangleF, RectangleF, bool> joins)
         {
             var found = new HashSet<int> { start };
-            var queue = new List<int> { start };
-            while (queue.Count > 0)
+            foreach (bool pickHidden in new[] { false, true })
             {
-                int i = queue[queue.Count - 1];
-                queue.RemoveAt(queue.Count - 1);
-                for (int j = 0; j < rects.Count; j++)
+                var queue = new Stack<int>(found);
+                while (queue.Count > 0)
                 {
-                    if (found.Contains(j) || !Touching(rects[i], rects[j], tolerance)) continue;
-                    found.Add(j);
-                    queue.Add(j);
+                    int i = queue.Pop();
+                    for (int j = 0; j < rects.Count; j++)
+                    {
+                        if (hidden.Contains(j) != pickHidden || found.Contains(j) || !joins(rects[i], rects[j])) continue;
+                        found.Add(j);
+                        queue.Push(j);
+                    }
                 }
             }
             return found;
+        }
+
+        // 이미 놓인 창들(others)의 아래·위·오른쪽·왼쪽 가운데, 화면 안이면서 아무 창과도 겹치지 않는 첫 자리. 없으면 null
+        public static RectangleF? FreeSpot(SizeF size, IList<RectangleF> others, IList<RectangleF> screens)
+        {
+            foreach (var r in others)
+            {
+                var origins = new[]
+                {
+                    new PointF(r.Left, r.Bottom), new PointF(r.Left, r.Top - size.Height),
+                    new PointF(r.Right, r.Top), new PointF(r.Left - size.Width, r.Top),
+                };
+                foreach (var o in origins)
+                {
+                    var spot = new RectangleF(o, size);
+                    if (screens.Any(s => s.Contains(spot)) && !others.Any(x => x.IntersectsWith(spot))) return spot;
+                }
+            }
+            return null;
         }
     }
 }
