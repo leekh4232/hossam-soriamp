@@ -6,6 +6,8 @@ Hossam SoriAmp는 Winamp 2.x의 화면과 사용법을 다시 만든 음악 플�
 
 사용법 매뉴얼: https://soriamp.hossam.kr/manual.html (예제 파일로 따라 하는 그림 설명)
 
+0.5.1부터 앱에서도 열 수 있습니다. macOS는 메뉴 막대의 "도움말 → 사용법", Windows는 메인 창을 오른쪽 클릭한 메뉴의 "도움말 → 사용법"을 누릅니다.
+
 <img src="docs/screenshot.png" width="481" alt="Hossam SoriAmp 메인 창">
 
 ## AI로 쓰기
