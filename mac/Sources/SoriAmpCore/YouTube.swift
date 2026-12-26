@@ -24,6 +24,18 @@ public enum YouTube {
         count > 0 ? " · 비공개·삭제 \(count)개 제외" : ""
     }
 
+    public static let liveNotice = "지금 방송 중이라 받을 수 없습니다. 방송이 끝난 뒤 다시 받아 주세요."
+
+    /// yt-dlp가 준 영상 정보가 지금 방송 중인 라이브인지
+    public static func isLive(_ info: [String: Any]) -> Bool {
+        info["live_status"] as? String == "is_live" || info["is_live"] as? Bool == true
+    }
+
+    /// 방송 중이라 뺀 영상 수를 알리는 문구. 없으면 빈 글
+    public static func liveNote(_ count: Int) -> String {
+        count > 0 ? " · 방송 중 \(count)개 제외" : ""
+    }
+
     /// 영상의 챕터를 하나씩 곡으로 바꿈. 챕터가 둘보다 적으면 빈 목록. 앨범은 영상 제목
     public static func chapterTracks(_ url: URL, _ info: MediaInfo) -> [Track] {
         let total = info.duration > 0 ? info.duration : nil

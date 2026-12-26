@@ -169,14 +169,17 @@ final class Downloads {
         fetchQueue.addOperation {
             var info: MediaInfo?
             var entries: [String]?
-            var unavailable = 0
+            var excluded = ""
             var failure: String?
             do {
-                (info, entries, unavailable) = try Engine.fetch(url, ctx)
+                let r = try Engine.fetch(url, ctx)
+                (info, entries) = (r.info, r.entries)
+                excluded = DownloadText.mixNote(url, count: (r.entries?.count ?? 0) + r.unavailable + r.live)
+                    + YouTube.unavailableNote(r.unavailable) + YouTube.liveNote(r.live)
             } catch {
                 failure = error.localizedDescription
             }
-            let (i, e, n, f) = (info, entries, unavailable, failure)
+            let (i, e, n, f) = (info, entries, excluded, failure)
             DispatchQueue.main.async {
                 // 그사이 다시 가져오기 시작했거나 목록에서 뺐으면 버림
                 guard self.fetching[it.id] === ctx else { return }
@@ -186,7 +189,7 @@ final class Downloads {
         }
     }
 
-    private func fetched(_ it: DownloadItem, _ info: MediaInfo?, _ entries: [String]?, _ unavailable: Int, _ failure: String?) {
+    private func fetched(_ it: DownloadItem, _ info: MediaInfo?, _ entries: [String]?, _ excluded: String, _ failure: String?) {
         guard items.contains(where: { $0 === it }) else { return }
         if let failure {
             let (s, h) = DownloadText.friendly(failure)
@@ -212,8 +215,7 @@ final class Downloads {
                 children.append(child)
                 fetch(child)
             }
-            var notice = "재생목록에서 \(children.count)개를 넣었습니다" + DownloadText.mixNote(it.url, count: entries.count + unavailable)
-                + YouTube.unavailableNote(unavailable)
+            var notice = "재생목록에서 \(children.count)개를 넣었습니다" + excluded
             let repeated = entries.count - children.count
             if repeated > 0 { notice += " · 중복 영상 \(repeated)개 제외" }
             addNotice(notice)

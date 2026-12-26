@@ -80,7 +80,8 @@ final class StreamDecoder {
         guard let ffmpeg = Tools.path("ffmpeg") else {
             throw NSError(domain: "SoriAmp", code: 1, userInfo: [NSLocalizedDescriptionKey: "ffmpeg를 찾을 수 없음"])
         }
-        var args = ["-nostdin", "-hide_banner", "-nostats", "-loglevel", "info"]
+        // 방송 중에 바뀐 곡 제목은 verbose에서만 알려 줌
+        var args = ["-nostdin", "-hide_banner", "-nostats", "-loglevel", "verbose"]
         if startAt > 0 { args += ["-ss", String(format: "%.3f", startAt)] }
         if !url.isFileURL {
             args += ["-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "5",
@@ -122,7 +123,7 @@ final class StreamDecoder {
                         let title = rest[rest.index(after: colon)...].trimmingCharacters(in: .whitespaces)
                         if !title.isEmpty { self?.onTitle?(title) }
                     }
-                } else if line.localizedCaseInsensitiveContains("error") {
+                } else if line.localizedCaseInsensitiveContains("error"), !line.contains(" decode errors") {  // 끝의 집계 줄은 뺌
                     lastError = line
                 }
             }

@@ -96,3 +96,12 @@ import Testing
         #expect(!DownloadText.isSameSong(("", "", 200), ("", "", 200)) && !DownloadText.isSameSong(("a", "b", 0), ("a", "b", 0)))
     }
 }
+
+@Suite struct LiveTests {
+    @Test func 방송_중인_라이브만_가려냄() {
+        #expect(YouTube.isLive(["live_status": "is_live"]) && YouTube.isLive(["is_live": true]))
+        #expect(!YouTube.isLive(["live_status": "was_live", "is_live": false]) && !YouTube.isLive(["live_status": NSNull()]) && !YouTube.isLive([:]))
+        #expect(YouTube.liveNote(2) == " · 방송 중 2개 제외" && YouTube.liveNote(0).isEmpty)
+        #expect(DownloadText.friendly(YouTube.liveNotice).short == YouTube.liveNotice)
+    }
+}

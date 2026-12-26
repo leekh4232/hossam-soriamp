@@ -236,24 +236,26 @@ enum Engine {
     }
 
     /// 주소 하나의 정보. 재생목록이면 안의 영상 주소 목록과 비공개·삭제로 빠진 수를, 영상이면 정보를 돌려줌
-    static func fetch(_ url: String, _ ctx: RunContext) throws -> (info: MediaInfo?, entries: [String]?, unavailable: Int) {
+    static func fetch(_ url: String, _ ctx: RunContext) throws -> (info: MediaInfo?, entries: [String]?, unavailable: Int, live: Int) {
         let r = try run(try ytdlp(), ytArgs(ctx) + ["-J", "--flat-playlist"] + DownloadText.mixLimitArgs(url) + [url], ctx)
         guard r.status == 0, let j = json(r.stdout) else { throw DownloadError(lastError(r.stderr, "정보를 가져오지 못함")) }
         if str(j, "_type") == "playlist" {
             let all = j["entries"] as? [[String: Any]] ?? []
             let visible = all.filter { !YouTube.isUnavailable(title: str($0, "title")) }
-            var entries = visible.compactMap { x -> String? in
+            let ended = visible.filter { !YouTube.isLive($0) }
+            var entries = ended.compactMap { x -> String? in
                 if let u = str(x, "url"), u.hasPrefix("http") { return u }
                 return str(x, "id").map { "https://www.youtube.com/watch?v=" + $0 }
             }
             // 믹스에 주소의 영상이 빠져 있으면 맨 앞에 넣음
             let (video, list) = DownloadText.videoAndList(url)
-            if let video, DownloadText.isMix(list), !entries.contains(where: { DownloadText.urlKey($0) == "v:" + video }) {
+            if let video, DownloadText.isMix(list), !all.contains(where: { str($0, "id") == video }) {
                 entries = [DownloadText.onlyVideo(url)] + entries.prefix(DownloadText.mixLimit - 1)
             }
-            return (nil, entries, all.count - visible.count)
+            return (nil, entries, all.count - visible.count, visible.count - ended.count)
         }
-        return (toInfo(j, url), nil, 0)
+        if YouTube.isLive(j) { throw DownloadError(YouTube.liveNotice) }
+        return (toInfo(j, url), nil, 0, 0)
     }
 
     private static func lastError(_ stderr: String, _ fallback: String) -> String {
