@@ -158,9 +158,8 @@ namespace SoriAmp
                     if (File.Exists(dest))
                     {
                         if (Same(file, dest)) continue;
-                        string old = dest + ".old";
-                        if (File.Exists(old)) File.Delete(old);
-                        File.Move(dest, old);
+                        // 앞선 .old를 AI 프로그램이 켠 mcp 프로세스가 아직 쓰고 있으면 지울 수 없어 이름을 늘 새로 지음
+                        File.Move(dest, $"{dest}.{Guid.NewGuid():N}.old");
                     }
                     File.Copy(file, dest);
                 }

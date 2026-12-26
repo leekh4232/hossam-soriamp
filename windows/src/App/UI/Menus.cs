@@ -398,8 +398,8 @@ namespace SoriAmp.UI
             using (var f = new Form
             {
                 Text = title, FormBorderStyle = FormBorderStyle.FixedDialog, MinimizeBox = false, MaximizeBox = false, ShowInTaskbar = false,
-                StartPosition = FormStartPosition.CenterParent, Font = MenuFont, AutoScaleMode = AutoScaleMode.Dpi,
-                AutoScaleDimensions = new SizeF(96, 96), ClientSize = new Size(300, 86), TopMost = WM.AlwaysOnTop,
+                StartPosition = FormStartPosition.CenterParent, Font = MenuFont, AutoScaleMode = AutoScaleMode.None,
+                ClientSize = new Size(300, 86), TopMost = WM.AlwaysOnTop,
             })
             {
                 var box = new TextBox { Text = value, Left = 12, Top = 12, Width = 276 };
@@ -408,6 +408,7 @@ namespace SoriAmp.UI
                 f.Controls.AddRange(new Control[] { box, ok, cancel });
                 f.AcceptButton = ok;
                 f.CancelButton = cancel;
+                f.Scale(new SizeF(Tube.TK.S, Tube.TK.S));
                 if (f.ShowDialog(Owner) != DialogResult.OK) return null;
                 string s = box.Text.Trim();
                 return s.Length == 0 ? null : s;

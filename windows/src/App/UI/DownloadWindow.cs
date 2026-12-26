@@ -16,6 +16,8 @@ namespace SoriAmp.UI
     /// 모양(색·둥근 단추·글꼴·밝은/어두운 테마)은 직접 그림(Tube/TubeKit.cs)
     sealed class DownloadWindow : PanelForm
     {
+        protected override bool ScalesItself => true;
+
         public static new void Show() => Present("download", Make);
 
         /// 주소를 넣은 채로 엶(재생목록의 유튜브 곡 → 받기). 고른 곡만 받게 주소에 붙은 재생목록은 뗌
@@ -118,7 +120,6 @@ namespace SoriAmp.UI
         DownloadWindow() : base("유튜브 받기", 1240, 800)
         {
             var P = TK.P;
-            AutoScaleMode = AutoScaleMode.None;
             Font = TK.Body;
             BackColor = P.Bg;
             ForeColor = P.Text;

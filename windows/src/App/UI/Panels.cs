@@ -43,14 +43,69 @@ namespace SoriAmp.UI
         {
             Text = title;
             Font = UIFont;
-            AutoScaleMode = AutoScaleMode.Dpi;
-            AutoScaleDimensions = new SizeF(96, 96);
+            AutoScaleMode = AutoScaleMode.None;
             ClientSize = new Size(width, height);
             StartPosition = FormStartPosition.CenterScreen;
             ShowInTaskbar = false;
             MinimizeBox = false;
             KeyPreview = true;
             Icon = Program.AppIcon;
+        }
+
+        /// 크기에 화면 배율을 스스로 곱해 만드는 창이면 true
+        protected virtual bool ScalesItself => false;
+        bool scaled;
+
+        /// 창의 크기는 모두 96 DPI 기준으로 적고, 내용이 다 들어간 뒤 뜨기 직전에 화면 배율을 한 번 곱함
+        /// (AutoScaleMode.Dpi는 내용이 들어가기 전에 끝나 버려 글자만 커지고 창과 칸은 그대로였음)
+        protected override void CreateHandle()
+        {
+            if (!scaled && !ScalesItself)
+            {
+                scaled = true;
+                Scale(new SizeF(TK.S, TK.S));
+                if (content != null) Fit();
+                else Size = new Size(Math.Min(Width, Area.Width), Math.Min(Height, Area.Height));
+            }
+            base.CreateHandle();
+        }
+
+        Rectangle Area => (IsHandleCreated ? Screen.FromControl(this) : Screen.FromPoint(MousePosition)).WorkingArea;
+
+        Control content, footer;
+
+        /// 내용 길이에 창 크기를 맞춤. 화면보다 길면 내용만 스크롤하고 단추 줄은 늘 아래에 보임
+        protected void SetContent(Control col, Control buttons)
+        {
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = false;
+            var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
+            scroll.Controls.Add(col);
+            var bottom = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, FlowDirection = FlowDirection.RightToLeft, WrapContents = false, Padding = new Padding(14, 4, 14, 14) };
+            bottom.Controls.Add(buttons);
+            Controls.Add(scroll);
+            Controls.Add(bottom);
+            content = col;
+            footer = bottom;
+            foreach (var c in new[] { col, buttons })
+                c.SizeChanged += (s, e) => { if (IsHandleCreated) Fit(); };
+        }
+
+        /// 창이 화면 높이에 걸려 스크롤될 때 방금 나온 내용을 보이게 함
+        protected void Reveal(Control c) => ((Panel)content.Parent).ScrollControlIntoView(c);
+
+        void Fit()
+        {
+            var area = Area;
+            var buttons = footer.PreferredSize;
+            int width = Math.Max(content.Width, buttons.Width), height = content.Height + buttons.Height, most = area.Height - (Height - ClientSize.Height);
+            if (height > most)
+            {
+                height = most;
+                width += SystemInformation.VerticalScrollBarWidth;
+            }
+            ClientSize = new Size(width, height);
+            if (IsHandleCreated && Bottom > area.Bottom) Top = area.Bottom - Height;
         }
 
         protected override void OnKeyDown(KeyEventArgs e)
@@ -87,7 +142,7 @@ namespace SoriAmp.UI
 
         protected static Button Btn(string text, Action click)
         {
-            var b = new Button { Text = text, AutoSize = true, Padding = new Padding(6, 2, 6, 2), UseVisualStyleBackColor = true };
+            var b = new Button { Text = text, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, MinimumSize = new Size(75, 0), Padding = new Padding(6, 2, 6, 2), UseVisualStyleBackColor = true };
             b.Click += (s, e) => click();
             return b;
         }
@@ -99,6 +154,17 @@ namespace SoriAmp.UI
             WrapContents = false,
             AutoScroll = true,
             Padding = new Padding(14),
+        };
+
+        /// 내용만큼 커지는 세로 줄
+        protected static FlowLayoutPanel Stack(int padding = 0) => new FlowLayoutPanel
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            FlowDirection = FlowDirection.TopDown,
+            WrapContents = false,
+            Margin = new Padding(0),
+            Padding = new Padding(padding),
         };
 
         protected static FlowLayoutPanel Row(params Control[] items)
@@ -131,7 +197,7 @@ namespace SoriAmp.UI
 
         FileInfoPanel() : base("파일 정보", 540, 400)
         {
-            var grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Padding = new Padding(16), AutoSize = false };
+            var grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Padding = new Padding(16), AutoScroll = true };
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             void AddRow(string title, Control c)
@@ -253,7 +319,7 @@ namespace SoriAmp.UI
 
         URLPanel() : base("주소 열기", 560, 190)
         {
-            var col = Column();
+            var col = Stack(14);
             col.Controls.Add(Lbl("유튜브 영상·재생목록 주소 또는 인터넷 라디오 주소(http://…, .pls, .m3u)"));
             try
             {
@@ -264,8 +330,8 @@ namespace SoriAmp.UI
             col.Controls.Add(field);
             col.Controls.Add(Help("유튜브는 영상 없이 최고 음질 오디오만 재생함. 재생목록 주소를 넣으면 모든 곡을 추가함. 여러 주소는 줄을 바꿔 넣음", 520));
             var ok = Btn("추가", Add);
-            col.Controls.Add(Row(replace, Btn("취소", Close), ok));
-            Controls.Add(col);
+            col.Controls.Add(replace);
+            SetContent(col, Row(Btn("취소", Close), ok));
             AcceptButton = ok;
         }
 
@@ -309,19 +375,19 @@ namespace SoriAmp.UI
 
         List<Station> stations = Presets;
         readonly ListView table = new ListView { View = View.Details, FullRowSelect = true, MultiSelect = false, HideSelection = false, Dock = DockStyle.Fill };
-        readonly TextBox search = new TextBox { Width = TK.Px(380) };
+        readonly TextBox search = new TextBox { Width = 380 };
         readonly CheckBox koreaOnly = new CheckBox { Text = "한국 방송만", AutoSize = true, Margin = new Padding(10, 5, 3, 3) };
         readonly Label status = Lbl("", secondary: true);
         int searchToken;
 
         public static new void Show() => Present("radio", () => new RadioPanel());
 
-        // 보조 창은 배율에 따라 저절로 커지지 않아 크기에 직접 곱함
-        RadioPanel() : base("라디오 찾기", TK.Px(760), TK.Px(500))
+        RadioPanel() : base("라디오 찾기", 760, 500)
         {
             search.SetCue("방송 이름 또는 장르(jazz, kpop, classical…)");
             search.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; RunSearch(); } };
             koreaOnly.CheckedChanged += (s, e) => RunSearch();
+            // 열 너비에는 창의 배율이 닿지 않아 직접 곱함
             foreach (var (title, w) in new[] { ("방송", 300), ("장르", 180), ("나라", 50), ("형식", 60), ("kbps", 60) })
                 table.Columns.Add(title, TK.Px(w));
             table.DoubleClick += (s, e) => AddSelected();

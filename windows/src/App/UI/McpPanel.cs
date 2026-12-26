@@ -43,11 +43,7 @@ namespace SoriAmp.UI
 
         McpPanel() : base("AI 연결 (MCP 등록)", W + 34, 300)
         {
-            FormBorderStyle = FormBorderStyle.FixedDialog;
-            MaximizeBox = false;
-            AutoSize = true;
-            AutoSizeMode = AutoSizeMode.GrowAndShrink;
-            var col = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(14) };
+            var col = Stack(14);
             col.Controls.Add(Note("등록하면 AI 프로그램에 말로 부탁해 SoriAmp의 재생과 유튜브 받기를 조작할 수 있음. 한 번 등록하면 모든 프로젝트에서 쓸 수 있음", SystemColors.ControlText));
             if (McpRegistry.IsTemporary)
                 col.Controls.Add(Note("지금은 임시 위치에서 켜져 있어 등록할 수 없음. SoriAmp를 끝내고 압축을 푼 SoriAmp 폴더를 원하는 곳에 둔 뒤 그 폴더에서 켜서 등록해야 함", Color.Firebrick));
@@ -73,7 +69,8 @@ namespace SoriAmp.UI
                 col.Controls.Add(Line());
                 col.Controls.Add(g);
             }
-            failBox = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, FlowDirection = FlowDirection.TopDown, WrapContents = false, Margin = new Padding(0), Visible = false };
+            failBox = Stack();
+            failBox.Visible = false;
             failBox.Controls.AddRange(new Control[]
             {
                 Line(), failText, Note("PowerShell에서 아래 명령을 직접 실행해도 됨", SystemColors.GrayText), failCommand,
@@ -83,10 +80,7 @@ namespace SoriAmp.UI
             col.Controls.Add(Line());
             col.Controls.Add(Note("이미 열려 있는 AI 대화에는 적용되지 않음. 등록한 뒤 새로 여는 대화부터 쓸 수 있음", SystemColors.GrayText));
             refresh = Btn("다시 확인", () => Refresh(null, () => null));
-            var bottom = Row(refresh, Btn("닫기", Close));
-            bottom.Anchor = AnchorStyles.Right;
-            col.Controls.Add(bottom);
-            Controls.Add(col);
+            SetContent(col, Row(refresh, Btn("닫기", Close)));
             FormClosed += (s, e) => tip.Dispose();
         }
 
@@ -122,6 +116,7 @@ namespace SoriAmp.UI
                         failText.Text = error;
                         failCommand.Text = manual ?? "";
                         failBox.Visible = true;
+                        Reveal(failBox);
                     }
                     UpdateRows();
                 });

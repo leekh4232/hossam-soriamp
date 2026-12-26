@@ -57,17 +57,8 @@ namespace SoriAmp.UI
             Text = text, AutoSize = true, MaximumSize = new Size(W, 0), ForeColor = color, UseMnemonic = false, Margin = new Padding(3, 4, 3, 8),
         };
 
-        static FlowLayoutPanel Stack() => new FlowLayoutPanel
-        {
-            AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, FlowDirection = FlowDirection.TopDown, WrapContents = false, Margin = new Padding(0),
-        };
-
         FeedbackPanel() : base("불편한 점 보내기", W + 34, 480)
         {
-            FormBorderStyle = FormBorderStyle.FixedDialog;
-            MaximizeBox = false;
-            AutoSize = true;
-            AutoSizeMode = AutoSizeMode.GrowAndShrink;
             titleBox.SetCue("한 줄로 줄인 제목");
             loginBox = Stack();
             loginBox.Visible = false;
@@ -77,18 +68,15 @@ namespace SoriAmp.UI
             signOut.Visible = false;
             close = Btn("닫기", CloseOrCancel);
             send = Btn("전송", Send);
-            var bottom = Row(who, signOut, close, send);
-            bottom.Anchor = AnchorStyles.Right;
-            var col = Stack();
-            col.Padding = new Padding(14);
+            var col = Stack(14);
             col.Controls.AddRange(new Control[]
             {
                 Note("이 앱의 GitHub 저장소에 공개 이슈로 등록됩니다. 제목과 내용, 보낸 GitHub 계정은 누구나 볼 수 있으니 비밀번호나 개인 정보는 적지 마세요.", SystemColors.ControlText),
                 Lbl("제목", true), titleBox,
                 Row(Lbl("내용", true), Lbl("무엇을 하다가 어떤 점이 불편했는지 적어 주세요.", secondary: true)), bodyBox,
-                Note("함께 보내는 정보(이것뿐입니다): " + sender.About, SystemColors.GrayText), loginBox, status, bottom,
+                Note("함께 보내는 정보(이것뿐입니다): " + sender.About, SystemColors.GrayText), loginBox, status,
             });
-            Controls.Add(col);
+            SetContent(col, Row(who, signOut, close, send));
             CancelButton = close;
             status.LinkClicked += (s, e) => PreferencesWindow.OpenUrl((string)e.Link.LinkData);
 
@@ -189,6 +177,7 @@ namespace SoriAmp.UI
             codeBox.Text = code;
             loginUrl = url;
             Say("브라우저에서 로그인을 마치기를 기다리는 중…");
+            Reveal(loginBox);
             OpenLogin();
         }
 
@@ -251,20 +240,14 @@ namespace SoriAmp.UI
         {
             public AgainForm() : base("불편한 점 보내기", W + 34, 140)
             {
-                FormBorderStyle = FormBorderStyle.FixedDialog;
-                MaximizeBox = false;
-                AutoSize = true;
-                AutoSizeMode = AutoSizeMode.GrowAndShrink;
                 StartPosition = FormStartPosition.CenterParent;
                 TopMost = WindowManager.Shared.AlwaysOnTop;
-                var col = Stack();
-                col.Padding = new Padding(14);
+                var col = Stack(14);
                 col.Controls.Add(Lbl("앞서 보낸 글이 이미 등록됐을 수 있습니다.", true));
                 col.Controls.Add(Note("다시 보내면 같은 이슈가 두 개 생길 수 있습니다. 이슈 목록에서 먼저 확인하세요.", SystemColors.ControlText));
                 var list = Choice("이슈 목록 보기", DialogResult.Yes);
                 var cancel = Choice("취소", DialogResult.Cancel);
-                col.Controls.Add(Row(list, Choice("다시 보내기", DialogResult.Retry), Choice("등록됐으니 글 지우기", DialogResult.No), cancel));
-                Controls.Add(col);
+                SetContent(col, Row(list, Choice("다시 보내기", DialogResult.Retry), Choice("등록됐으니 글 지우기", DialogResult.No), cancel));
                 AcceptButton = list;
                 CancelButton = cancel;
             }
