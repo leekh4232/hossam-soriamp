@@ -428,7 +428,7 @@ enum Menus {
         bar.addItem(window)
         NSApp.windowsMenu = wmenu
         top("도움말", [
-            ActionItem("사용법") { NSWorkspace.shared.open(URL(string: "https://soriamp.hossam.kr/manual.html")!) },
+            ActionItem("사용법") { NSWorkspace.shared.open(URL(string: "https://hossam.kr/apps/hossam-soriamp/manual.html")!) },
         ])
         return bar
     }

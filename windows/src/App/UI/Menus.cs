@@ -88,7 +88,7 @@ namespace SoriAmp.UI
             Item("AI 연결 (MCP 등록)…", McpPanel.Show),
             Item("환경설정…", PreferencesWindow.Show, keys: "Ctrl+,"),
             Item("불편한 점 보내기…", FeedbackPanel.Show),
-            Sub("도움말", new[] { Item("사용법", () => PreferencesWindow.OpenUrl("https://soriamp.hossam.kr/manual.html")) }),
+            Sub("도움말", new[] { Item("사용법", () => PreferencesWindow.OpenUrl("https://hossam.kr/apps/hossam-soriamp/manual.html")) }),
             Sep(),
             Item("트레이로 숨기기", WM.HideToTray),
             Item("종료", Program.Quit),
