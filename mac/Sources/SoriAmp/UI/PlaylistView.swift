@@ -6,9 +6,13 @@ final class PlaylistView: BaseView {
     private let rowH: CGFloat = 11
     private let fontSize: CGFloat = 7.5
     private var scrollRow: CGFloat = 0
-    private var anchor: Int?
+    /// shift 선택의 기준 곡. 목록이 바뀌어도 어긋나지 않게 번호가 아니라 id로 기억함
+    private var anchorID: UUID?
     private var dragRow: Int?
     private var dragMoved = 0
+    /// 여러 곡을 고른 채 그중 하나를 누른 곡. 끌지 않고 놓으면 이 곡만 고름
+    private var clickedID: UUID?
+    private var shownCurrentID: UUID?
     private var scrollDrag: CGFloat?
     private var openMenu: String?
     private var hoverItem: Int?
@@ -127,7 +131,7 @@ final class PlaylistView: BaseView {
                         let n = c.playlist.removeDead { !$0.isFileURL || FileManager.default.fileExists(atPath: $0.path) }
                         c.showFlash("\(n)개 정리함")
                     },
-                    MenuItem(title: "전체 삭제") { c.engine.unload(); c.playlist.removeAll() },
+                    MenuItem(title: "전체 삭제") { c.clearPlaylist() },
                     MenuItem(title: "나머지 삭제") { c.playlist.crop() },
                     MenuItem(title: "선택 삭제") { c.playlist.removeSelected() }]
         case "SEL":
@@ -158,12 +162,11 @@ final class PlaylistView: BaseView {
         case "LIST":
             return [MenuItem(title: "목록 불러오기") { Menus.loadPlaylist() },
                     MenuItem(title: "목록 저장") { Menus.savePlaylist() },
-                    MenuItem(title: "새 목록") { c.engine.unload(); c.playlist.removeAll() }]
+                    MenuItem(title: "새 목록") { c.clearPlaylist() }]
         default: return []
         }
     }
 
-    private let menuItemH: CGFloat = 13
     private let menuW: CGFloat = 78
 
     private func menuRects(_ menu: String) -> [CGRect] {
@@ -171,6 +174,8 @@ final class PlaylistView: BaseView {
         let list = items(menu)
         let x = menu == "LIST" ? btn.maxX - menuW : btn.minX
         let bottom = btn.maxY
+        // 창을 최소 높이로 줄여도 위쪽 항목이 잘리지 않게 줄 높이를 줄임
+        let menuItemH = min(13, bottom / CGFloat(list.count))
         return list.indices.map { i in
             CGRect(x: x, y: bottom - CGFloat(list.count - i) * menuItemH, width: menuW, height: menuItemH)
         }
@@ -198,6 +203,10 @@ final class PlaylistView: BaseView {
         let r = listRect
         Draw.sunken(r, t, fill: t.listBackground.ns)
         clampScroll()
+        if playlist.currentID != shownCurrentID {
+            shownCurrentID = playlist.currentID
+            if dragRow == nil && scrollDrag == nil { revealCurrent() }
+        }
         NSGraphicsContext.saveGraphicsState()
         NSBezierPath(rect: r.insetBy(dx: 1, dy: 1)).addClip()
         let all = rows
@@ -410,7 +419,7 @@ final class PlaylistView: BaseView {
                 dragRow = range.lowerBound
                 dragMoved = 0
             }
-            anchor = range.lowerBound
+            anchorID = playlist.tracks[range.lowerBound].id
             controller.changed()
             return true
         }
@@ -420,14 +429,14 @@ final class PlaylistView: BaseView {
             controller.playIndex(i)
             return true
         }
-        if e.modifierFlags.contains(.shift), let a = anchor {
+        if e.modifierFlags.contains(.shift), let a = anchorID.flatMap(playlist.index(of:)) {
             playlist.selection = Set((min(a, i)...max(a, i)).map { playlist.tracks[$0].id })
         } else if e.modifierFlags.contains(.command) {
             if playlist.selection.contains(id) { playlist.selection.remove(id) } else { playlist.selection.insert(id) }
-            anchor = i
+            anchorID = id
         } else {
-            if !playlist.selection.contains(id) { playlist.selection = [id] }
-            anchor = i
+            if playlist.selection.contains(id) { clickedID = id } else { playlist.selection = [id] }
+            anchorID = id
             dragRow = i
             dragMoved = 0
         }
@@ -446,6 +455,7 @@ final class PlaylistView: BaseView {
             let target = trackIndex(atY: p.y)
             let want = target - start - dragMoved
             if want != 0 {
+                clickedID = nil
                 dragMoved += playlist.moveSelected(by: want)
                 controller.changed()
             }
@@ -463,8 +473,13 @@ final class PlaylistView: BaseView {
         defer {
             pressedID = nil
             dragRow = nil
+            clickedID = nil
             scrollDrag = nil
             needsDisplay = true
+        }
+        if let id = clickedID, playlist.index(of: id) != nil {
+            playlist.selection = [id]
+            controller.changed()
         }
         guard let id = pressedID, pressedInside else { return }
         let r = (titleButtons + miniTransport.map { ($0.0, $0.2) }).first { $0.0 == id }?.1
@@ -532,7 +547,6 @@ final class PlaylistView: BaseView {
     // MARK: 키보드
 
     override func handleKey(_ e: NSEvent) -> Bool {
-        let cmd = e.modifierFlags.contains(.command)
         switch e.keyCode {
         case 51, 117:  // delete, forward delete
             playlist.removeSelected()
@@ -550,14 +564,12 @@ final class PlaylistView: BaseView {
                 let pos = visible.firstIndex(of: cur) ?? (dir > 0 ? -1 : visible.count)
                 let n = visible[max(0, min(visible.count - 1, pos + dir))]
                 playlist.selection = [playlist.tracks[n].id]
-                anchor = n
+                anchorID = playlist.tracks[n].id
                 controller.hintTrack(n, delay: 0.3)
                 let k = displayRow(ofTrack: n)
                 if CGFloat(k) < scrollRow { scrollRow = CGFloat(k) }
                 if CGFloat(k) >= scrollRow + CGFloat(visibleRows) { scrollRow = CGFloat(k - visibleRows + 1) }
             }
-        case 0 where cmd:  // ⌘A
-            playlist.selectAll()
         default:
             return false
         }
@@ -565,8 +577,14 @@ final class PlaylistView: BaseView {
         return true
     }
 
+    /// 편집 메뉴의 「모두 선택」(⌘A)
+    override func selectAll(_ sender: Any?) {
+        playlist.selectAll()
+        controller.changed()
+    }
+
     /// 현재 곡이 보이게 스크롤
-    func revealCurrent() {
+    private func revealCurrent() {
         guard let c = playlist.currentIndex else { return }
         let i = displayRow(ofTrack: c)
         if CGFloat(i) < scrollRow || CGFloat(i) >= scrollRow + CGFloat(visibleRows) {

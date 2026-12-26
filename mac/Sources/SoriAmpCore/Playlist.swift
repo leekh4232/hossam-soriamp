@@ -66,7 +66,9 @@ public struct Track: Codable, Equatable, Identifiable {
 
 /// 재생목록. 현재 곡과 선택은 위치가 아니라 id로 기억해서 정렬·삭제 뒤에도 유지됨
 public final class Playlist {
-    public private(set) var tracks: [Track] = []
+    public private(set) var tracks: [Track] = [] { didSet { revision += 1 } }
+    /// 목록이 바뀔 때마다 늘어남. 저장할 것이 있는지 볼 때 씀
+    public private(set) var revision = 0
     public var selection: Set<UUID> = []
     public var currentID: UUID? { didSet { if currentID != nil { removedSpot = nil } } }
     /// 재생하던 곡을 지웠을 때 그 앞뒤에 남은 곡. 다음·이전으로 넘어갈 자리를 잃지 않게 함

@@ -37,6 +37,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let bar = Menus.buildMainMenu()
         Menus.attachRefresher(bar)
         NSApp.mainMenu = bar
+        Tools.removeStaleTempDirs()
+        OutputDevice.recover()
         PlayerController.shared.restore()
         WindowManager.shared.setup()
         NowPlaying.shared.setup()
@@ -93,6 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         WindowManager.shared.save()
         StatusItem.shared.remove()
         Downloads.shared.stopForQuit()
+        Tools.shutDown()
         ControlServer.stop()
         // 바꿔 둔 출력 장치 샘플레이트를 원래대로
         OutputDevice.restoreOriginal()

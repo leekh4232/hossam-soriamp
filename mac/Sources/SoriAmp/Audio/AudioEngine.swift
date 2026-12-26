@@ -54,6 +54,8 @@ final class AudioEngine {
     var onStreamStarted: ((_ connectedAt: Date?, _ prepared: Bool) -> Void)?
     /// 재생하려던 스트림이 소리를 하나도 내지 못하고 끝남. 열려던 위치(초)를 함께 넘김
     var onOpenFailed: ((_ message: String, _ position: Double) -> Void)?
+    /// 인터넷 곡이 끝나기 전에 연결이 끊김. 받아 둔 소리를 다 재생한 위치(초)를 넘김
+    var onInterrupted: ((_ position: Double) -> Void)?
 
     /// 출력 장치 샘플레이트를 곡에 맞출지(설정)
     var matchDeviceRate = true
@@ -82,18 +84,25 @@ final class AudioEngine {
         connectGraph(AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 2)!)
         NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine,
                                                queue: .main) { [weak self] _ in self?.handleConfigurationChange() }
-        watchDefaultDevice()
+        watchDevices()
     }
 
     /// 장치를 직접 고정한 뒤에는 시스템 기본 출력이 바뀌어도 엔진이 따라가지 않으므로 따로 지켜봄
-    private func watchDefaultDevice() {
-        var addr = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
-                                              mScope: kAudioObjectPropertyScopeGlobal,
-                                              mElement: kAudioObjectPropertyElementMain)
-        AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &addr, .main) { [weak self] _, _ in
-            guard let self, OutputDevice.selectedUID == nil, OutputDevice.hoggedDevice == nil, self.boundDevice != nil,
-                  self.boundDevice != OutputDevice.defaultDevice else { return }
-            self.rebuildOutput()
+    /// 고른 장치가 빠졌다가 다시 꽂히면 그 장치로 돌아감
+    private func watchDevices() {
+        func watch(_ selector: AudioObjectPropertySelector, _ needsRebuild: @escaping (AudioEngine) -> Bool) {
+            var addr = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal,
+                                                  mElement: kAudioObjectPropertyElementMain)
+            AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &addr, .main) { [weak self] _, _ in
+                if let self, needsRebuild(self) { self.rebuildOutput() }
+            }
+        }
+        watch(kAudioHardwarePropertyDefaultOutputDevice) {
+            OutputDevice.selectedUID == nil && OutputDevice.hoggedDevice == nil && $0.boundDevice != nil
+                && $0.boundDevice != OutputDevice.defaultDevice
+        }
+        watch(kAudioHardwarePropertyDevices) {
+            OutputDevice.selectedUID != nil && $0.boundDevice != OutputDevice.target
         }
     }
 
@@ -126,8 +135,10 @@ final class AudioEngine {
         startEngine()
     }
 
-    private func startEngine() {
-        guard !engine.isRunning else { return }
+    /// 엔진을 켤 수 없으면 false
+    @discardableResult
+    private func startEngine() -> Bool {
+        guard !engine.isRunning else { return true }
         if bindDevice(), let g = graphFormat { connectGraph(g) }
         engine.prepare()
         do {
@@ -135,6 +146,7 @@ final class AudioEngine {
         } catch {
             onError?("오디오 출력 장치를 열 수 없음: \(error.localizedDescription)")
         }
+        return engine.isRunning
     }
 
     /// 고른 출력 장치로 엔진을 연결하고 독점 모드를 맞춤. 장치를 바꿨으면 true. 엔진이 멈춘 상태에서 부름
@@ -172,8 +184,12 @@ final class AudioEngine {
 
     /// 헤드폰 연결 같은 장치 변경 뒤에 엔진을 다시 세우고 같은 위치에서 이어 재생
     private func handleConfigurationChange() {
-        guard Date() > ignoreConfigChangeUntil else { return }
-        rebuild()
+        let wait = ignoreConfigChangeUntil.timeIntervalSinceNow
+        guard wait > 0 else { rebuild(); return }
+        // 스스로 장치를 바꾼 직후의 알림은 넘기되, 그사이 장치가 정말 빠져 엔진이 멈췄으면 다시 세움
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
+            if let self, self.state == .playing, !self.engine.isRunning { self.rebuild() }
+        }
     }
 
     private func rebuild() {
@@ -247,8 +263,13 @@ final class AudioEngine {
     }
 
     func unload() {
-        stop()
         discardPrepared()
+        close()
+    }
+
+    /// 지금 곡을 닫음. 미리 띄워 둔 다음 스트림은 남김
+    func close() {
+        stop()
         file = nil
         streamURL = nil
         duration = 0
@@ -262,7 +283,7 @@ final class AudioEngine {
         guard hasSource else { return }
         switch state {
         case .paused:
-            if streamURL != nil && streamEnded {
+            if streamURL != nil && streamEnded || !engine.isRunning {
                 restart(at: currentTime, play: true)
             } else {
                 player.play()
@@ -317,8 +338,8 @@ final class AudioEngine {
         stream = nil
         nextFile = nil
         player.stop()
-        startEngine()
         position.begin(at: t)
+        guard startEngine() else { state = .stopped; return }
         state = play ? .playing : .paused
 
         if let file {
@@ -330,7 +351,13 @@ final class AudioEngine {
                 return
             }
             segmentFrames = remaining
-            player.scheduleSegment(file, startingFrame: frame, frameCount: AVAudioFrameCount(remaining), at: nil,
+            // 한 번에 예약할 수 있는 길이가 32비트까지라 하루가 넘는 파일은 나누어 예약함
+            var from = frame
+            while file.length - from > Self.maxSegment {
+                player.scheduleSegment(file, startingFrame: from, frameCount: AVAudioFrameCount(Self.maxSegment), at: nil)
+                from += Self.maxSegment
+            }
+            player.scheduleSegment(file, startingFrame: from, frameCount: AVAudioFrameCount(file.length - from), at: nil,
                                    completionCallbackType: .dataPlayedBack) { [weak self] _ in
                 DispatchQueue.main.async { self?.segmentDone(gen) }
             }
@@ -339,6 +366,8 @@ final class AudioEngine {
             startStream(url, at: t, gen: gen, play: play)
         }
     }
+
+    private static let maxSegment: AVAudioFramePosition = 1 << 30
 
     private func startStream(_ url: URL, at t: Double, gen: Int, play: Bool) {
         guard let rate = graphFormat?.sampleRate else { return }
@@ -351,11 +380,29 @@ final class AudioEngine {
         streamEnded = false
         var started = false
         var pending = 0
+        var delivered = 0
         let pendingLock = NSLock()
+
+        // 받아 둔 소리를 다 재생함. 끝까지 받지 못했으면 끊긴 것으로 알림
+        let drained = { [weak self] in
+            guard let self else { return }
+            pendingLock.lock(); let reached = from + Double(delivered) / rate; pendingLock.unlock()
+            if self.isLive {
+                self.onError?("방송 연결이 끊어짐")
+                self.stop()
+            } else if !url.isFileURL, self.duration > 0, self.streamStart + self.duration - reached > 3 {
+                let position = max(0, reached - self.streamStart)
+                self.stop()
+                self.onInterrupted?(position)
+            } else {
+                self.finished(gen)
+            }
+        }
 
         let schedule = { [weak self, weak dec] (buf: AVAudioPCMBuffer, edge: ChapterCut.Edge) in
             guard let self else { return }
-            pendingLock.lock(); pending += 1; pendingLock.unlock()
+            let frames = Int(buf.frameLength)
+            pendingLock.lock(); pending += 1; delivered += frames; pendingLock.unlock()
             if edge == .last {
                 // 챕터가 끝나면 영상이 남았어도 더 받지 않음. 이 조각이 다 재생되면 곡이 끝남
                 DispatchQueue.main.async {
@@ -363,19 +410,12 @@ final class AudioEngine {
                     if self.generation == gen { self.streamEnded = true }
                 }
             }
-            let frames = Int(buf.frameLength)
             self.player.scheduleBuffer(buf, at: nil, options: [], completionCallbackType: .dataPlayedBack) { _ in
                 dec?.bufferPlayed(frames: frames)
                 pendingLock.lock(); pending -= 1; let left = pending; pendingLock.unlock()
                 DispatchQueue.main.async {
                     if edge == .continues { self.chapterDone(gen) }
-                    guard self.generation == gen, self.streamEnded, left == 0 else { return }
-                    if self.isLive {
-                        self.onError?("방송 연결이 끊어짐")
-                        self.stop()
-                    } else {
-                        self.finished(gen)
-                    }
+                    if self.generation == gen, self.streamEnded, left == 0 { drained() }
                 }
             }
             if !started {
@@ -409,11 +449,8 @@ final class AudioEngine {
                         let wasPlaying = self.state == .playing
                         self.stop()
                         if wasPlaying { self.onOpenFailed?(message, t) } else { self.onError?(message) }
-                    } else if self.isLive {
-                        self.onError?("방송 연결이 끊어짐")
-                        self.stop()
                     } else {
-                        self.finished(gen)
+                        drained()
                     }
                 }
             }

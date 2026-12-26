@@ -8,8 +8,10 @@ enum Tools {
 
     static func path(_ name: String) -> String? {
         lock.lock()
-        if let p = cache[name] { lock.unlock(); return p }
+        let known = cache[name]
         lock.unlock()
+        // 찾은 뒤에 지워졌으면 다시 찾음
+        if let known, FileManager.default.isExecutableFile(atPath: known) { return known }
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         let dirs = ["/opt/homebrew/bin", "/usr/local/bin", "\(home)/.local/bin", "\(home)/.pyenv/shims",
                     "\(home)/Library/Python/3.12/bin", "\(home)/Library/Python/3.13/bin", "/usr/bin"]
@@ -60,43 +62,111 @@ enum Tools {
         var stderr: String
     }
 
+    // MARK: 실행
+
+    /// 이 앱이 쓰는 임시 폴더. 끝낼 때 지우고, 갑자기 꺼져 남은 것은 다음에 켤 때 지움
+    static let tempDir = FileManager.default.temporaryDirectory
+        .appendingPathComponent("SoriAmp-\(ProcessInfo.processInfo.processIdentifier)", isDirectory: true)
+
+    static func removeStaleTempDirs() {
+        let fm = FileManager.default
+        for name in (try? fm.contentsOfDirectory(atPath: fm.temporaryDirectory.path)) ?? [] {
+            guard name.hasPrefix("SoriAmp-"), let pid = pid_t(name.dropFirst("SoriAmp-".count)),
+                  kill(pid, 0) != 0, errno == ESRCH else { continue }
+            try? fm.removeItem(at: fm.temporaryDirectory.appendingPathComponent(name))
+        }
+    }
+
+    /// 외부 도구의 환경 변수. scratch는 도구가 끝난 뒤 지울 폴더
+    /// yt-dlp는 임시 폴더에 자신을 풀고 돌아, 도중에 끝내면 그것이 남으므로 실행마다 폴더를 따로 줌
+    static func environment(for path: String) -> (env: [String: String], scratch: URL?) {
+        var env = ProcessInfo.processInfo.environment
+        // 앱이 받은 deno를 yt-dlp가 찾을 수 있게 bin 폴더를 맨 앞에 둠
+        env["PATH"] = ToolUpdater.binDir.path + ":/opt/homebrew/bin:/usr/local/bin:" + (env["PATH"] ?? "/usr/bin:/bin")
+        guard (path as NSString).lastPathComponent == "yt-dlp" else { return (env, nil) }
+        let scratch = tempDir.appendingPathComponent(UUID().uuidString)
+        guard (try? FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)) != nil else { return (env, nil) }
+        env["TMPDIR"] = scratch.path
+        return (env, scratch)
+    }
+
+    private static var running: [ObjectIdentifier: Process] = [:]
+
+    static func track(_ p: Process) {
+        lock.lock(); defer { lock.unlock() }
+        running[ObjectIdentifier(p)] = p
+    }
+
+    static func untrack(_ p: Process) {
+        lock.lock(); defer { lock.unlock() }
+        running[ObjectIdentifier(p)] = nil
+    }
+
+    /// 앱을 끝낼 때: 돌고 있는 외부 도구를 모두 끝내고 임시 폴더를 지움
+    static func shutDown() {
+        lock.lock()
+        let list = Array(running.values)
+        lock.unlock()
+        list.forEach(killTree)
+        try? FileManager.default.removeItem(at: tempDir)
+    }
+
+    /// yt-dlp_macos는 한 파일짜리 실행기라 실제 일은 자식 프로세스가 하고, ffmpeg도 자식으로 띄움
+    /// 부모만 끝내면 자식이 계속 받으므로 자손을 먼저 끝내고 부모를 끝냄
+    static func killTree(_ p: Process) {
+        guard p.isRunning else { return }
+        let root = p.processIdentifier
+        var all: [pid_t] = [root]
+        var queue: [pid_t] = [root]
+        while let pid = queue.popLast() {
+            let r = run("/usr/bin/pgrep", ["-P", String(pid)], timeout: 5)
+            let kids = String(decoding: r.stdout, as: UTF8.self).split(separator: "\n").compactMap { pid_t($0.trimmingCharacters(in: .whitespaces)) }
+            all += kids
+            queue += kids
+        }
+        for pid in all.reversed() { kill(pid, SIGKILL) }
+    }
+
     /// 끝날 때까지 기다림. 메인 스레드에서 부르지 말 것
     static func run(_ path: String, _ args: [String], timeout: TimeInterval) -> Result {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: path)
         p.arguments = args
-        var env = ProcessInfo.processInfo.environment
-        // 앱이 받은 deno를 yt-dlp가 찾을 수 있게 bin 폴더를 맨 앞에 둠
-        env["PATH"] = ToolUpdater.binDir.path + ":/opt/homebrew/bin:/usr/local/bin:" + (env["PATH"] ?? "/usr/bin:/bin")
+        let (env, scratch) = environment(for: path)
         p.environment = env
+        defer { if let scratch { try? FileManager.default.removeItem(at: scratch) } }
         let out = Pipe()
         let err = Pipe()
         p.standardOutput = out
         p.standardError = err
         p.standardInput = FileHandle.nullDevice
-        var outData = Data()
-        var errData = Data()
-        let group = DispatchGroup()
-        group.enter()
-        DispatchQueue.global().async {
-            outData = out.fileHandleForReading.readDataToEndOfFile()
-            group.leave()
-        }
-        group.enter()
-        DispatchQueue.global().async {
-            errData = err.fileHandleForReading.readDataToEndOfFile()
-            group.leave()
+        let read = DispatchGroup()
+        let dataLock = NSLock()
+        var data = [Data(), Data()]
+        for (i, pipe) in [out, err].enumerated() {
+            read.enter()
+            DispatchQueue.global().async {
+                let d = pipe.fileHandleForReading.readDataToEndOfFile()
+                dataLock.lock(); data[i] = d; dataLock.unlock()
+                read.leave()
+            }
         }
         do {
             try p.run()
         } catch {
+            // 쓰는 쪽을 닫아야 위의 읽기가 끝남
+            [out, err].forEach { try? $0.fileHandleForWriting.close() }
             return Result(status: -1, stdout: Data(), stderr: error.localizedDescription)
         }
-        if group.wait(timeout: .now() + timeout) == .timedOut {
-            p.terminate()
-            group.wait()
+        track(p)
+        defer { untrack(p) }
+        if read.wait(timeout: .now() + timeout) == .timedOut {
+            killTree(p)
+            // 떨어져 나간 자손이 출력을 붙잡고 있어도 끝없이 기다리지 않음
+            _ = read.wait(timeout: .now() + 2)
         }
         p.waitUntilExit()
-        return Result(status: p.terminationStatus, stdout: outData, stderr: String(decoding: errData, as: UTF8.self))
+        dataLock.lock(); defer { dataLock.unlock() }
+        return Result(status: p.terminationStatus, stdout: data[0], stderr: String(decoding: data[1], as: UTF8.self))
     }
 }

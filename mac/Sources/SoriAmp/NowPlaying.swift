@@ -15,9 +15,9 @@ final class NowPlaying {
             cmd.isEnabled = true
             cmd.addTarget { _ in f(); return .success }
         }
-        on(cc.playCommand) { if !c.isPlaying { c.play() } }
-        on(cc.pauseCommand) { if c.isPlaying { c.pause() } }
-        on(cc.togglePlayPauseCommand) { c.isPlaying ? c.pause() : c.play() }
+        on(cc.playCommand) { if !c.wantsPlaying { c.play() } }
+        on(cc.pauseCommand) { if c.wantsPlaying { c.pause() } }
+        on(cc.togglePlayPauseCommand) { c.togglePlayPause() }
         on(cc.stopCommand) { c.stop() }
         on(cc.nextTrackCommand) { c.next() }
         on(cc.previousTrackCommand) { c.previous() }
@@ -34,7 +34,7 @@ final class NowPlaying {
     func refresh(force: Bool = false) {
         let c = PlayerController.shared
         let center = MPNowPlayingInfoCenter.default()
-        guard let t = c.currentTrack, c.engine.hasSource else {
+        guard let t = c.currentTrack, c.engine.hasSource || c.isOpening else {
             if lastSignature != "none" {
                 center.nowPlayingInfo = nil
                 center.playbackState = .stopped
@@ -43,7 +43,7 @@ final class NowPlaying {
             return
         }
         let title = t.source == .radio ? (c.streamTitle ?? t.displayTitle) : (t.title ?? t.fileName)
-        let state: MPNowPlayingPlaybackState = c.isPlaying ? .playing : (c.isPaused ? .paused : .stopped)
+        let state: MPNowPlayingPlaybackState = c.wantsPlaying ? .playing : (c.isPaused ? .paused : .stopped)
         let art = c.artwork.map { ObjectIdentifier($0).hashValue } ?? 0
         let sig = "\(t.id)|\(title)|\(t.artist ?? "")|\(state.rawValue)|\(c.duration)|\(art)"
         guard force || sig != lastSignature else { return }

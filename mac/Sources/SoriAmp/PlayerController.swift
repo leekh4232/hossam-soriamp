@@ -104,8 +104,13 @@ final class PlayerController {
     /// 지금 곡의 앨범 아트(없으면 nil)
     private(set) var artwork: NSImage?
     private var artworkToken = 0
-    /// 유튜브·라디오 주소를 확인하는 동안 true
-    private(set) var isResolving = false
+    /// 곡의 주소나 형식을 알아내 여는 동안 true
+    private(set) var isOpening = false
+    /// 여는 중인 곡이 열리면 바로 재생할지. 그동안 누른 일시정지를 기억함
+    private var playWhenOpened = true
+    /// 폴더나 유튜브 목록을 읽고 있는 수
+    private var readingLists = 0
+    var isResolving: Bool { isOpening || readingLists > 0 }
     /// 지금 곡의 가사(없으면 nil)
     private(set) var lyrics: Lyrics?
     private var replayGain = ReplayGain.Values()
@@ -124,8 +129,10 @@ final class PlayerController {
     private var hintFrom = Date.distantPast
     /// 지금 여는 유튜브 곡의 단계별 시간
     private var timing: PlayTiming?
-    /// 주소가 열리지 않아 새로 얻어 다시 여는 곡
+    /// 주소가 열리지 않거나 끊겨 새로 얻어 다시 여는 곡
     private var reopenedID: UUID?
+    /// 지금 곡을 열거나 탐색한 위치(초). 여기서 더 나아가야 제대로 재생되는 것으로 봄
+    private var startedAt: Double = 0
 
     // 취침 타이머
     private(set) var sleepAt: Date?
@@ -145,9 +152,14 @@ final class PlayerController {
 
     var isPlaying: Bool { engine.state == .playing }
     var isPaused: Bool { engine.state == .paused }
+    /// 재생 중이거나 곡이 열리는 대로 재생할 참임
+    var wantsPlaying: Bool { isPlaying || (isOpening && playWhenOpened) }
     var currentTrack: Track? { playlist.currentTrack }
 
+    /// 곡을 새로 열거나 멈출 때마다 늘어남. 늦게 끝난 앞의 열기를 가려냄
     private var resolveToken = 0
+    /// 목록을 비우거나 바꿀 때마다 늘어남. 늦게 읽은 앞의 목록을 가려냄
+    private var listToken = 0
 
     private init() {
         engine.onFinish = { [weak self] in self?.trackFinished() }
@@ -158,6 +170,7 @@ final class PlayerController {
             self?.timing = nil
         }
         engine.onOpenFailed = { [weak self] msg, position in self?.openFailed(msg, at: position) }
+        engine.onInterrupted = { [weak self] position in self?.openFailed("인터넷 연결이 끊어짐", at: position) }
         engine.onStreamTitle = { [weak self] title in
             self?.streamTitle = title
             self?.changed()
@@ -171,8 +184,16 @@ final class PlayerController {
 
     func showFlash(_ text: String, seconds: Double = 1.5) {
         flash = text
-        flashUntil = Date().addingTimeInterval(seconds)
+        // 표시 칸에 다 들어가지 않는 글은 끝까지 흐를 만큼 더 보임
+        let scroll = text.count > 20 ? 2.5 + Double(text.count - 20) * 0.22 : 0
+        flashUntil = Date().addingTimeInterval(max(seconds, scroll))
         changed()
+    }
+
+    /// 키보드와 휠로 볼륨을 조금 바꿈
+    func nudgeVolume(by delta: Double) {
+        volume = max(0, min(1, volume + delta))
+        showFlash("볼륨: \(Int((volume * 100).rounded()))%")
     }
 
     /// 표시할 안내. 시간이 지나면 nil
@@ -226,22 +247,50 @@ final class PlayerController {
     // MARK: 재생
 
     func play() {
-        if engine.hasSource {
-            if isPaused || engine.state == .stopped || isPlaying { engine.play() }
-        } else if let i = playlist.currentIndex ?? (playlist.isEmpty ? nil : 0) {
-            playIndex(i)
+        if isOpening {
+            playWhenOpened = true
+        } else if engine.hasSource {
+            engine.play()
+        } else if !playlist.isEmpty {
+            playIndex(playlist.currentIndex ?? playlist.resumeIndex ?? 0)
             return
         }
         changed()
     }
 
     func pause() {
-        engine.pause()
+        if isOpening {
+            playWhenOpened.toggle()
+            showFlash(playWhenOpened ? "열리면 재생함" : "열리면 멈춘 채로 둠", seconds: 2)
+        } else {
+            engine.pause()
+        }
         changed()
     }
 
+    func togglePlayPause() { wantsPlaying ? pause() : play() }
+
     func stop() {
+        cancelOpening()
         engine.stop()
+        changed()
+    }
+
+    /// 여는 중인 곡과, 실패한 뒤 곧 넘어갈 다음 곡을 취소함
+    private func cancelOpening() {
+        resolveToken += 1
+        guard isOpening else { return }
+        isOpening = false
+        timing = nil
+        flashUntil = .distantPast
+    }
+
+    /// 재생을 멈추고 목록을 비움
+    func clearPlaylist() {
+        cancelOpening()
+        listToken += 1
+        engine.unload()
+        playlist.removeAll()
         changed()
     }
 
@@ -255,18 +304,19 @@ final class PlayerController {
         playIndex(i, kind: "이전")
     }
 
-    /// 재생기의 이전·다음 버튼. 한 번 누르면 곡, 두 번 누르면 앨범을 넘김
+    /// 재생기의 이전·다음 버튼. 한 번 누르면 곡, 두 번 누르면 앨범을 넘기고 더 이어 누르면 앨범을 하나씩 더 넘김
     /// 첫 누름에서 곧바로 곡을 넘겨 반응이 늦지 않게 하고, 두 번째 누름이 오면 첫 누름 전 곡을 기준으로 앨범을 넘김
+    /// 앨범이 하나뿐이면 넘길 앨범이 없으므로 누른 만큼 곡을 넘김
     private var trackBeforeClick: UUID?
 
     func transportButton(next isNext: Bool, clickCount: Int) {
-        if clickCount >= 2 {
-            if let id = trackBeforeClick, playlist.index(of: id) != nil { playlist.currentID = id }
-            isNext ? nextAlbum() : previousAlbum()
-        } else {
+        guard clickCount >= 2, playlist.albums.count > 1 else {
             trackBeforeClick = playlist.currentID
             isNext ? next() : previous()
+            return
         }
+        if clickCount == 2, let id = trackBeforeClick, playlist.index(of: id) != nil { playlist.currentID = id }
+        isNext ? nextAlbum() : previousAlbum()
     }
 
     /// 다음 앨범의 첫 곡으로. 앨범은 폴더로 넣은 곡들이 붙어 있는 묶음
@@ -300,6 +350,7 @@ final class PlayerController {
 
     func seek(to t: Double) {
         engine.seek(to: t)
+        startedAt = currentTime
         // 탐색하면 이어 붙인 다음 곡이 풀리므로 다시 붙일 수 있게 함
         gaplessNext = nil
         gaplessTriedID = nil
@@ -321,7 +372,10 @@ final class PlayerController {
         streamTitle = nil
         resolveToken += 1
         let token = resolveToken
-        engine.stop()
+        isOpening = false
+        startedAt = position
+        // 앞 곡을 닫지 않으면 여는 동안이나 실패한 뒤에 앞 곡이 이 곡의 제목으로 재생됨
+        engine.close()
         trackStarting(track)
 
         if eqAuto, track.url.isFileURL, let p = autoPresets[track.url.path] { apply(p) }
@@ -331,10 +385,11 @@ final class PlayerController {
             do {
                 try engine.loadFile(track.url)
                 setFileFormat(track.url)
+                if position > 0 { engine.seek(to: position) }
                 if autoplay { engine.play() }
             } catch {
                 showFlash("열 수 없는 파일: \(track.url.lastPathComponent)", seconds: 3)
-                skipAfterFailure(from: i)
+                skipAfterFailure()
             }
             changed()
             return
@@ -343,7 +398,8 @@ final class PlayerController {
         let timing = track.source == .youtube && autoplay
             ? PlayTiming(kind: kind, remembered: MediaResolver.cachedYouTube(track.url) != nil) : nil
         self.timing = timing
-        isResolving = true
+        isOpening = true
+        playWhenOpened = autoplay
         changed()
         DispatchQueue.global(qos: .userInitiated).async {
             let result: Result<MediaResolver.StreamInfo, Error>
@@ -354,13 +410,17 @@ final class PlayerController {
             }
             DispatchQueue.main.async {
                 guard token == self.resolveToken else { return }
-                self.isResolving = false
+                self.isOpening = false
+                // 여는 동안 목록에서 지웠으면 재생하지 않음
+                guard self.playlist.index(of: track.id) != nil else { self.changed(); return }
                 switch result {
                 case .success(let info):
                     var t = track
                     if track.source == .youtube, !track.isChapter {
                         t.title = t.title ?? info.title
                         t.artist = t.artist ?? info.artist
+                        // 옛 버전이 저장한 목록에는 "가수 - 제목"이 제목으로 들어 있음
+                        if let a = t.artist, !a.isEmpty, let s = t.title, s.hasPrefix("\(a) - ") { t.title = String(s.dropFirst(a.count + 3)) }
                     }
                     if track.source == .radio, t.title == nil { t.title = info.title }
                     // 챕터는 끝 시각이 있으면 그 구간의 길이, 없으면 영상 끝까지
@@ -374,52 +434,56 @@ final class PlayerController {
                     self.setFormat(kbps: info.bitrateKbps)
                     if position > 0 { self.engine.seek(to: position) }
                     timing?.opened = Date()
-                    if autoplay { self.engine.play() }
+                    if self.playWhenOpened { self.engine.play() }
                 case .failure(let e):
                     timing?.failed("주소 조회")
-                    if track.source == .youtube, !retried {
+                    let offline = DownloadText.isOffline(e.localizedDescription)
+                    if track.source == .youtube, !retried, !offline {
                         // yt-dlp가 오래돼서 막혔을 수 있으므로 최신 버전을 받아 보고 한 번 더 시도함
-                        self.isResolving = true
+                        self.isOpening = true
                         self.showFlash("yt-dlp 업데이트 확인 중…", seconds: 60)
                         ToolUpdater.checkAfterFailure { updated in
                             guard token == self.resolveToken else { return }
-                            self.isResolving = false
+                            self.isOpening = false
+                            // 확인하는 동안 목록이 바뀌었을 수 있어 자리를 다시 찾음
+                            guard let i = self.playlist.index(of: track.id) else { self.changed(); return }
                             if updated {
                                 self.showFlash("yt-dlp를 새 버전으로 바꿔 다시 시도함", seconds: 3)
-                                self.playIndex(i, autoplay: autoplay, retried: true, at: position, kind: "다시")
+                                self.playIndex(i, autoplay: self.playWhenOpened, retried: true, at: position, kind: "다시")
                             } else {
                                 self.showFlash(e.localizedDescription, seconds: 5)
-                                self.skipAfterFailure(from: i)
+                                self.skipAfterFailure()
                             }
                             self.changed()
                         }
                         return
                     }
-                    self.showFlash(e.localizedDescription, seconds: 5)
-                    if track.source != .radio { self.skipAfterFailure(from: i) }
+                    // 인터넷이 끊겼으면 다음 곡도 열리지 않으므로 이 곡에서 멈춰 둠
+                    self.showFlash(offline ? "인터넷에 연결할 수 없음" : e.localizedDescription, seconds: 5)
+                    if track.source != .radio, !offline { self.skipAfterFailure() }
                 }
                 self.changed()
             }
         }
     }
 
-    /// 기억해 둔 유튜브 주소가 만료됐을 수 있으므로 버리고 한 번만 새로 얻어 다시 엶
+    /// 스트림이 열리지 않거나 도중에 끊김. 유튜브는 기억해 둔 주소가 만료됐을 수 있으므로 버리고 그 자리에서 한 번만 다시 엶
     private func openFailed(_ message: String, at position: Double) {
-        guard let i = playlist.currentIndex, playlist.tracks[i].source == .youtube else {
-            showFlash(message, seconds: 5)
-            return
-        }
+        guard let i = playlist.currentIndex else { return }
         let track = playlist.tracks[i]
         timing?.failed("연결")
         timing = nil
-        MediaResolver.forgetYouTube(track.url)
-        if reopenedID == track.id {
+        if track.source == .youtube {
+            MediaResolver.forgetYouTube(track.url)
+            if reopenedID != track.id {
+                reopenedID = track.id
+                playIndex(i, at: position, kind: "다시")
+                return
+            }
             reopenedID = nil
-            showFlash(message, seconds: 5)
-        } else {
-            reopenedID = track.id
-            playIndex(i, at: position, kind: "다시")
         }
+        showFlash(message, seconds: 5)
+        if track.source != .radio { skipAfterFailure() }
     }
 
     /// 새 곡을 열 때마다: 앨범 아트, 가사, 음량 평준화 값, Last.fm 기록 준비
@@ -470,6 +534,11 @@ final class PlayerController {
             queueNextChapter(after: cur)
             return
         }
+        // 처음부터 다시 재생하거나 출력 장치가 바뀌면 이어 붙인 곡이 풀리므로 다시 붙임
+        if gaplessNext != nil, !engine.hasQueuedNext {
+            gaplessNext = nil
+            gaplessTriedID = nil
+        }
         guard gapless, !sleepAfterTrack, isPlaying, let cur = currentTrack, cur.source == .file,
               gaplessTriedID != cur.id, engine.duration > 0, engine.duration - currentTime < 10 else { return }
         gaplessTriedID = cur.id
@@ -496,13 +565,15 @@ final class PlayerController {
 
     /// 이어 붙인 곡이 시작됨. 곡을 새로 열지 않고 표시만 바꿈
     private func gaplessAdvanced() {
-        guard !sleepAfterTrack, let g = gaplessNext, let i = playlist.index(of: g.id) else {
-            // 취침 타이머가 "이 곡 끝나면"이거나 이어 붙인 곡을 목록에서 지웠으면 평소처럼 곡이 끝난 것으로 처리
+        guard !sleepAfterTrack, let g = gaplessNext, let i = playlist.peekNextIndex(shuffle: shuffle, repeat: repeatOn),
+              playlist.tracks[i].id == g.id else {
+            // 취침 타이머가 "이 곡 끝나면"이거나 이어 붙인 뒤에 셔플·반복·순서를 바꿨으면 평소처럼 곡이 끝난 것으로 처리
             engine.stop()
             trackFinished()
             return
         }
         let track = playlist.tracks[i]
+        startedAt = 0
         _ = playlist.nextIndex(shuffle: shuffle, repeat: repeatOn)  // 셔플의 마지막 곡이었으면 새 순서로 바꿈
         playlist.currentIndex = i
         streamTitle = nil
@@ -613,6 +684,7 @@ final class PlayerController {
         prefetchAddress()
         trackListening(dt)
         checkSleep(now)
+        saveChangedPlaylist(now)
     }
 
     // MARK: Last.fm
@@ -661,7 +733,16 @@ final class PlayerController {
     /// 정한 시각이 되면 8초 동안 소리를 줄인 뒤 일시정지하고 볼륨을 되돌림
     private func checkSleep(_ now: Date) {
         guard let at = sleepAt, now >= at else { return }
-        guard isPlaying else { cancelSleep(); changed(); return }
+        guard isPlaying else {
+            // 곡을 여는 중이면 열린 뒤에 재생되지 않게 함
+            if isOpening {
+                stop()
+                showFlash("취침 타이머: 멈춤", seconds: 3)
+            }
+            cancelSleep()
+            changed()
+            return
+        }
         if fadeStart == nil { fadeStart = now }
         let k = now.timeIntervalSince(fadeStart!) / 8
         if k >= 1 {
@@ -694,11 +775,15 @@ final class PlayerController {
 
     /// 열 수 없는 곡은 잠시 뒤 다음 곡으로 넘어감(목록 전체가 실패하면 멈춤)
     private var failureCount = 0
-    private func skipAfterFailure(from i: Int) {
+    private func skipAfterFailure() {
         failureCount += 1
         guard failureCount < playlist.count else { failureCount = 0; return }
+        let token = resolveToken
+        let failed = playlist.currentID
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-            if let n = self.playlist.nextIndex(shuffle: self.shuffle, repeat: self.repeatOn), n != i {
+            // 그사이 다른 곡을 골랐거나 정지를 눌렀으면 그대로 둠
+            guard token == self.resolveToken else { return }
+            if let n = self.playlist.nextIndex(shuffle: self.shuffle, repeat: self.repeatOn), self.playlist.tracks[n].id != failed {
                 self.playIndex(n, kind: "자동")
             } else {
                 self.failureCount = 0
@@ -706,9 +791,9 @@ final class PlayerController {
         }
     }
 
-    /// 재생에 성공하면 실패 횟수를 지움
+    /// 재생에 성공하면 실패 횟수를 지움. 이어서 연 곡은 시작 위치가 0이 아니므로 실제로 나아간 만큼을 봄
     func noteHealthyPlayback() {
-        if isPlaying && currentTime > 1 {
+        if isPlaying && currentTime > startedAt + 3 {
             failureCount = 0
             reopenedID = nil
         }
@@ -716,13 +801,29 @@ final class PlayerController {
 
     // MARK: 재생목록에 넣기
 
+    /// 넣는 순서를 지키면서 화면을 막지 않고 폴더를 훑는 줄
+    private let listQueue = DispatchQueue(label: "SoriAmp.lists", qos: .userInitiated)
+
     /// replace면 목록을 바꾸고 첫 곡을 재생, 아니면 뒤에 붙임
-    func add(_ urls: [URL], replace: Bool, at index: Int? = nil) {
+    /// done은 목록에 넣은 뒤 불리고 넣은 곡 수를 받음. 유튜브 곡은 나중에 따로 들어가므로 세지 않음
+    func add(_ urls: [URL], replace: Bool, at index: Int? = nil, done: ((Int) -> Void)? = nil) {
         let youtube = urls.filter { YouTube.isYouTubeURL($0) }
         let others = urls.filter { !YouTube.isYouTubeURL($0) }
-        let tracks = MetadataLoader.expand(others)
-        insert(tracks, replace: replace, at: index)
-        if !youtube.isEmpty { addYouTube(youtube, replace: replace && tracks.isEmpty) }
+        let token = listToken
+        readingLists += 1
+        listQueue.async {
+            let tracks = MetadataLoader.expand(others)
+            DispatchQueue.main.async {
+                self.readingLists -= 1
+                guard token == self.listToken else { done?(0); self.changed(); return }
+                if tracks.isEmpty, !others.isEmpty { self.showFlash("재생할 수 있는 파일이 없음", seconds: 3) }
+                self.insert(tracks, replace: replace, at: index)
+                if !youtube.isEmpty { self.addYouTube(youtube, replace: replace && tracks.isEmpty) }
+                done?(tracks.count)
+                self.changed()
+            }
+        }
+        changed()
     }
 
     /// start는 넣은 곡 가운데 처음 재생할 위치
@@ -744,25 +845,27 @@ final class PlayerController {
     }
 
     func addYouTube(_ urls: [URL], replace: Bool) {
-        isResolving = true
+        let token = listToken
+        readingLists += 1
         showFlash("유튜브 목록을 읽는 중…", seconds: 30)
         DispatchQueue.global(qos: .userInitiated).async {
             var all: [Track] = []
             var start = 0
             var notes = ""
-            var failure: String?
+            var failures: [String] = []
             for u in urls {
                 do {
                     let r = try MediaResolver.youtubeEntries(u)
                     if all.isEmpty { start = r.start }
                     all += r.tracks
                     notes += r.note
-                } catch { failure = error.localizedDescription }
+                } catch { failures.append(error.localizedDescription) }
             }
             DispatchQueue.main.async {
-                self.isResolving = false
-                if let failure {
-                    self.showFlash(failure, seconds: 5)
+                self.readingLists -= 1
+                guard token == self.listToken else { self.changed(); return }
+                if let failure = failures.first {
+                    self.showFlash(all.isEmpty ? failure : "유튜브 \(all.count)곡 추가 · 주소 \(failures.count)개 실패: \(failure)", seconds: 8)
                 } else {
                     self.showFlash("유튜브 \(all.count)곡 추가" + notes, seconds: notes.isEmpty ? 1.5 : 8)
                 }
@@ -818,12 +921,19 @@ final class PlayerController {
     }
 
     func restore() {
+        // 값을 하나 넣을 때마다 함께 저장되는 것들이 있으므로, 먼저 모두 읽은 뒤에 넣음
+        let savedPreamp = defaults.double(forKey: "preamp")
+        let savedEQOn = defaults.object(forKey: "eqOn") as? Bool ?? true
+        let savedHeadroom = defaults.object(forKey: "eqHeadroom") as? Bool ?? true
+        let savedUserPresets = defaults.data(forKey: "userPresets")
+        let savedAutoPresets = defaults.data(forKey: "autoPresets")
+
         if defaults.object(forKey: "volume") != nil { volume = defaults.double(forKey: "volume") } else { volume = 1 }
         balance = defaults.double(forKey: "balance")
         if let b = defaults.array(forKey: "eqBands") as? [Double], b.count == 10 { eqBands = b }
-        preamp = defaults.double(forKey: "preamp")
-        if defaults.object(forKey: "eqOn") != nil { eqOn = defaults.bool(forKey: "eqOn") }
-        if defaults.object(forKey: "eqHeadroom") != nil { eqHeadroom = defaults.bool(forKey: "eqHeadroom") }
+        preamp = savedPreamp
+        eqOn = savedEQOn
+        eqHeadroom = savedHeadroom
         eqAuto = defaults.bool(forKey: "eqAuto")
         shuffle = defaults.bool(forKey: "shuffle")
         repeatOn = defaults.bool(forKey: "repeat")
@@ -837,28 +947,63 @@ final class PlayerController {
         if defaults.object(forKey: "gapless") != nil { gapless = defaults.bool(forKey: "gapless") }
         replayGainMode = ReplayGain.Mode(rawValue: defaults.string(forKey: "replayGain") ?? "") ?? .off
         if defaults.bool(forKey: "exclusive") { exclusive = true }
-        if let d = defaults.data(forKey: "userPresets"), let p = try? JSONDecoder().decode([EQPreset].self, from: d) {
-            userPresets = p
-        }
-        if let d = defaults.data(forKey: "autoPresets"),
-           let p = try? JSONDecoder().decode([String: EQPreset].self, from: d) {
-            autoPresets = p
-        }
+        if let d = savedUserPresets, let p = try? JSONDecoder().decode([EQPreset].self, from: d) { userPresets = p }
+        if let d = savedAutoPresets, let p = try? JSONDecoder().decode([String: EQPreset].self, from: d) { autoPresets = p }
         theme = ThemeStore.shared.theme(named: defaults.string(forKey: "theme")) ?? .base291
 
-        if let tracks = try? PlaylistFile.read(savedPlaylistURL) {
-            playlist.replaceAll(tracks)
-            loadMetadata(tracks)
-            let idx = defaults.integer(forKey: "currentIndex")
-            if playlist.tracks.indices.contains(idx) { playlist.currentIndex = idx }
-        }
+        restorePlaylist()
         applyEQ()
         changed()
     }
 
+    private func restorePlaylist() {
+        let file = savedPlaylistURL
+        guard FileManager.default.fileExists(atPath: file.path) else { return }
+        do {
+            let tracks = try PlaylistFile.read(file)
+            playlist.replaceAll(tracks)
+            loadMetadata(tracks)
+            playlist.currentIndex = defaults.integer(forKey: "currentIndex")
+        } catch {
+            // 읽지 못한 목록을 빈 목록으로 덮어쓰지 않게 다른 이름으로 옮겨 둠. 옮기지도 못하면 이번에는 저장하지 않음
+            let kept = "읽지 못한 재생목록 \(Int(Date().timeIntervalSince1970)).m3u8"
+            let moved = (try? FileManager.default.moveItem(at: file, to: file.deletingLastPathComponent().appendingPathComponent(kept))) != nil
+            canSavePlaylist = moved
+            showFlash("마지막 재생목록을 읽지 못함" + (moved ? ". \(kept)(으)로 옮겨 둠" : ""), seconds: 10)
+        }
+        savedRevision = playlist.revision
+    }
+
+    private var canSavePlaylist = true
+    private var savedRevision = 0
+    private var savedAt = Date.distantPast
+
+    /// 앱이 갑자기 꺼져도 목록이 남게, 바뀌었으면 5초마다 저장함
+    private func saveChangedPlaylist(_ now: Date) {
+        guard now.timeIntervalSince(savedAt) >= 5 else { return }
+        savedAt = now
+        if playlist.revision != savedRevision { savePlaylist() }
+        saveCurrentIndex()
+    }
+
+    private func savePlaylist() {
+        guard canSavePlaylist else { return }
+        do {
+            try PlaylistFile.write(playlist.tracks, to: savedPlaylistURL)
+            savedRevision = playlist.revision
+        } catch {
+            showFlash("재생목록을 저장하지 못함: \(error.localizedDescription)", seconds: 5)
+        }
+    }
+
+    private func saveCurrentIndex() {
+        let i = playlist.currentIndex ?? playlist.resumeIndex ?? 0
+        if defaults.integer(forKey: "currentIndex") != i { defaults.set(i, forKey: "currentIndex") }
+    }
+
     func save() {
-        try? PlaylistFile.write(playlist.tracks, to: savedPlaylistURL)
-        defaults.set(playlist.currentIndex ?? 0, forKey: "currentIndex")
+        savePlaylist()
+        saveCurrentIndex()
         defaults.set(theme.name, forKey: "theme")
     }
 

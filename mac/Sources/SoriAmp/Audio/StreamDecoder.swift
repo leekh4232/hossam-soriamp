@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import SoriAmpCore
 
 /// ffmpeg로 인터넷 주소(라디오, 유튜브 오디오)를 풀어 32비트 부동소수점 PCM 버퍼로 넘김
 /// 샘플레이트는 원본 그대로 두고(-ar을 쓰지 않음) 채널만 스테레오로 맞춤
@@ -82,7 +83,9 @@ final class StreamDecoder {
         var args = ["-nostdin", "-hide_banner", "-nostats", "-loglevel", "info"]
         if startAt > 0 { args += ["-ss", String(format: "%.3f", startAt)] }
         if !url.isFileURL {
-            args += ["-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "5"]
+            args += ["-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "5",
+                     // 소식 없이 끊긴 연결을 끝없이 기다리지 않게 함(마이크로초)
+                     "-rw_timeout", "15000000"]
         }
         args += ["-i", url.isFileURL ? url.path : url.absoluteString, "-vn", "-ac", "2", "-f", "f32le", "-"]
 
@@ -98,10 +101,17 @@ final class StreamDecoder {
         process = p
 
         var lastError = ""
+        var partial = Data()
         err.fileHandleForReading.readabilityHandler = { [weak self] h in
             let d = h.availableData
             if d.isEmpty { h.readabilityHandler = nil; return }
-            for line in String(decoding: d, as: UTF8.self).components(separatedBy: .newlines) {
+            // 줄이 여러 번에 나뉘어 올 수 있으므로 끝까지 온 줄만 읽음
+            partial.append(d)
+            guard let end = partial.lastIndex(of: 0x0A) else { return }
+            let lines = partial[..<end].split(separator: 0x0A)
+            partial = Data(partial[(end + 1)...])
+            for bytes in lines {
+                let line = TextDecoding.decodeLegacy(Array(bytes))  // CP949로 보내는 방송국이 있음
                 if line.hasPrefix("Input #0"), let self {
                     self.lock.lock()
                     self._connectedAt = Date()

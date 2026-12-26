@@ -156,8 +156,7 @@ class BaseView: NSView {
 
     override func scrollWheel(with e: NSEvent) {
         let d = e.hasPreciseScrollingDeltas ? e.scrollingDeltaY / 200 : e.scrollingDeltaY / 20
-        controller.volume = max(0, min(1, controller.volume + Double(d)))
-        controller.showFlash("볼륨: \(Int((controller.volume * 100).rounded()))%")
+        controller.nudgeVolume(by: Double(d))
     }
 
     // MARK: 파일 끌어 놓기

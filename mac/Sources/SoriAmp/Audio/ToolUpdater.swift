@@ -11,7 +11,11 @@ enum ToolUpdater {
 
     private static let defaults = UserDefaults.standard
     private static let queue = DispatchQueue(label: "SoriAmp.ToolUpdater")
-    private static var running = false
+    /// 확인이 끝나기를 기다리는 쪽(메인 스레드에서만 만짐). 비어 있지 않으면 확인하는 중임
+    private static var waiting: [(Report) -> Void] = []
+    private static let checking = DispatchGroup()
+    /// 실패한 확인까지 친 마지막 시각
+    private static var lastTry = Date.distantPast
     private static let checkInterval: TimeInterval = 24 * 3600
 
     static var autoUpdate: Bool {
@@ -45,16 +49,24 @@ enum ToolUpdater {
     /// 유튜브 재생이 실패했을 때: 10분에 한 번까지만 확인함. 새 버전을 설치했으면 true
     static func checkAfterFailure(done: @escaping (Bool) -> Void) {
         guard autoUpdate else { done(false); return }
-        if let last = lastCheck, Date().timeIntervalSince(last) < 600 { done(false); return }
+        if waiting.isEmpty, Date().timeIntervalSince(max(lastTry, lastCheck ?? .distantPast)) < 600 { done(false); return }
         check { done(!$0.updated.isEmpty) }
     }
 
-    /// 최신 버전을 확인하고 필요하면 설치함. 끝나면 메인 스레드에서 done을 부름
+    /// yt-dlp의 경로. 처음 켜서 아직 받는 중이면 다 받을 때까지 기다림. 메인 스레드에서 부르지 말 것
+    static func ytdlp() -> String? {
+        if let p = Tools.path("yt-dlp") { return p }
+        _ = checking.wait(timeout: .now() + 180)
+        return Tools.path("yt-dlp")
+    }
+
+    /// 최신 버전을 확인하고 필요하면 설치함. 끝나면 메인 스레드에서 done을 부름. 이미 확인 중이면 그 결과를 함께 받음
     static func check(done: @escaping (Report) -> Void) {
+        waiting.append(done)
+        guard waiting.count == 1 else { return }
+        lastTry = Date()
+        checking.enter()
         queue.async {
-            // 이미 확인 중이면 기다리게 하지 않고 바로 돌려줌
-            guard !running else { DispatchQueue.main.async { done(Report()) }; return }
-            running = true
             var report = Report()
             for tool in Tool.allCases {
                 do {
@@ -63,10 +75,15 @@ enum ToolUpdater {
                     report.failures.append("\(tool.rawValue): \(error.localizedDescription)")
                 }
             }
-            defaults.set(Date(), forKey: "tools.lastCheck")
-            running = false
+            // 인터넷이 끊겨 실패한 것을 확인한 것으로 치면 하루 동안 다시 보지 않게 됨
+            if report.failures.isEmpty { defaults.set(Date(), forKey: "tools.lastCheck") }
             if !report.updated.isEmpty { Tools.resetCache() }
-            DispatchQueue.main.async { done(report) }
+            checking.leave()
+            DispatchQueue.main.async {
+                let list = waiting
+                waiting = []
+                list.forEach { $0(report) }
+            }
         }
     }
 

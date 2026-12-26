@@ -89,10 +89,10 @@ enum MediaResolver {
             cacheLock.broadcast()
             cacheLock.unlock()
         }
-        guard let ytdlp = Tools.path("yt-dlp") else { throw Failure.missingTool("yt-dlp") }
+        guard let ytdlp = ToolUpdater.ytdlp() else { throw Failure.missingTool("yt-dlp") }
         // bestaudio: 영상 없이 가장 좋은 오디오(대개 Opus 약 160kbps, 48kHz)
         let r = Tools.run(ytdlp, ["-J", "--no-playlist", "--no-warnings", "-f", "bestaudio/best", key], timeout: 60)
-        guard r.status == 0, let json = try? JSONSerialization.jsonObject(with: r.stdout) as? [String: Any],
+        guard r.status == 0, let json = LooseJSON.object(r.stdout),
               let urlString = json["url"] as? String, let url = URL(string: urlString) else {
             let msg = r.stderr.components(separatedBy: .newlines).first { $0.contains("ERROR") } ?? "유튜브 주소를 열 수 없음"
             throw Failure.failed(msg)
@@ -121,7 +121,7 @@ enum MediaResolver {
     /// 유튜브 재생목록이나 영상 주소를 재생목록 항목으로 바꿈. 영상 하나를 열 때 챕터가 있으면 챕터마다 한 곡
     /// start는 처음 재생할 위치(재생목록 안의 영상 주소면 그 영상), note는 빠진 영상 안내(없으면 빈 글)
     static func youtubeEntries(_ page: URL) throws -> (tracks: [Track], start: Int, note: String) {
-        guard let ytdlp = Tools.path("yt-dlp") else { throw Failure.missingTool("yt-dlp") }
+        guard let ytdlp = ToolUpdater.ytdlp() else { throw Failure.missingTool("yt-dlp") }
         if YouTube.isPlaylistURL(page) {
             let address = page.absoluteString
             let r = Tools.run(ytdlp, ["--flat-playlist", "-J", "--no-warnings"] + DownloadText.mixLimitArgs(address)
@@ -153,7 +153,7 @@ enum MediaResolver {
         let r = Tools.run(ffprobe, ["-v", "error", "-select_streams", "a:0",
                                     "-show_entries", "stream=sample_rate,channels:format=duration,bit_rate",
                                     "-of", "json", url.path], timeout: 20)
-        guard r.status == 0, let json = try? JSONSerialization.jsonObject(with: r.stdout) as? [String: Any],
+        guard r.status == 0, let json = LooseJSON.object(r.stdout),
               let stream = (json["streams"] as? [[String: Any]])?.first,
               let rate = Double(stream["sample_rate"] as? String ?? "") else {
             throw Failure.failed("파일 형식을 읽을 수 없음")
@@ -169,17 +169,19 @@ enum MediaResolver {
         var url = address
         let ext = url.pathExtension.lowercased()
         if PlaylistFile.extensions.contains(ext) {
-            let data = try Data(contentsOf: url)
-            let list = PlaylistFile.parse(TextDecoding.decodeFile(data), base: url.deletingLastPathComponent(),
-                                          format: PlaylistFormat(url: url))
-            guard let first = list.first else { throw Failure.failed("방송 목록이 비어 있음") }
-            url = first.url
+            let text = TextDecoding.decodeFile(try Data(contentsOf: url))
+            // HLS 방송의 m3u8은 짧은 조각의 목록이라 주소를 그대로 ffmpeg에 넘겨야 이어서 재생됨
+            if !text.contains("#EXT-X-") {
+                let list = PlaylistFile.parse(text, base: url.deletingLastPathComponent(), format: PlaylistFormat(url: url))
+                guard let first = list.first else { throw Failure.failed("방송 목록이 비어 있음") }
+                url = first.url
+            }
         }
         guard let ffprobe = Tools.path("ffprobe") else { throw Failure.missingTool("ffmpeg") }
         let r = Tools.run(ffprobe, ["-v", "error", "-select_streams", "a:0",
                                     "-show_entries", "stream=sample_rate,channels,bit_rate:format_tags=icy-name,icy-br",
                                     "-of", "json", url.absoluteString], timeout: 20)
-        guard r.status == 0, let json = try? JSONSerialization.jsonObject(with: r.stdout) as? [String: Any],
+        guard r.status == 0, let json = LooseJSON.object(r.stdout),
               let stream = (json["streams"] as? [[String: Any]])?.first,
               let rate = Double(stream["sample_rate"] as? String ?? "") else {
             throw Failure.failed("방송에 연결할 수 없음")
@@ -199,7 +201,8 @@ enum MetadataLoader {
     static let ffmpegOnly: Set<String> = ["ogg", "opus", "wma", "ape", "wv"]
 
     static func load(_ track: Track) -> Track {
-        guard track.url.isFileURL else { return track }
+        // 외장 디스크를 잠시 뺀 경우처럼 파일이 없으면 저장해 둔 정보를 그대로 둠
+        guard track.url.isFileURL, FileManager.default.fileExists(atPath: track.url.path) else { return track }
         var t = track
         let ext = t.url.pathExtension.lowercased()
         if ext == "mp3", let tag = ID3.read(url: t.url) {
@@ -221,7 +224,7 @@ enum MetadataLoader {
         } else if let ffprobe = Tools.path("ffprobe") {
             let r = Tools.run(ffprobe, ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", t.url.path],
                               timeout: 10)
-            t.duration = Double(String(decoding: r.stdout, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
+            t.duration = Double(String(decoding: r.stdout, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)) ?? t.duration
         }
         return t
     }

@@ -34,25 +34,8 @@ final class RunContext {
         lock.unlock()
         // pgrep을 부르므로 화면 스레드를 막지 않게 뒤에서 끝냄
         DispatchQueue.global(qos: .userInitiated).async {
-            for p in list { Self.killTree(p) }
+            for p in list { Tools.killTree(p) }
         }
-    }
-
-    /// yt-dlp_macos는 한 파일짜리 실행기라 실제 일은 자식 프로세스가 하고, ffmpeg도 자식으로 띄움
-    /// 부모만 끝내면 자식이 계속 받으므로 자손을 먼저 끝내고 부모를 끝냄
-    static func killTree(_ p: Process) {
-        guard p.isRunning else { return }
-        let root = p.processIdentifier
-        var all: [pid_t] = []
-        var queue: [pid_t] = [root]
-        while let pid = queue.popLast() {
-            let r = Tools.run("/usr/bin/pgrep", ["-P", String(pid)], timeout: 5)
-            let kids = String(decoding: r.stdout, as: UTF8.self).split(separator: "\n").compactMap { pid_t($0.trimmingCharacters(in: .whitespaces)) }
-            all += kids
-            queue += kids
-        }
-        for pid in all.reversed() { kill(pid, SIGKILL) }
-        kill(root, SIGKILL)
     }
 
     func track(_ p: Process) {
@@ -61,7 +44,7 @@ final class RunContext {
         let stop = cancelled
         lock.unlock()
         // 시작 직후에 중지를 누른 경우
-        if stop { Self.killTree(p) }
+        if stop { Tools.killTree(p) }
     }
 
     func untrack(_ p: Process) {
@@ -84,7 +67,7 @@ enum Engine {
     // MARK: 도구
 
     static func ytdlp() throws -> String {
-        guard let p = Tools.path("yt-dlp") else { throw DownloadError("yt-dlp가 없음. 환경설정 > 업데이트에서 [지금 확인]을 누르면 받음") }
+        guard let p = ToolUpdater.ytdlp() else { throw DownloadError("yt-dlp가 없음. 환경설정 > 업데이트에서 [지금 확인]을 누르면 받음") }
         return p
     }
 
@@ -118,10 +101,9 @@ enum Engine {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: exe)
         p.arguments = args
-        var env = ProcessInfo.processInfo.environment
-        // Tools.run과 같게: 앱이 받은 deno를 yt-dlp가 찾을 수 있게 bin 폴더를 맨 앞에 둠
-        env["PATH"] = ToolUpdater.binDir.path + ":/opt/homebrew/bin:/usr/local/bin:" + (env["PATH"] ?? "/usr/bin:/bin")
+        let (env, scratch) = Tools.environment(for: exe)
         p.environment = env
+        defer { if let scratch { try? fm.removeItem(at: scratch) } }
         let outPipe = Pipe()
         let errPipe = Pipe()
         p.standardOutput = outPipe
@@ -162,6 +144,8 @@ enum Engine {
         } catch {
             throw DownloadError("\((exe as NSString).lastPathComponent)를 실행하지 못함: \(error.localizedDescription)")
         }
+        Tools.track(p)
+        defer { Tools.untrack(p) }
         ctx?.track(p)
         pump(outPipe.fileHandleForReading, true)
         pump(errPipe.fileHandleForReading, false)
@@ -201,10 +185,7 @@ enum Engine {
 
     // MARK: 유튜브 정보
 
-    static func json(_ text: String) -> [String: Any]? {
-        guard let d = text.data(using: .utf8) else { return nil }
-        return (try? JSONSerialization.jsonObject(with: d)) as? [String: Any]
-    }
+    static func json(_ text: String) -> [String: Any]? { LooseJSON.object(Data(text.utf8)) }
 
     private static func str(_ d: [String: Any]?, _ k: String) -> String? {
         guard let v = d?[k], !(v is NSNull) else { return nil }

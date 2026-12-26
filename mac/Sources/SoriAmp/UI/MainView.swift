@@ -67,6 +67,7 @@ final class MainView: BaseView {
 
     private var dragValue: Double?   // 끄는 동안의 슬라이더 값
     private var marqueeOffset: CGFloat = 0
+    private var flashFrames = 0
     private var lastMarqueeText = ""
     private var bars = [Float](repeating: 0, count: 19)
     private var peaks = [Float](repeating: 0, count: 19)
@@ -115,14 +116,18 @@ final class MainView: BaseView {
         }
     }
 
+    /// 앨범 아트 모드에서 보여 줄 커버. 커버가 없는 곡은 보통 배치로 그림
+    private var shownArt: NSImage? { controller.visMode == .artwork ? controller.artwork : nil }
+
     private func drawLCD(_ t: Theme) {
         Draw.sunken(L.lcd, t, fill: t.display.ns)
         // 앨범 아트 모드: 왼쪽에 커버, 오른쪽에 상태·시간·작은 스펙트럼
-        let art = controller.visMode == .artwork ? controller.artwork : nil
+        let art = shownArt
         if let art { Draw.image(art, in: L.art) }
         let status = art == nil ? L.status : L.artStatus
         let timeRect = art == nil ? L.time : L.artTime
-        let timeSize: CGFloat = art == nil ? 14.5 : 10
+        // 커버 옆은 좁아서 100분이 넘으면 글자를 줄임
+        let timeSize: CGFloat = art == nil ? 14.5 : (controller.duration >= 6000 ? 8.5 : 10)
         // 재생 상태 아이콘
         let c = t.displayText.ns
         if controller.isResolving {
@@ -230,8 +235,15 @@ final class MainView: BaseView {
         if text != lastMarqueeText {
             lastMarqueeText = text
             marqueeOffset = 0
+            flashFrames = 0
         }
-        if w > r.width && controller.scrollTitle && controller.activeFlash == nil {
+        if w > r.width && controller.activeFlash != nil {
+            // 긴 안내는 1초 멈췄다가 끝까지 한 번 흐름. 시간은 showFlash가 글 길이에 맞춰 늘려 둠
+            flashFrames += 1
+            if flashFrames > 30 { marqueeOffset = min(w - r.width, marqueeOffset + 1.2) }
+            Draw.text(text, in: CGRect(x: r.minX - marqueeOffset, y: r.minY, width: w + 2, height: r.height), size: size,
+                      color: t.displayText.ns, weight: .medium)
+        } else if w > r.width && controller.scrollTitle {
             let gap: CGFloat = 30
             marqueeOffset += 0.6
             if marqueeOffset > w + gap { marqueeOffset = 0 }
@@ -361,7 +373,9 @@ final class MainView: BaseView {
             a.append(("clutter\(i)", CGRect(x: L.clutter.minX, y: L.clutter.minY + 1 + CGFloat(i) * 8.2, width: 8, height: 8)))
         }
         a += L.transport.map { ($0.0, $0.2) }
-        a += [("time", L.time), ("vis", L.vis), ("volume", L.volume), ("balance", L.balance), ("seek", L.seek),
+        // 앨범 아트 모드에서는 시간이 오른쪽에 작게 나오고 나머지는 커버와 작은 스펙트럼임
+        a += shownArt == nil ? [("time", L.time), ("vis", L.vis)] : [("time", L.artTime), ("vis", L.lcd)]
+        a += [("volume", L.volume), ("balance", L.balance), ("seek", L.seek),
               ("eqbtn", L.eqButton), ("plbtn", L.plButton), ("shuffle", L.shuffle), ("repeat", L.repeatButton),
               ("logo", L.logo)]
         return a

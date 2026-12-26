@@ -39,7 +39,7 @@ enum TrackExtras {
         guard let ffprobe = Tools.path("ffprobe") else { return nil }
         let r = Tools.run(ffprobe, ["-v", "error", "-show_entries", "format_tags:stream_tags", "-of", "json", url.path],
                           timeout: 10)
-        guard r.status == 0, let json = try? JSONSerialization.jsonObject(with: r.stdout) as? [String: Any] else { return nil }
+        guard r.status == 0, let json = LooseJSON.object(r.stdout) else { return nil }
         var tags: [String: String] = [:]
         for s in (json["streams"] as? [[String: Any]]) ?? [] {
             for (k, v) in (s["tags"] as? [String: Any]) ?? [:] { if let v = v as? String { tags[k] = v } }

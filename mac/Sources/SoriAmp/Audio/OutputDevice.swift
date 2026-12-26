@@ -4,6 +4,25 @@ import Foundation
 /// 출력 장치 고르기, 샘플레이트 조절, 독점 모드
 /// 장치 샘플레이트를 곡과 같게 맞추면 macOS가 중간에서 리샘플링하지 않아 원음이 그대로 나감
 enum OutputDevice {
+    private static let defaults = UserDefaults.standard
+
+    /// 갑자기 꺼져 되돌리지 못한 샘플레이트와 기본 출력을 다음에 켤 때 되돌림
+    static func recover() {
+        if let uid = defaults.string(forKey: "restore.rateDevice"), let dev = device(uid) {
+            write(defaults.double(forKey: "restore.rate"), to: dev)
+        }
+        if let uid = defaults.string(forKey: "restore.output"), let dev = device(uid) {
+            setSystemDevice(kAudioHardwarePropertyDefaultOutputDevice, dev)
+        }
+        if let uid = defaults.string(forKey: "restore.system"), let dev = device(uid) {
+            setSystemDevice(kAudioHardwarePropertyDefaultSystemOutputDevice, dev)
+        }
+        ["restore.rateDevice", "restore.rate", "restore.output", "restore.system"].forEach(defaults.removeObject(forKey:))
+    }
+
+    private static func device(_ uid: String) -> AudioDeviceID? { all.first { $0.uid == uid }?.id }
+    private static func uid(_ id: AudioDeviceID?) -> String? { id.flatMap { string($0, kAudioDevicePropertyDeviceUID) } }
+
     /// 앱이 처음 바꾸기 전의 값. 종료할 때 되돌림
     private(set) static var originalRate: Double?
     private static var originalDevice: AudioDeviceID?
@@ -16,15 +35,24 @@ enum OutputDevice {
 
     /// 고른 장치의 UID. nil이면 시스템 기본 출력을 따라감
     static var selectedUID: String? {
-        get { UserDefaults.standard.string(forKey: "outputDeviceUID") }
-        set { UserDefaults.standard.set(newValue, forKey: "outputDeviceUID") }
+        get { defaults.string(forKey: "outputDeviceUID") }
+        set {
+            defaults.set(newValue, forKey: "outputDeviceUID")
+            defaults.set(all.first { $0.uid == newValue }?.name, forKey: "outputDeviceName")
+        }
+    }
+
+    /// 고른 장치가 빠져 있으면 그 장치의 이름
+    static var missingName: String? {
+        guard let uid = selectedUID, device(uid) == nil else { return nil }
+        return defaults.string(forKey: "outputDeviceName") ?? "고른 장치"
     }
 
     /// 실제로 소리를 낼 장치. 고른 장치가 빠져 있으면 시스템 기본 출력
     /// 독점 중에는 그 장치를 계속 씀. 장치를 독점하면 macOS가 다른 앱용 기본 출력을 딴 장치로 옮기는데,
     /// 그 변경을 따라가면 독점한 장치를 놓고 새 장치를 독점하는 일이 끝없이 되풀이됨
     static var target: AudioDeviceID? {
-        if let uid = selectedUID, let d = all.first(where: { $0.uid == uid }) { return d.id }
+        if let uid = selectedUID, let d = device(uid) { return d }
         if let h = hoggedDevice, all.contains(where: { $0.id == h }) { return h }
         return defaultDevice
     }
@@ -95,6 +123,8 @@ enum OutputDevice {
         if defaultsBeforeHog == nil {
             defaultsBeforeHog = (systemDevice(kAudioHardwarePropertyDefaultOutputDevice),
                                  systemDevice(kAudioHardwarePropertyDefaultSystemOutputDevice))
+            defaults.set(uid(defaultsBeforeHog?.output), forKey: "restore.output")
+            defaults.set(uid(defaultsBeforeHog?.system), forKey: "restore.system")
         }
         var pid = getpid()
         var addr = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyHogMode,
@@ -122,6 +152,8 @@ enum OutputDevice {
         }
         guard let before = defaultsBeforeHog else { return }
         defaultsBeforeHog = nil
+        defaults.removeObject(forKey: "restore.output")
+        defaults.removeObject(forKey: "restore.system")
         let present = Set(all.map(\.id))
         if let d = before.output, present.contains(d) { setSystemDevice(kAudioHardwarePropertyDefaultOutputDevice, d) }
         if let d = before.system, present.contains(d) { setSystemDevice(kAudioHardwarePropertyDefaultSystemOutputDevice, d) }
@@ -181,6 +213,8 @@ enum OutputDevice {
             restoreOriginal()
             originalRate = currentRate
             originalDevice = dev
+            defaults.set(originalRate, forKey: "restore.rate")
+            defaults.set(uid(dev), forKey: "restore.rateDevice")
         }
         return write(rate, to: dev)
     }
@@ -209,7 +243,12 @@ enum OutputDevice {
 
     /// 앱이 바꿔 둔 장치 샘플레이트를 원래대로 돌려놓음. 장치가 빠졌으면 아무것도 하지 않음
     static func restoreOriginal() {
-        defer { originalRate = nil; originalDevice = nil }
+        defer {
+            originalRate = nil
+            originalDevice = nil
+            defaults.removeObject(forKey: "restore.rate")
+            defaults.removeObject(forKey: "restore.rateDevice")
+        }
         guard let r = originalRate, let dev = originalDevice, all.contains(where: { $0.id == dev }) else { return }
         if abs(rate(of: dev) - r) >= 0.5 { write(r, to: dev) }
     }

@@ -627,6 +627,11 @@ public enum DownloadText {
          "Dropbox·백신 등이 잡고 있을 수 있습니다. 잠시 뒤 다시 받아 주세요"),
     ]
 
+    private static let offline = Rx(#"nodename nor servname|Name or service not known|Failed to resolve|getaddrinfo failed|Network is unreachable|No route to host|network connection was lost|appears to be offline"#, ignoreCase: true)
+
+    /// 영상이 아니라 인터넷 연결 때문에 실패했는지
+    public static func isOffline(_ message: String) -> Bool { offline.isMatch(message) }
+
     /// 엔진 오류를 짧은 설명과 도움말로
     public static func friendly(_ message: String?) -> (short: String, hint: String) {
         let message = message ?? ""

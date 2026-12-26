@@ -81,7 +81,7 @@ enum Menus {
         return [
             title,
             .separator(),
-            c.isPlaying ? ActionItem("일시정지") { c.pause() } : ActionItem("재생") { c.play() },
+            c.wantsPlaying ? ActionItem("일시정지") { c.pause() } : ActionItem("재생") { c.play() },
             ActionItem("정지") { c.stop() },
             ActionItem("이전 곡") { c.previous() },
             ActionItem("다음 곡") { c.next() },
@@ -244,7 +244,10 @@ enum Menus {
     // MARK: 파일 대화상자
 
     static let audioTypes: [UTType] = MetadataLoader.audioExtensions.compactMap { UTType(filenameExtension: $0) }
-        + PlaylistFile.extensions.compactMap { UTType(filenameExtension: $0) }
+        + playlistTypes
+
+    /// 저장 창의 기본 형식이 되도록 m3u8을 맨 앞에 둠
+    private static let playlistTypes = ["m3u8", "m3u", "pls"].compactMap { UTType(filenameExtension: $0) }
 
     static func openFiles(replace: Bool) {
         let p = NSOpenPanel()
@@ -270,7 +273,7 @@ enum Menus {
 
     static func loadPlaylist() {
         let p = NSOpenPanel()
-        p.allowedContentTypes = PlaylistFile.extensions.compactMap { UTType(filenameExtension: $0) }
+        p.allowedContentTypes = playlistTypes
         NSApp.activate(ignoringOtherApps: true)
         guard p.runModal() == .OK, let url = p.url else { return }
         c.add([url], replace: true)
@@ -279,7 +282,7 @@ enum Menus {
     static func savePlaylist() {
         let p = NSSavePanel()
         p.nameFieldStringValue = "재생목록.m3u8"
-        p.allowedContentTypes = PlaylistFile.extensions.compactMap { UTType(filenameExtension: $0) }
+        p.allowedContentTypes = playlistTypes
         p.message = "확장자를 .pls로 쓰면 PLS 형식으로 저장함"
         NSApp.activate(ignoringOtherApps: true)
         guard p.runModal() == .OK, let url = p.url else { return }
@@ -308,7 +311,12 @@ enum Menus {
         let p = NSOpenPanel()
         p.allowedContentTypes = [UTType(filenameExtension: "eqf"), UTType(filenameExtension: "q1")].compactMap { $0 }
         NSApp.activate(ignoringOtherApps: true)
-        guard p.runModal() == .OK, let url = p.url, let data = try? Data(contentsOf: url) else { return }
+        guard p.runModal() == .OK, let url = p.url else { return }
+        let data: Data
+        do { data = try Data(contentsOf: url) } catch {
+            alert("읽지 못함", error.localizedDescription)
+            return
+        }
         let presets = EQFFile.parse(data)
         guard let first = presets.first else {
             alert("읽지 못함", "Winamp EQ 파일 형식이 아님")
@@ -321,11 +329,16 @@ enum Menus {
     static func exportEQF() {
         let p = NSSavePanel()
         p.nameFieldStringValue = "SoriAmp.eqf"
+        p.allowedContentTypes = [UTType(filenameExtension: "eqf")].compactMap { $0 }
         NSApp.activate(ignoringOtherApps: true)
         guard p.runModal() == .OK, let url = p.url else { return }
         var preset = c.currentPreset
         preset.name = url.deletingPathExtension().lastPathComponent
-        try? EQFFile.serialize([preset]).write(to: url)
+        do {
+            try EQFFile.serialize([preset]).write(to: url, options: .atomic)
+        } catch {
+            alert("저장하지 못함", error.localizedDescription)
+        }
     }
 
     // MARK: 알림
@@ -480,9 +493,9 @@ enum KeyCommands {
         switch e.keyCode {
         case 123: c.seek(by: -5); return true      // ←
         case 124: c.seek(by: 5); return true       // →
-        case 126: c.volume = min(1, c.volume + 0.02); c.showFlash("볼륨: \(Int(c.volume * 100))%"); return true
-        case 125: c.volume = max(0, c.volume - 0.02); c.showFlash("볼륨: \(Int(c.volume * 100))%"); return true
-        case 49: c.isPlaying ? c.pause() : c.play(); return true  // space
+        case 126: c.nudgeVolume(by: 0.02); return true  // ↑
+        case 125: c.nudgeVolume(by: -0.02); return true  // ↓
+        case 49: c.togglePlayPause(); return true  // space
         default: break
         }
         switch letter {
