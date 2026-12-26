@@ -31,11 +31,15 @@ namespace SoriAmp
         {
             var c = context;
             if (c == null) { a(); return; }
-            c.Post(_ =>
+            try
             {
-                try { a(); }
-                catch (Exception e) { System.Diagnostics.Debug.WriteLine(e); }
-            }, null);
+                c.Post(_ =>
+                {
+                    try { a(); }
+                    catch (Exception e) { ErrorLog.Write("화면", e); }
+                }, null);
+            }
+            catch (InvalidOperationException) { }  // 앱이 끝나는 중이라 화면 스레드가 이미 없음
         }
     }
 }

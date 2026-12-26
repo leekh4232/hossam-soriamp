@@ -8,6 +8,7 @@ using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Threading.Tasks;
 using SoriAmp.Audio;
 using SoriAmp.Core;
 
@@ -28,9 +29,14 @@ namespace SoriAmp.Download
 
         public void Cancel()
         {
-            Cancelled = true;
+            Process[] running;
             lock (procs)
-                foreach (var p in procs) KillTree(p);
+            {
+                Cancelled = true;
+                running = procs.ToArray();
+            }
+            // taskkill을 기다리므로 화면 스레드를 막지 않게 뒤에서 끝냄
+            foreach (var p in running) Task.Run(() => KillTree(p));
         }
 
         /// yt-dlp.exe는 한 파일짜리 실행기라 실제 일은 자식 프로세스가 함. 부모만 끝내면 자식이 계속 받으므로 트리째 끝냄
@@ -46,7 +52,17 @@ namespace SoriAmp.Download
             try { if (!p.HasExited) p.Kill(); } catch { }
         }
 
-        public void Track(Process p) { lock (procs) procs.Add(p); }
+        public void Track(Process p)
+        {
+            bool stop;
+            lock (procs)
+            {
+                procs.Add(p);
+                stop = Cancelled;
+            }
+            if (stop) KillTree(p);  // 시작 직후에 중지를 누른 경우
+        }
+
         public void Untrack(Process p) { lock (procs) procs.Remove(p); }
 
         public void Check()
@@ -77,12 +93,13 @@ namespace SoriAmp.Download
             return a;
         }
 
-        /// 외부 프로그램을 돌리며 표준 출력·오류의 줄을 넘김. 중지하면 바로 끝냄
-        static (int Status, string Stdout, string Stderr) Run(string exe, IEnumerable<string> args, RunContext ctx, Action<string> onLine = null)
+        /// 외부 프로그램을 돌리며 표준 출력·오류의 줄을 넘김. 중지하면 바로 끝냄. temp가 있으면 그 폴더를 임시 폴더로 쓰게 함
+        static (int Status, string Stdout, string Stderr) Run(string exe, IEnumerable<string> args, RunContext ctx, Action<string> onLine = null, string temp = null)
         {
             ctx?.Check();
             var psi = Tools.StartInfo(exe, args);
             psi.StandardOutputEncoding = Encoding.UTF8;
+            if (temp != null) psi.EnvironmentVariables["TEMP"] = psi.EnvironmentVariables["TMP"] = temp;
             var stdout = new StringBuilder();
             var stderr = new StringBuilder();
             using (var p = new Process { StartInfo = psi })
@@ -250,7 +267,7 @@ namespace SoriAmp.Download
                     double done = ParseD(p.ElementAtOrDefault(1)), total = ParseD(p.ElementAtOrDefault(2));
                     if (total <= 0) total = ParseD(p.ElementAtOrDefault(3));
                     if (total > 0) progress($"다운로드 {Math.Min(100, (int)(done / total * 100))}%");
-                });
+                }, work);  // yt-dlp.exe는 임시 폴더에 자신을 풀고 돎. 중간에 끝내면 그것이 남으므로 작업 폴더에 풀어 함께 지워지게 함
                 string path = r.Stdout.Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.Length > 0 && !l.StartsWith("SADL ") && File.Exists(l));
                 if (r.Status == 0 && path != null)
                 {
@@ -398,7 +415,9 @@ namespace SoriAmp.Download
 
         static void DeleteDir(string d)
         {
-            try { if (Directory.Exists(d)) Directory.Delete(d, true); } catch { }
+            // 막 끝낸 프로그램이 파일을 놓을 때까지 잠깐 못 지울 수 있음
+            for (int i = 0; i < 20 && Directory.Exists(d); i++)
+                try { Directory.Delete(d, true); } catch { Thread.Sleep(100); }
         }
 
         // MARK: 항목 하나

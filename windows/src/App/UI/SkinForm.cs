@@ -69,7 +69,7 @@ namespace SoriAmp.UI
         {
             Draw.Begin(e.Graphics, Scale_);
             try { DrawContent(); }
-            catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex); }
+            catch (Exception ex) { ErrorLog.Write("그리기", ex); }
             Draw.G = null;
         }
 

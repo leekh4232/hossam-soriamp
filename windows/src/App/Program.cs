@@ -27,6 +27,7 @@ namespace SoriAmp
         [STAThread]
         static void Main(string[] argv)
         {
+            AppDomain.CurrentDomain.UnhandledException += (s, e) => ErrorLog.Write("꺼짐", e.ExceptionObject as Exception);
             // AI 에이전트용 MCP 서버: 화면 없이 표준 입출력으로 돌고, 실행 중인 앱에 명령을 넘김
             if (argv.Length > 0 && argv[0] == "mcp")
             {
@@ -48,7 +49,7 @@ namespace SoriAmp
             SetProcessDPIAware();
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.ThreadException += (s, e) => Debug.WriteLine(e.Exception);
+            Application.ThreadException += (s, e) => ErrorLog.Write("화면", e.Exception);
             try { AppIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
 
             AppUpdater.CleanupOldFiles();
@@ -129,6 +130,8 @@ namespace SoriAmp
             OutputDevice.RestoreOriginal();
             OutputDevice.ReleaseHog();
             Settings.Save();
+            // 오래 걸릴 수 있어 설정을 다 저장한 뒤에 함
+            Download.Downloads.Shared.StopForQuit();
             ipc?.DestroyHandle();
         }
 

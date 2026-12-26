@@ -32,6 +32,8 @@ namespace SoriAmp.Download
 
         readonly List<string> log = new List<string>();
         readonly SemaphoreSlim fetchSlots = new SemaphoreSlim(3);
+        /// 지금 받는 스레드. 임시 폴더와 반쪽 파일까지 치우고 끝남
+        Thread worker;
 
         /// 마지막으로 넣은 주소에서 재생목록을 어떻게 처리했는지(받기 창 알림 띠와 MCP가 보여 줌)
         public List<string> Notices { get; } = new List<string>();
@@ -297,7 +299,7 @@ namespace SoriAmp.Download
             Current = run;
             CleanupFolder = null;
             Log($"받기 시작: {targets.Count}개 · 저장 방식 {Options.Save} · {Options.OutDir}");
-            var thread = new Thread(() =>
+            worker = new Thread(() =>
             {
                 JobResult result;
                 try { result = run.Run(); }
@@ -308,7 +310,7 @@ namespace SoriAmp.Download
                 }
                 UIThread.Post(() => Done(run, result));
             }) { IsBackground = true, Name = "download" };
-            thread.Start();
+            worker.Start();
             Notify();
             return new List<string>();
         }
@@ -329,6 +331,14 @@ namespace SoriAmp.Download
             Log("[중지] 진행 중인 작업을 멈춥니다…");
             Current.Ctx.Cancel();
             Notify();
+        }
+
+        /// 앱을 끝낼 때: 바로 끝내면 yt-dlp·ffmpeg와 임시 폴더가 남으므로 정리가 끝날 때까지 잠깐 기다림
+        public void StopForQuit()
+        {
+            if (!Running) return;
+            Stop();
+            worker.Join(5000);
         }
 
         void Done(JobRunner run, JobResult result)

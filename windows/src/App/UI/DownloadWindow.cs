@@ -586,15 +586,8 @@ namespace SoriAmp.UI
 
         void LoadOptions()
         {
+            ShowOptions();
             binding = true;
-            var o = d.Options;
-            mergeName.Text = o.MergeName;
-            albumName.Text = o.AlbumName;
-            albumTarget.Selected = o.AlbumExisting ? 1 : 0;
-            albumDir.Text = o.AlbumDir;
-            outDir.Text = o.OutDir;
-            jobs.Selected = Math.Max(1, Math.Min(8, o.Jobs)) - 1;
-            cookies.Selected = Math.Max(0, Array.FindIndex(CookieBrowsers, c => c.Key == o.Cookies));
             addToPlaylist.Checked = d.AddToPlaylist;
             agentAuto.Checked = d.AgentAuto;
             var have = AgentCleanup.Installed();
@@ -602,8 +595,23 @@ namespace SoriAmp.UI
             foreach (var a in AgentCleanup.Agents) agent.Items.Add(have.Contains(a.Key) ? a.Name : a.Name + " (설치 안 됨)");
             agent.Selected = Math.Max(0, Array.FindIndex(AgentCleanup.Agents, a => a.Key == d.Agent));
             binding = false;
-            if (o.AlbumExisting && Directory.Exists(o.AlbumDir)) FillAlbumPositions(o.AlbumDir);
             RefreshSaveTab();
+        }
+
+        /// 받기 설정을 칸에 보임. 창이 열려 있는 동안 MCP가 바꾼 것도 보이게 목록이 바뀔 때마다 부름
+        void ShowOptions()
+        {
+            binding = true;
+            var o = d.Options;
+            bool otherAlbum = albumDir.Text != o.AlbumDir;
+            mergeName.Text = o.MergeName;
+            albumName.Text = o.AlbumName;
+            albumDir.Text = o.AlbumDir;
+            outDir.Text = o.OutDir;
+            jobs.Selected = Math.Max(1, Math.Min(8, o.Jobs)) - 1;
+            cookies.Selected = Math.Max(0, Array.FindIndex(CookieBrowsers, c => c.Key == o.Cookies));
+            binding = false;
+            if (otherAlbum && o.AlbumExisting && Directory.Exists(o.AlbumDir)) FillAlbumPositions(o.AlbumDir);
         }
 
         void RefreshSaveTab()
@@ -806,6 +814,7 @@ namespace SoriAmp.UI
             if (IsDisposed) return;
             SyncRows();
             RefreshProgress();
+            ShowOptions();
             RefreshSaveTab();
             string notices = string.Join("\n", d.Notices);
             if (notices != shownNotices)

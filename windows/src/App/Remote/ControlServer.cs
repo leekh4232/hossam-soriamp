@@ -318,6 +318,7 @@ namespace SoriAmp.Remote
                 if (!start || ready.Count == 0)
                 {
                     report["started"] = false;
+                    D.Notify();  // 바꾼 저장 설정이 열려 있는 받기 창에도 보이게
                     return (object)report;
                 }
                 // 이번 항목만 받음: 다른 항목은 체크를 풀어 둠
