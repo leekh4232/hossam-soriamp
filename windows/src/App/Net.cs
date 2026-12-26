@@ -4,6 +4,7 @@ using System.IO;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
+using SoriAmp.Core;
 
 namespace SoriAmp
 {
@@ -26,6 +27,34 @@ namespace SoriAmp
         }
 
         public static byte[] Download(string url, int timeoutSeconds = 300) => Request(url, null, null, timeoutSeconds);
+
+        /// 저장소의 최신 릴리스. 올린 릴리스가 없으면 null
+        public static ReleasePage LatestRelease(string repo)
+        {
+            var req = (HttpWebRequest)WebRequest.Create($"https://github.com/{repo}/releases/latest");
+            req.Method = "HEAD";
+            req.UserAgent = UserAgent;
+            req.Timeout = 60000;
+            try
+            {
+                using (var resp = req.GetResponse())
+                    return ReleasePage.TryRead(resp.ResponseUri.AbsoluteUri, out var page) ? page : throw new AppException("최신 버전을 알아낼 수 없음");
+            }
+            catch (WebException e)
+            {
+                throw e.Response is HttpWebResponse r ? Refused(r) : new AppException(e.Message);
+            }
+        }
+
+        /// 릴리스에 올린 파일. 그 파일이 없으면 null
+        public static byte[] ReleaseFile(ReleasePage page, string name)
+        {
+            try { return Request(page.Asset(name), null, null, 300, github: true); }
+            catch (AppException e) when (e.Status == 404) { return null; }
+        }
+
+        static AppException Refused(HttpWebResponse r) =>
+            new AppException(GitHubRefusal.Text((int)r.StatusCode, DateTimeOffset.Now, name => r.Headers[name]), (int)r.StatusCode);
 
         public static byte[] Request(string url, string method, byte[] body, int timeoutSeconds, string contentType = null, bool github = false)
         {
@@ -54,7 +83,7 @@ namespace SoriAmp
             catch (WebException e) when (e.Response is HttpWebResponse r)
             {
                 // GitHub도 거절할 때 JSON을 보내므로 본문을 정상 응답으로 읽지 않게 먼저 가려냄
-                if (github) throw new AppException(Core.GitHubRefusal.Text((int)r.StatusCode, DateTimeOffset.Now, name => r.Headers[name]), (int)r.StatusCode);
+                if (github) throw Refused(r);
                 // Last.fm은 오류도 본문(JSON)에 담아 4xx로 보내므로 본문을 돌려줌
                 if (r.ContentType != null && r.ContentType.Contains("json"))
                 {
@@ -76,7 +105,7 @@ namespace SoriAmp
         /// GitHub 릴리스 정보
         public static Dictionary<string, object> Json(string url)
         {
-            var obj = Settings.Json().DeserializeObject(Encoding.UTF8.GetString(Request(url, null, null, 60, github: true))) as Dictionary<string, object>;
+            var obj = Settings.Json().DeserializeObject(Encoding.UTF8.GetString(Request(url, null, null, 20, github: true))) as Dictionary<string, object>;
             if (obj == null) throw new AppException("릴리스 정보를 읽을 수 없음");
             return obj;
         }

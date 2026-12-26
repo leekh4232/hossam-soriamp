@@ -47,6 +47,7 @@ namespace SoriAmp.Tests
                 // GitHubRefusalTests
                 ("조회_한도를_넘으면_까닭과_다시_할_시각을_알림", 조회_한도를_넘으면_까닭과_다시_할_시각을_알림),
                 ("한도가_아닌_거절은_한도라고_하지_않음", 한도가_아닌_거절은_한도라고_하지_않음),
+                ("끝_주소에서_최신_릴리스를_읽음", 끝_주소에서_최신_릴리스를_읽음),
                 // ThemeTests
                 ("내장테마_10개_시각화색_24개", 내장테마_10개_시각화색_24개),
                 ("pledit와_viscolor로_테마만들기", pledit와_viscolor로_테마만들기),
@@ -471,6 +472,17 @@ namespace SoriAmp.Tests
             Check(!Refusal(403).Contains("한도"), "한도가 아닌 403");
             Check(Refusal(503).Contains("GitHub 서버에 문제"), "503");
             Eq("서버 응답 404", Refusal(404));
+        }
+
+        static void 끝_주소에서_최신_릴리스를_읽음()
+        {
+            Check(ReleasePage.TryRead("https://github.com/new/name/releases/tag/v1.2.3%2B4?a=b", out var page), "태그 주소");
+            Eq("v1.2.3+4", page.Tag);
+            Eq("https://github.com/new/name/releases/tag/v1.2.3%2B4", page.Address);
+            Eq("https://github.com/new/name/releases/download/v1.2.3%2B4/a.zip", page.Asset("a.zip"));
+            Check(ReleasePage.TryRead("https://github.com/a/b/releases", out page) && page == null, "릴리스가 없음");
+            foreach (string s in new[] { "https://github.com/a/b/releases/latest", "https://github.com/a/b/releases/tag/", "https://github.com/login", "https://example.com/a/b/releases/tag/v1", "" })
+                Check(!ReleasePage.TryRead(s, out _), "알 수 없음 " + s);
         }
 
         // ThemeTests

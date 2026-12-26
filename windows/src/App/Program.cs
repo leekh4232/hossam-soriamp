@@ -53,6 +53,7 @@ namespace SoriAmp
             try { AppIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
 
             AppUpdater.CleanupOldFiles();
+            Tools.CleanupLeftovers();
             AppFonts.Register();
             OutputDevice.Recover();
             PlayerController.Shared.Restore();

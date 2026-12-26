@@ -596,7 +596,7 @@ namespace SoriAmp.UI
         readonly ComboBox devicePopup = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 320 };
         readonly ComboBox gainPopup = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 200 };
         readonly TrackBar falloff = new TrackBar { Minimum = 0, Maximum = 100, TickStyle = TickStyle.None, Width = 200 };
-        readonly Label toolsLabel = Lbl("", secondary: true);
+        readonly Label toolsLabel = Help("");
         readonly Label ffmpegLabel = Lbl("", secondary: true);
         List<string> deviceIds = new List<string>();
         readonly List<Action> refreshers = new List<Action>();
@@ -657,8 +657,8 @@ namespace SoriAmp.UI
 
             Tab("Last.fm", LastFMViews());
 
-            var checkNow = Btn("지금 확인", null);
-            checkNow.Click += (s, e) => CheckTools(checkNow);
+            Button checkNow = null;
+            checkNow = Btn("지금 확인", () => CheckTools(checkNow));
             Tab("업데이트",
                 Check("Hossam SoriAmp 새 버전 자동 확인 (권장)", () => AppUpdater.AutoCheck, v => AppUpdater.AutoCheck = v),
                 Help($"하루 한 번 GitHub 릴리스를 확인하고, 새 버전이 있으면 설치할지 물어봄. 지금 버전 {AppUpdater.CurrentVersion}"),
@@ -666,7 +666,7 @@ namespace SoriAmp.UI
                 new Label { BorderStyle = BorderStyle.Fixed3D, Height = 2, Width = 560, Margin = new Padding(3, 10, 3, 10) },
                 Check("yt-dlp·deno 자동 업데이트 (권장)", () => ToolUpdater.AutoUpdate, v => ToolUpdater.AutoUpdate = v),
                 Help("유튜브 재생에 쓰는 도구. 하루 한 번 GitHub에서 최신 버전을 받아 %APPDATA%\\SoriAmp\\bin에 둠. 유튜브 재생이 막히면 바로 확인함. 받은 파일은 체크섬이 맞을 때만 설치함"),
-                Row(checkNow, toolsLabel),
+                checkNow, toolsLabel,
                 ffmpegLabel);
 
             Controls.Add(tabs);

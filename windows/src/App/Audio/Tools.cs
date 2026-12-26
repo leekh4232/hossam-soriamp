@@ -150,7 +150,7 @@ namespace SoriAmp.Audio
         {
             // yt-dlp.exe는 임시 폴더에 자신을 풀고 돎. 중간에 끝내면 그것이 남으므로 따로 만든 폴더에 풀어 함께 지움
             string own = temp == null && Path.GetFileNameWithoutExtension(psi.FileName).StartsWith("yt-dlp", StringComparison.OrdinalIgnoreCase)
-                ? NewWork("soriamp_run_") : null;
+                ? NewWork(RunPrefix) : null;
             temp = temp ?? own;
             if (temp != null) psi.EnvironmentVariables["TEMP"] = psi.EnvironmentVariables["TMP"] = temp;
             using (var p = new Process { StartInfo = psi })
@@ -200,6 +200,15 @@ namespace SoriAmp.Audio
             try { if (!p.HasExited) p.Kill(); } catch { }
         }
 
+        public const string RunPrefix = "soriamp_run_";
+
+        /// 앞서 갑자기 꺼졌거나 다른 프로그램이 잡고 있어 지우지 못한 실행용 임시 폴더를 치움. 앱을 켤 때 한 번 부름
+        public static void CleanupLeftovers()
+        {
+            var left = Directory.GetDirectories(Path.GetTempPath(), RunPrefix + "*");
+            Task.Run(() => { foreach (var d in left) DeleteDir(d); });
+        }
+
         public static string NewWork(string prefix)
         {
             string d = Path.Combine(Path.GetTempPath(), prefix + Guid.NewGuid().ToString("N").Substring(0, 8));
@@ -209,8 +218,8 @@ namespace SoriAmp.Audio
 
         public static void DeleteDir(string d)
         {
-            // 막 끝낸 프로그램이 파일을 놓을 때까지 잠깐 못 지울 수 있음
-            for (int i = 0; i < 20 && Directory.Exists(d); i++)
+            // 막 끝낸 프로그램이나 백신이 파일을 놓을 때까지 잠깐 못 지울 수 있음
+            for (int i = 0; i < 50 && Directory.Exists(d); i++)
                 try { Directory.Delete(d, true); } catch { Thread.Sleep(100); }
         }
 

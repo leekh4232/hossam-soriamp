@@ -1,10 +1,10 @@
 using System;
-using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Reflection;
+using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 using SoriAmp.Core;
@@ -42,7 +42,8 @@ namespace SoriAmp
 
         sealed class Release
         {
-            public string Version, Notes, Zip, Sum, ZipName;
+            public ReleasePage Page;
+            public string Version, Notes, Sums, ZipName;
         }
 
         /// 앱을 켤 때: 하루 한 번만 확인함. 새 버전이 없으면 아무것도 안 띄움
@@ -72,7 +73,7 @@ namespace SoriAmp
             {
                 Release r = null;
                 Exception error = null;
-                try { r = LatestRelease(); } catch (Exception e) { error = e; }
+                try { r = NewerRelease(); } catch (Exception e) { error = e; }
                 UIThread.Post(() =>
                 {
                     userInitiated = tellResult;
@@ -83,46 +84,40 @@ namespace SoriAmp
                     {
                         if (userInitiated) Menus.Alert("업데이트를 확인할 수 없음", error.Message);
                     }
-                    else if (r != null && AppVersion.IsNewer(r.Version, CurrentVersion)) Offer(r);
+                    else if (r != null) Offer(r);
                     else if (userInitiated) Menus.Alert("최신 버전입니다", "Hossam SoriAmp " + CurrentVersion);
                 });
             });
         }
 
-        static Release LatestRelease()
+        /// 지금보다 새 버전. 없으면 null
+        static Release NewerRelease()
         {
-            Dictionary<string, object> j;
+            var page = Net.LatestRelease(Repo);
+            if (page == null || !AppVersion.IsNewer(page.Tag, CurrentVersion)) return null;
+            string version = page.Tag.TrimStart('v', 'V'), zip = $"Hossam-SoriAmp-Windows-{version}.zip";
+            // 두 판을 따로 올리므로 Windows판이 아직 없을 수 있음
+            var sums = Net.ReleaseFile(page, zip + ".sha256");
+            if (sums == null) return null;
+            return new Release { Page = page, Version = version, Notes = Notes(page), Sums = Encoding.UTF8.GetString(sums), ZipName = zip };
+        }
+
+        /// 바뀐 점. 조회 한도에 막히는 등 읽지 못해도 업데이트는 할 수 있게 주소로 대신함
+        static string Notes(ReleasePage page)
+        {
             try
             {
-                j = Net.Json($"https://api.github.com/repos/{Repo}/releases/latest");
+                var j = Net.Json($"https://api.github.com/repos/{Repo}/releases/tags/{Uri.EscapeDataString(page.Tag)}");
+                if (j.TryGetValue("body", out object b) && b is string s && s.Trim().Length > 0) return s;
             }
-            catch (AppException e) when (e.Status == 404)
-            {
-                return null;  // 아직 올린 릴리스가 없음
-            }
-            if (!(j.TryGetValue("tag_name", out object tagObj) && tagObj is string tag)) return null;
-            var assets = (j.TryGetValue("assets", out object a) ? a as System.Collections.IEnumerable : null)?
-                .OfType<Dictionary<string, object>>().ToList() ?? new List<Dictionary<string, object>>();
-            // 같은 릴리스에 Mac판(Hossam-SoriAmp-<버전>.zip)도 올라가므로 Windows 이름만 고름
-            Dictionary<string, object> Find(string suffix) => assets.FirstOrDefault(x =>
-                x.TryGetValue("name", out object n) && n is string s && s.Contains("Windows") && s.EndsWith(suffix, StringComparison.OrdinalIgnoreCase));
-            var zip = Find(".zip");
-            var sum = Find(".zip.sha256");
-            if (zip == null || sum == null) return null;
-            return new Release
-            {
-                Version = tag,
-                Notes = j.TryGetValue("body", out object b) ? b as string ?? "" : "",
-                Zip = zip["browser_download_url"] as string,
-                Sum = sum["browser_download_url"] as string,
-                ZipName = zip["name"] as string,
-            };
+            catch { }
+            return "바뀐 점은 아래 주소에서 볼 수 있습니다\n" + page.Address;
         }
 
         static void Offer(Release r)
         {
             string notes = r.Notes.Length > 600 ? r.Notes.Substring(0, 600) + "…" : r.Notes;
-            string text = $"Hossam SoriAmp 새 버전 {r.Version.TrimStart('v', 'V')}\n지금 쓰는 버전: {CurrentVersion}\n\n{notes}";
+            string text = $"Hossam SoriAmp 새 버전 {r.Version}\n지금 쓰는 버전: {CurrentVersion}\n\n{notes}";
             if (!Menus.Confirm("Hossam SoriAmp 업데이트", text, "업데이트 후 다시 실행함")) return;
             installing = true;
             PlayerController.Shared.ShowFlash("새 버전 내려받는 중…", 120);
@@ -148,13 +143,11 @@ namespace SoriAmp
         /// 도중에 실패하면 옮긴 파일을 모두 되돌려 지금 앱이 그대로 켜지게 함
         static void Install(Release r)
         {
-            string sums = System.Text.Encoding.UTF8.GetString(Net.Download(r.Sum, 60));
-            string expected = Checksum.Expected(sums, r.ZipName) ?? throw new AppException("체크섬을 찾을 수 없음");
-            byte[] data = Net.Download(r.Zip);
+            string expected = Checksum.Expected(r.Sums, r.ZipName) ?? throw new AppException("체크섬을 찾을 수 없음");
+            byte[] data = Net.ReleaseFile(r.Page, r.ZipName) ?? throw new AppException(r.ZipName + " 파일이 릴리스에 없음");
             if (Net.Sha256(data) != expected) throw new AppException("체크섬이 맞지 않아 설치하지 않음");
 
-            string work = Path.Combine(Path.GetTempPath(), "SoriAmp-update-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(work);
+            string work = Audio.Tools.NewWork(Audio.Tools.RunPrefix);
             var moves = new FileMoves();
             try
             {
@@ -190,7 +183,7 @@ namespace SoriAmp
             }
             finally
             {
-                try { Directory.Delete(work, true); } catch { }
+                Audio.Tools.DeleteDir(work);
             }
         }
 

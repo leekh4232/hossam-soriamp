@@ -270,8 +270,12 @@ namespace SoriAmp.UI
                 int height = Math.Min(Height + lack, area.Height);
                 if (height > Height)
                 {
+                    // 배치 중에 바뀐 크기로는 다시 배치하지 않으므로 커진 만큼 여기서 더함
+                    int before = ClientSize.Height;
                     SetBounds(Left, Math.Max(area.Top, Math.Min(Top, area.Bottom - height)), Width, height);
-                    return;
+                    int grown = ClientSize.Height - before;
+                    bottomCard.Top += grown;
+                    midH += grown;
                 }
             }
             midH = Math.Max(0, midH);
