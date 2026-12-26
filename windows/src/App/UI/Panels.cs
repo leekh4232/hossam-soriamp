@@ -10,6 +10,7 @@ using System.Threading;
 using System.Windows.Forms;
 using SoriAmp.Audio;
 using SoriAmp.Core;
+using SoriAmp.UI.Tube;
 
 namespace SoriAmp.UI
 {
@@ -308,20 +309,21 @@ namespace SoriAmp.UI
 
         List<Station> stations = Presets;
         readonly ListView table = new ListView { View = View.Details, FullRowSelect = true, MultiSelect = false, HideSelection = false, Dock = DockStyle.Fill };
-        readonly TextBox search = new TextBox { Width = 380 };
+        readonly TextBox search = new TextBox { Width = TK.Px(380) };
         readonly CheckBox koreaOnly = new CheckBox { Text = "한국 방송만", AutoSize = true, Margin = new Padding(10, 5, 3, 3) };
         readonly Label status = Lbl("", secondary: true);
         int searchToken;
 
         public static new void Show() => Present("radio", () => new RadioPanel());
 
-        RadioPanel() : base("라디오 찾기", 760, 500)
+        // 보조 창은 배율에 따라 저절로 커지지 않아 크기에 직접 곱함
+        RadioPanel() : base("라디오 찾기", TK.Px(760), TK.Px(500))
         {
             search.SetCue("방송 이름 또는 장르(jazz, kpop, classical…)");
             search.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; RunSearch(); } };
             koreaOnly.CheckedChanged += (s, e) => RunSearch();
             foreach (var (title, w) in new[] { ("방송", 300), ("장르", 180), ("나라", 50), ("형식", 60), ("kbps", 60) })
-                table.Columns.Add(title, w);
+                table.Columns.Add(title, TK.Px(w));
             table.DoubleClick += (s, e) => AddSelected();
             status.Text = "음질이 높은 방송부터 보여 줌. 두 번 누르면 재생목록에 추가";
             var top = Row(search, Btn("찾기", RunSearch), koreaOnly);
