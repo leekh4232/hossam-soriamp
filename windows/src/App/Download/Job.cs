@@ -299,11 +299,17 @@ namespace SoriAmp.Download
                 }
                 catch (Exception e)
                 {
-                    log($"앨범 폴더에 넣지 못했습니다. 받은 곡은 {album.Stage}에 있습니다: {e.Message}");
+                    var kept = album.KeepIn(Options.OutDir);
+                    int n = kept.Values.Sum(f => f.Count);
+                    string error = n > 0 ? $"앨범에 넣지 못해 받은 곡 {n}개를 저장 폴더에 따로 둠: {e.Message}"
+                        : $"앨범을 마무리하지 못함. 받은 곡은 {album.Stage}에 있음: {e.Message}";
+                    log(error);
+                    result.Saved.AddRange(kept.Values.SelectMany(f => f));
+                    foreach (var p in kept) Items[p.Key].Saved = p.Value;
                     foreach (var it in received)
                     {
                         it.State = ItemState.Failed;
-                        result.Failed.Add((it.Name, e.Message));
+                        result.Failed.Add((it.Name, error));
                     }
                 }
             }

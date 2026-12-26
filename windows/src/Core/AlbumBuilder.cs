@@ -143,6 +143,25 @@ namespace SoriAmp.Core
             return parts.ToDictionary(p => p.Key, p => p.Value.Select(f => files.IndexOf(f)).Where(i => i >= 0).Select(i => targets[i]).ToList());
         }
 
+        /// Finish가 실패한 뒤 받은 곡을 저장 폴더로 옮겨 남김. 항목 번호마다 옮긴 경로를 돌려줌
+        public Dictionary<int, List<string>> KeepIn(string outdir)
+        {
+            var kept = new Dictionary<int, List<string>>();
+            foreach (var p in parts)
+                foreach (var f in p.Value.Where(File.Exists))
+                {
+                    // 임시 이름 "_new 000.001 - 제목.mp3"에서 제목만 남김
+                    string name = Path.GetFileNameWithoutExtension(f);
+                    string bas = Path.Combine(outdir, name.Substring(name.IndexOf(" - ", StringComparison.Ordinal) + 3)), to = bas + ".mp3";
+                    for (int n = 2; File.Exists(to); n++) to = $"{bas} ({n}).mp3";
+                    try { File.Move(f, to); } catch { continue; }
+                    if (!kept.TryGetValue(p.Key, out var list)) kept[p.Key] = list = new List<string>();
+                    list.Add(to);
+                }
+            if (!Directory.EnumerateFiles(Stage).Any()) try { Directory.Delete(Stage, true); } catch { }
+            return kept;
+        }
+
         /// 모두 옮기거나 하나도 옮기지 않음. 서로의 이름을 덮지 않게 임시 이름을 거침
         static void MoveAll(List<string> files, List<string> targets)
         {

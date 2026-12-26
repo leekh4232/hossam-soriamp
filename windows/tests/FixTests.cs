@@ -111,6 +111,23 @@ namespace SoriAmp.Tests
             });
         }
 
+        static void 앨범에_전혀_넣지_못하면_새_곡을_저장_폴더에_남김()
+        {
+            InTempDir(dir =>
+            {
+                File.WriteAllText(Path.Combine(dir, "새 곡.mp3"), "다른 파일");
+                var album = new AlbumBuilder("모음", dir);
+                Song(album.Stage, Path.GetFileName(album.NextPath("새 곡", 3)), "새 곡", "B");
+                File.WriteAllText(album.Folder, "폴더를 만들 수 없게 함");
+                bool failed = false;
+                try { album.Finish(_ => { }); } catch (IOException) { failed = true; }
+                Check(failed, "넣지 못함");
+                Seq(new[] { Path.Combine(dir, "새 곡 (2).mp3") }, album.KeepIn(dir)[3]);
+                Eq("새 곡", ID3.Read(Path.Combine(dir, "새 곡 (2).mp3")).Title);
+                Check(!Directory.Exists(album.Stage), "임시 폴더 정리");
+            });
+        }
+
         static void 같은_곡_판정은_좁게()
         {
             TagInfo T(string title, string artist) => new TagInfo { Title = title, Artist = artist };

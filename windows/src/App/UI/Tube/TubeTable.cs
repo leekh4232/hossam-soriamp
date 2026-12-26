@@ -37,17 +37,22 @@ namespace SoriAmp.UI.Tube
         int BarW => TK.Px(10);
         int Max => Math.Max(0, items.Count * RowH - (Height - HeadH));
 
-        // 칸 너비: 체크 36 · 제목(나머지) · 길이 70 · 형식 58 · 챕터 104 · 상태 220
-        static readonly int[] Fixed = { 36, 0, 70, 58, 104, 220 };
+        /// 칸 너비: 체크 36 · 제목(나머지) · 길이 70 · 형식 58 · 챕터 104 · 상태 220
+        /// 좁으면 제목 칸을 220만큼 남기고 상태 칸을 먼저 줄임. 그래도 모자라면 챕터 칸을 뺌(고르면 오른쪽에 나옴)
+        int[] Widths()
+        {
+            var w = new[] { 36, 0, 70, 58, 104, 220 }.Select(v => TK.Px(v)).ToArray();
+            int rest = Width - BarW - w[0] - w[2] - w[3] - TK.Px(220), least = TK.Px(130);
+            if (rest < w[4] + least) w[4] = 0;
+            w[5] = Math.Max(least, Math.Min(w[5], rest - w[4]));
+            w[1] = Math.Max(TK.Px(120), Width - BarW - w.Sum());
+            return w;
+        }
 
         Rectangle Col(int c, int y, int h)
         {
-            int total = Width - BarW;
-            int fixedSum = Fixed.Sum(v => TK.Px(v));
-            int titleW = Math.Max(TK.Px(120), total - fixedSum);
-            int x = 0;
-            for (int i = 0; i < c; i++) x += i == 1 ? titleW : TK.Px(Fixed[i]);
-            return new Rectangle(x, y, c == 1 ? titleW : TK.Px(Fixed[c]), h);
+            var w = Widths();
+            return new Rectangle(w.Take(c).Sum(), y, w[c], h);
         }
 
         public IReadOnlyList<DownloadItem> Items => items;
@@ -120,6 +125,7 @@ namespace SoriAmp.UI.Tube
             for (int c = 1; c < names.Length; c++)
             {
                 var r = Col(c, 0, HeadH);
+                if (r.Width == 0) continue;
                 r.X += TK.Px(c == 1 ? 8 : 6);
                 TK.Text(g, names[c], head, r, P.Sub, TK.Line);
             }
@@ -194,6 +200,7 @@ namespace SoriAmp.UI.Tube
             void cell(int c, string text)
             {
                 var r = Col(c, y, RowH);
+                if (r.Width == 0) return;
                 r.X += TK.Px(6);
                 r.Width -= TK.Px(8);
                 TK.Text(g, text, body, r, P.Text, TK.Line);

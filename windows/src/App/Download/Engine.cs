@@ -653,7 +653,7 @@ namespace SoriAmp.Download
                 {
                     // 원본 음성을 한 번만 인코딩(mp3를 다시 mp3로 만들지 않음)
                     var flt = new StringBuilder();
-                    for (int i = 0; i < n; i++) flt.Append($"[{i}:a]aresample=48000:resampler=soxr:precision=28,aformat=channel_layouts=stereo[a{i}];");
+                    for (int i = 0; i < n; i++) flt.Append($"[{i}:a]aresample=48000:filter_size=128:cutoff=0.98,aformat=channel_layouts=stereo[a{i}];");
                     for (int i = 0; i < n; i++) flt.Append($"[a{i}]");
                     flt.Append($"concat=n={n}:v=0:a=1[a]");
                     var first = items[0];
@@ -690,7 +690,7 @@ namespace SoriAmp.Download
                 var fl = new StringBuilder();
                 for (int i = 0; i < n; i++)
                     fl.Append($"[{i}:v]scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={fps},format=yuv420p[v{i}];" +
-                              $"[{i}:a]aresample=48000:resampler=soxr:precision=28,aformat=channel_layouts=stereo[a{i}];");
+                              $"[{i}:a]aresample=48000:filter_size=128:cutoff=0.98,aformat=channel_layouts=stereo[a{i}];");
                 for (int i = 0; i < n; i++) fl.Append($"[v{i}][a{i}]");
                 fl.Append($"concat=n={n}:v=1:a=1[v][a]");
                 RunFfmpeg(inputs.Concat(new[] { "-i", meta, "-filter_complex", fl.ToString(), "-map", "[v]", "-map", "[a]", "-map_chapters", n.ToString(),
