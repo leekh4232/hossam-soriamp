@@ -26,14 +26,14 @@ final class DownloadWindow: PanelController {
         let area = NSScreen.main?.visibleFrame.size ?? NSSize(width: 1440, height: 900)
         let w = Self.makeWindow("유튜브 받기", size: NSSize(width: min(1240, area.width - 40), height: min(800, area.height - 60)))
         w.styleMask.insert(.miniaturizable)
-        w.contentMinSize = NSSize(width: min(980, area.width - 40), height: min(640, area.height - 60))
         super.init(window: w)
         key = "download"
         model.window = w
         model.applyTheme()
         let host = NSHostingController(rootView: DownloadRoot(model: model))
         host.sizingOptions = []  // 내용 크기에 맞춰 창이 줄거나 늘지 않게
-        w.contentViewController = host
+        w.contentViewController = host  // 창의 최소 크기를 지우므로 그 뒤에 정함
+        w.contentMinSize = NSSize(width: min(980, area.width - 40), height: min(640, area.height - 60))
         w.setContentSize(NSSize(width: min(1240, area.width - 40), height: min(800, area.height - 60)))
 
         let nc = NotificationCenter.default
