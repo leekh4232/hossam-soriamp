@@ -131,7 +131,7 @@ namespace SoriAmp.UI.Tube
         }
 
         public static void Text(Graphics g, string s, Font f, Rectangle r, Color c, TextFormatFlags flags = 0) =>
-            TextRenderer.DrawText(g, s ?? "", f, r, c, flags | TextFormatFlags.NoPrefix);
+            TextRenderer.DrawText(g, s ?? "", f, r, c, flags | TextFormatFlags.NoPrefix | TextFormatFlags.PreserveGraphicsClipping);
 
         public const TextFormatFlags Line = TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding;
 

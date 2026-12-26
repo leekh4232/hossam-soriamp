@@ -657,8 +657,8 @@ namespace SoriAmp.UI
 
             Tab("Last.fm", LastFMViews());
 
-            var checkNow = Btn("지금 확인", null);
-            checkNow.Click += (s, e) => CheckTools(checkNow);
+            Button checkNow = null;
+            checkNow = Btn("지금 확인", () => CheckTools(checkNow));
             Tab("업데이트",
                 Check("Hossam SoriAmp 새 버전 자동 확인 (권장)", () => AppUpdater.AutoCheck, v => AppUpdater.AutoCheck = v),
                 Help($"하루 한 번 GitHub 릴리스를 확인하고, 새 버전이 있으면 설치할지 물어봄. 지금 버전 {AppUpdater.CurrentVersion}"),
