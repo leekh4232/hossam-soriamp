@@ -118,3 +118,29 @@ private func tag(_ dir: String, _ name: String) -> TagInfo? { ID3.read(url: URL(
         #expect(throws: (any Error).self) { try MediaResolver.localFile(f) }
     }
 }
+
+@Suite struct ToolRunTests {
+    @Test func 출력을_붙잡은_자손과_없는_도구를_끝없이_기다리지_않음() {
+        let start = Date()
+        let held = Tools.run("/bin/sh", ["-c", "echo 앞부분; sleep 30"], timeout: 0.5)
+        #expect(held.status != 0)
+        #expect(Tools.run("/없는/도구", [], timeout: 30).status != 0)
+        #expect(Date().timeIntervalSince(start) < 10)
+    }
+}
+
+@Suite struct AlbumPositionTests {
+    @Test @MainActor func 받기가_끝나면_넣을_위치를_새로_읽음() throws {
+        let d = try folder()
+        _ = try song(d, "1 - 가.mp3")
+        let model = DownloadModel()
+        let before = model.d.options
+        defer { model.d.options = before }
+        model.d.options.albumExisting = true
+        model.d.options.albumDir = d
+        model.fillAlbumPositions(d)
+        _ = try song(d, "2 - 나.mp3")
+        model.onFinished()
+        #expect(model.albumPositions.last == "2번 곡 뒤 · 2 - 나.mp3")
+    }
+}
