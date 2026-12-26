@@ -63,6 +63,17 @@ private func tag(_ dir: String, _ name: String) -> TagInfo? { ID3.read(url: URL(
     }
 }
 
+@Suite(.enabled(if: Tools.path("ffmpeg") != nil && Tools.path("ffprobe") != nil)) struct FileTagTests {
+    @Test(arguments: ["flac", "ogg", "opus", "m4a", "wav"]) func 형식마다_제목과_가수를_읽음(ext: String) throws {
+        let p = try folder() + "/01." + ext
+        try Engine.runFfmpeg(["-f", "lavfi", "-i", "sine=duration=1"] + (ext == "ogg" ? ["-c:a", "flac"] : [])
+            + ["-metadata", "title=제목", "-metadata", "artist=가수", "-metadata", "album=앨범", p], total: 0, nil, label: "", progress: nil)
+        let t = MetadataLoader.load(Track(url: URL(fileURLWithPath: p)))
+        #expect(t.title == "제목" && t.artist == "가수" && t.album == "앨범")
+        #expect(abs((t.duration ?? 0) - 1) < 0.1)
+    }
+}
+
 @Suite(.enabled(if: Tools.path("ffmpeg") != nil && Tools.path("ffprobe") != nil)) struct SameSongTests {
     private func tone(_ dir: String, _ name: String, seconds: Int, kbps: Int, title: String = "제목", artist: String = "가수") throws -> String {
         let p = dir + "/" + name

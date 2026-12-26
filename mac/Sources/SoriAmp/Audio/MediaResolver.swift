@@ -210,7 +210,10 @@ enum MetadataLoader {
             if !tag.artist.isEmpty { t.artist = tag.artist }
             if !tag.album.isEmpty { t.album = tag.album }
         } else {
-            for (key, v) in commonMetadata(t.url) {
+            let common = commonMetadata(t.url)
+            // macOS는 flac·ogg·opus 등의 태그를 읽지 못함
+            if common.isEmpty { t = ffprobeTags(t) }
+            for (key, v) in common {
                 switch key {
                 case .commonKeyTitle: t.title = v
                 case .commonKeyArtist: t.artist = v
@@ -219,7 +222,7 @@ enum MetadataLoader {
                 }
             }
         }
-        if let f = try? AVAudioFile(forReading: t.url) {
+        if let f = try? AVAudioFile(forReading: t.url), f.length > 0 {
             t.duration = Double(f.length) / f.processingFormat.sampleRate
         } else if let ffprobe = Tools.path("ffprobe") {
             let r = Tools.run(ffprobe, ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", t.url.path],
@@ -229,7 +232,26 @@ enum MetadataLoader {
         return t
     }
 
-    /// m4a·flac 등의 공통 태그. 백그라운드 스레드에서 비동기 API를 기다림
+    /// ffprobe로 읽은 제목·가수·앨범. 형식에 따라 파일 전체나 소리 스트림에 붙어 있음
+    private static func ffprobeTags(_ track: Track) -> Track {
+        guard let ffprobe = Tools.path("ffprobe") else { return track }
+        let r = Tools.run(ffprobe, ["-v", "error", "-show_entries", "format_tags:stream_tags", "-of", "json", track.url.path], timeout: 10)
+        let j = LooseJSON.object(r.stdout) ?? [:]
+        let places = [j["format"] as? [String: Any]] + (j["streams"] as? [[String: Any]] ?? [])
+        var tags: [String: String] = [:]
+        for place in places {
+            for (k, v) in place?["tags"] as? [String: Any] ?? [:] {
+                if let s = v as? String, !s.isEmpty, tags[k.lowercased()] == nil { tags[k.lowercased()] = s }
+            }
+        }
+        var t = track
+        t.title = tags["title"] ?? t.title
+        t.artist = tags["artist"] ?? t.artist
+        t.album = tags["album"] ?? t.album
+        return t
+    }
+
+    /// m4a 등의 공통 태그. 백그라운드 스레드에서 비동기 API를 기다림
     private static func commonMetadata(_ url: URL) -> [(AVMetadataKey, String)] {
         let sem = DispatchSemaphore(value: 0)
         var result: [(AVMetadataKey, String)] = []

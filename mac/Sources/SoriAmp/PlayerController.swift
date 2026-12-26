@@ -368,6 +368,8 @@ final class PlayerController {
     func playIndex(_ i: Int, autoplay: Bool = true, retried: Bool = false, at position: Double = 0, kind: String = "고름") {
         guard playlist.tracks.indices.contains(i) else { return }
         let track = playlist.tracks[i]
+        // 사용자가 고른 곡이면 앞서 이어진 실패를 세지 않음
+        if kind != "자동" && kind != "다시" { failureCount = 0 }
         playlist.currentIndex = i
         streamTitle = nil
         resolveToken += 1
