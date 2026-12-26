@@ -329,7 +329,7 @@ namespace SoriAmp.UI
             string text = $"{TimeFormat.Long(Playlist.SelectedDuration)}/{TimeFormat.Long(Playlist.TotalDuration)}";
             Text(text, info.Inset(2, 0), 6.5f, t.DisplayText.C(), Weight.Regular, Align.Center, true);
             foreach (var (id, icon, r) in MiniTransport)
-                DrawIcon(icon, r.Inset(1.3f, 1.3f), (IsPressed(id) ? t.Accent : t.ButtonText).C());
+                DrawIcon(icon, r.Inset(1.3f, 1.3f), (IsPressed(id) ? t.Accent : t.BodyText).C());
             var timeRect = R(W - 150 + 62, H - 17, 35, 10);
             Sunken(timeRect, t, t.Display.C());
             if (Controller.Engine.HasSource)

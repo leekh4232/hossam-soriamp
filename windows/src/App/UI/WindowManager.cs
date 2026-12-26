@@ -129,19 +129,17 @@ namespace SoriAmp.UI
             float next = Math.Max(MinScale, Math.Min(MaxScale, s));
             if (Math.Abs(next - Scale) < 0.001) return;
             float ratio = next / Scale;
-            var a = Windows[anchor].Location;
-            var tls = AllKinds.ToDictionary(k => k, k =>
-            {
-                var tl = Windows[k].Location;
-                return new Point((int)Math.Round(a.X + (tl.X - a.X) * ratio), (int)Math.Round(a.Y + (tl.Y - a.Y) * ratio));
-            });
             Scale = next;
-            foreach (var k in AllKinds)
-            {
-                Windows[k].Bounds = new Rectangle(tls[k], PixelSize(k));
-                Windows[k].Invalidate();
-            }
+            Arrange(AllKinds.Select(k => Windows[k].Bounds).ToList(), Array.IndexOf(AllKinds, anchor), ratio);
+            foreach (var w in Windows.Values) w.Invalidate();
             Save();
+        }
+
+        /// 창들을 지금 배율의 크기로 놓음. 맞닿은 창은 정확히 맞댐
+        void Arrange(IList<Rectangle> rects, int anchor, float ratio)
+        {
+            var placed = Snap.Scaled(rects, AllKinds.Select(PixelSize).ToList(), anchor, ratio);
+            for (int i = 0; i < AllKinds.Length; i++) Windows[AllKinds[i]].Bounds = placed[i];
         }
 
         public void ToggleShade(WindowKind k)
@@ -302,9 +300,10 @@ namespace SoriAmp.UI
                     frames[k] = spot is RectangleF r ? Rectangle.Round(r) : new Rectangle(new Point(x, y), size);
                 }
                 y += size.Height;
-                Windows[k].Bounds = frames[k];
                 Windows[k].TopMost = AlwaysOnTop;
             }
+            // 옛 버전에서 배율을 바꾸다 몇 px 벌어진 창을 다시 맞댐
+            Arrange(AllKinds.Select(k => frames[k]).ToList(), 0, 1);
         }
 
         static List<RectangleF> Screens => Screen.AllScreens.Select(s => (RectangleF)s.WorkingArea).ToList();

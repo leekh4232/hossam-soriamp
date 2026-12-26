@@ -130,7 +130,7 @@ namespace SoriAmp.Audio
             var info = new StreamInfo
             {
                 Url = url,
-                SampleRate = (int)(Num(json, "asr") ?? 48000),
+                SampleRate = Num(json, "asr") is double asr && asr > 0 ? (int)asr : 48000,
                 Channels = (int)(Num(json, "audio_channels") ?? 2),
                 BitrateKbps = (int)(Num(json, "abr") ?? 0),
                 Duration = Num(json, "duration"),
@@ -204,7 +204,8 @@ namespace SoriAmp.Audio
                 "-show_entries", "stream=sample_rate,channels:format=duration,bit_rate", "-of", "json", path }, 20000);
             var json = r.Status == 0 ? ParseJson(r.Stdout) : null;
             var stream = FirstStream(json);
-            if (!(Num(stream, "sample_rate") is double rate)) throw new AppException("파일 형식을 읽을 수 없음");
+            // 빈 파일이나 깨진 파일은 샘플레이트가 0으로 나옴
+            if (!(Num(stream, "sample_rate") is double rate) || rate <= 0) throw new AppException("열 수 없는 파일: " + Path.GetFileName(path));
             var format = json.TryGetValue("format", out object f) ? f as Dictionary<string, object> : null;
             return new StreamInfo
             {
@@ -242,7 +243,7 @@ namespace SoriAmp.Audio
                 "-show_entries", "stream=sample_rate,channels,bit_rate:format_tags=icy-name,icy-br", "-of", "json", url }, 20000);
             var json = r.Status == 0 ? ParseJson(r.Stdout) : null;
             var stream = FirstStream(json);
-            if (!(Num(stream, "sample_rate") is double rate)) throw new AppException("방송에 연결할 수 없음");
+            if (!(Num(stream, "sample_rate") is double rate) || rate <= 0) throw new AppException("방송에 연결할 수 없음");
             Dictionary<string, object> tags = null;
             if (json.TryGetValue("format", out object f) && f is Dictionary<string, object> fd && fd.TryGetValue("tags", out object t))
                 tags = t as Dictionary<string, object>;

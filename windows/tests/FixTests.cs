@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -126,6 +127,46 @@ namespace SoriAmp.Tests
                 Eq("새 곡", ID3.Read(Path.Combine(dir, "새 곡 (2).mp3")).Title);
                 Check(!Directory.Exists(album.Stage), "임시 폴더 정리");
             });
+        }
+
+        static void 배율을_거듭_바꿔도_붙은_창이_벌어지지_않음()
+        {
+            List<Size> Sizes(float s) => new[] { new SizeF(275, 116), new SizeF(275, 116), new SizeF(363, 262) }
+                .Select(z => new Size((int)Math.Round(z.Width * s), (int)Math.Round(z.Height * s))).ToList();
+            List<Rectangle> Stacked(float s)
+            {
+                int top = 0;
+                return Sizes(s).Select(z => { var r = new Rectangle(new Point(0, top), z); top += z.Height; return r; }).ToList();
+            }
+            var rects = Stacked(1.75f);
+            float scale = 1.75f;
+            foreach (float next in new[] { 1.925f, 2.1175f, 1.93f, 1.7f, 1.33f, 1.51f, 1.75f })
+            {
+                rects = Snap.Scaled(rects, Sizes(next), 0, next / scale);
+                scale = next;
+                Check(rects[0].Bottom == rects[1].Top && rects[1].Bottom == rects[2].Top, "배율 " + next);
+            }
+            Seq(Stacked(1.75f), rects);
+
+            rects = Stacked(1);
+            rects[1] = new Rectangle(new Point(0, 119), rects[1].Size);
+            rects[2] = new Rectangle(new Point(2, 237), rects[2].Size);
+            Seq(Stacked(1), Snap.Scaled(rects, Sizes(1), 0, 1), "조금 벌어진 창은 맞댐");
+            rects[1] = new Rectangle(new Point(900, 700), rects[1].Size);
+            rects[2] = new Rectangle(new Point(-500, 300), rects[2].Size);
+            Seq(rects, Snap.Scaled(rects, Sizes(1), 0, 1), "떨어진 창은 그대로 둠");
+            Seq(new[] { new Point(0, 0), new Point(1800, 1400), new Point(-1000, 600) }, Snap.Scaled(rects, Sizes(2), 0, 2).Select(r => r.Location));
+        }
+
+        static void 바탕_위의_글자가_읽힘()
+        {
+            foreach (var t in Theme.BuiltIns)
+            {
+                Check(t.BodyText.Contrast(t.Body) >= 3, t.Name);
+                Check(t.BodyDim.Contrast(t.Body) < t.BodyText.Contrast(t.Body), t.Name + " 꺼진 표시등");
+            }
+            Eq(Theme.BuiltIns[0].ButtonText, Theme.BuiltIns[0].BodyText);
+            Check(Theme.BuiltIns.Any(t => t.BodyText == t.TitleText), "단추 글자가 묻히는 테마는 제목 글자색");
         }
 
         static void 같은_곡_판정은_좁게()

@@ -36,6 +36,15 @@ namespace SoriAmp.Core
         // t=0이면 자기 자신, t=1이면 other
         public RGB Mixed(RGB other, double t) => new RGB(R + (other.R - R) * t, G + (other.G - G) * t, B + (other.B - B) * t);
 
+        // 두 색의 명암비(WCAG). 1이면 구분되지 않고 21이 가장 큼
+        public double Contrast(RGB other)
+        {
+            double Linear(double v) => v <= 0.04045 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4);
+            double Luminance(RGB c) => 0.2126 * Linear(c.R) + 0.7152 * Linear(c.G) + 0.0722 * Linear(c.B);
+            double a = Luminance(this), b = Luminance(other);
+            return (Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05);
+        }
+
         static int Byte(double v) => (int)Math.Max(0, Math.Min(255, Util.Round(v * 255)));
 
         public bool Equals(RGB o) => R == o.R && G == o.G && B == o.B;

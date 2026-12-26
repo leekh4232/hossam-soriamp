@@ -131,7 +131,7 @@ namespace SoriAmp.UI
             {
                 var r = R(L.Clutter.Left, L.Clutter.Top + 1 + i * 8.2f, 8, 8);
                 bool lit = on[i] || IsPressed("clutter" + i);
-                Text(L.ClutterLetters[i], r, 5.5f, (lit ? t.Accent : t.ButtonText.Mixed(t.Body, 0.4)).C(), Weight.Bold, Align.Center);
+                Text(L.ClutterLetters[i], r, 5.5f, (lit ? t.Accent : t.BodyText.Mixed(t.Body, 0.4)).C(), Weight.Bold, Align.Center);
             }
         }
 
@@ -232,11 +232,11 @@ namespace SoriAmp.UI
                 Text(kbps, L.Kbps, 6.5f, t.DisplayText.C(), Weight.Medium, Align.Center, true);
                 Text(Controller.Khz > 0 ? Controller.Khz.ToString() : "", L.Khz, 6.5f, t.DisplayText.C(), Weight.Medium, Align.Center, true);
             }
-            Text("kbps", R(L.Kbps.Right + 1.5f, L.Kbps.Top, 20, 10), 5.5f, t.ButtonText.C());
-            Text("kHz", R(L.Khz.Right + 1.5f, L.Khz.Top, 20, 10), 5.5f, t.ButtonText.C());
+            Text("kbps", R(L.Kbps.Right + 1.5f, L.Kbps.Top, 20, 10), 5.5f, t.BodyText.C());
+            Text("kHz", R(L.Khz.Right + 1.5f, L.Khz.Top, 20, 10), 5.5f, t.BodyText.C());
             int ch = has ? Controller.Channels : 0;
-            Text("MONO", L.Mono, 5.5f, (ch == 1 ? t.Accent : t.DisplayDim).C(), Weight.Bold, Align.Center);
-            Text("STEREO", L.Stereo, 5.5f, (ch >= 2 ? t.Accent : t.DisplayDim).C(), Weight.Bold, Align.Center);
+            Text("MONO", L.Mono, 5.5f, (ch == 1 ? t.Accent : t.BodyDim).C(), Weight.Bold, Align.Center);
+            Text("STEREO", L.Stereo, 5.5f, (ch >= 2 ? t.Accent : t.BodyDim).C(), Weight.Bold, Align.Center);
         }
 
         void DrawMarquee(string text, RectangleF r, Theme t)
