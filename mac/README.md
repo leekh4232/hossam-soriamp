@@ -4,22 +4,37 @@ macOS 14 이상, Apple Silicon과 Intel 맥에서 돌아가는 Hossam SoriAmp입
 
 ## 설치
 
-### 앱 받기
+### Homebrew로 설치
+
+맥에서 권장하는 방법임. [Homebrew](https://brew.sh/)가 없으면 터미널에서 아래 명령으로 먼저 설치하고, 끝에 나오는 「Next steps」의 명령까지 실행함
+
+```sh
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+```
+
+이어서 앱을 설치함. 서명이 없는 앱이라 처음 열기 전에 둘째 명령을 한 번 실행함. 이 명령은 macOS의 확인 절차를 건너뛰므로 이 방법으로 받은 앱에만 써야 함
+
+```sh
+brew install --cask leekh4232/tap/hossam-soriamp
+xattr -dr com.apple.quarantine "/Applications/Hossam SoriAmp.app"
+```
+
+직접 받은 앱이 「응용 프로그램」 폴더에 있으면 설치가 멈춤. 앱을 끝내고 휴지통으로 옮긴 뒤 다시 설치함. 설정은 남음
+
+### 업데이트와 삭제
+
+- 맥 업데이트: 앱 안의 자동 업데이트
+- 맥 삭제: `brew uninstall --cask hossam-soriamp`
+
+지우기 전에 AI(MCP) 등록을 끄고 앱을 끝냄. 설정은 지워지지 않음
+
+### 직접 내려받기
 
 1. [릴리스 페이지](https://github.com/leekh4232/hossam-soriamp/releases/latest)에서 `Hossam-SoriAmp-<버전>.zip`을 받아 풉니다.
 2. `Hossam SoriAmp.app`을 응용 프로그램 폴더로 옮깁니다.
 3. 처음 열 때 macOS가 "확인되지 않은 개발자" 경고를 띄웁니다. 시스템 설정 → 개인정보 보호 및 보안에서 "그래도 열기"를 누르면 그다음부터는 바로 열립니다.
 
 SoriAmp는 Apple 개발자 인증서 대신 임시 서명을 쓰기 때문에 처음 한 번 이 과정이 필요합니다. 앱이 스스로 받는 업데이트에는 이 경고가 뜨지 않습니다.
-
-### Homebrew로 설치
-
-맥에서는 [Homebrew](https://brew.sh/)로도 설치할 수 있습니다. 서명이 없는 앱이라 처음 열기 전에 둘째 명령을 한 번 실행합니다. 이 명령은 macOS의 확인 절차를 건너뛰므로 믿을 수 있을 때만 씁니다.
-
-```sh
-brew install --cask leekh4232/tap/hossam-soriamp
-xattr -dr com.apple.quarantine "/Applications/Hossam SoriAmp.app"
-```
 
 ### 필요한 도구
 

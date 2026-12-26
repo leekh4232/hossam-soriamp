@@ -6,7 +6,33 @@ Windows 10·11에서 돌아가는 Hossam SoriAmp입니다. macOS판과 기능이
 
 ## 설치
 
-### 앱 받기
+### Scoop으로 설치
+
+윈도우에서 권장하는 방법임. [Scoop](https://scoop.sh/)이 없으면 PowerShell을 관리자 권한이 아닌 보통 창으로 열어 먼저 설치함. 첫 줄은 내 계정에서 설치 스크립트를 실행할 수 있게 하는 설정임
+
+```powershell
+Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
+Invoke-RestMethod -Uri https://get.scoop.sh | Invoke-Expression
+```
+
+이어서 앱 목록을 추가하고 앱을 설치함. 목록을 받을 때 Git이 필요하며, 이미 있으면 첫 줄은 건너뜀. 설치한 앱은 시작 메뉴의 「Scoop Apps」에서 엶
+
+```powershell
+scoop install git
+scoop bucket add hossam https://github.com/leekh4232/scoop-bucket
+scoop install hossam/hossam-soriamp
+```
+
+직접 받은 앱을 쓰고 있었다면 앱을 끝내고 Scoop으로 설치한 뒤 이전 파일을 지움. 설정은 그대로 이어짐. AI(MCP) 등록은 새 앱에서 다시 함
+
+### 업데이트와 삭제
+
+- 윈도우 업데이트: 앱을 완전히 끝낸 뒤 `scoop update`, `scoop update hossam-soriamp` 실행. 앱 안의 자동 업데이트도 가능
+- 윈도우 삭제: `scoop uninstall hossam-soriamp`
+
+지우기 전에 AI(MCP) 등록을 끄고 앱을 끝냄. 설정은 지워지지 않음
+
+### 직접 내려받기
 
 1. [릴리스 페이지](https://github.com/leekh4232/hossam-soriamp/releases/latest)에서 `Hossam-SoriAmp-Windows-<버전>.zip`을 받아 풉니다.
 2. 풀린 `SoriAmp` 폴더를 원하는 곳(예: `C:\Users\<이름>\Apps\SoriAmp`)에 둡니다. `Hossam SoriAmp.exe`와 `Fonts` 폴더는 같은 폴더에 있어야 합니다.
