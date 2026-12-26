@@ -87,11 +87,6 @@ final class WindowManager: NSObject, NSWindowDelegate {
         return NSPoint(x: f.minX, y: f.maxY)
     }
 
-    private func setFrame(_ k: WindowKind, topLeft tl: NSPoint, size: NSSize) {
-        windows[k]!.setFrame(NSRect(x: tl.x, y: tl.y - size.height, width: size.width, height: size.height),
-                             display: true)
-    }
-
     /// 숨긴 창의 WindowKind.allCases 안 번호(Snap에 넘길 때 씀)
     private var hiddenIndices: Set<Int> { Set(WindowKind.allCases.indices.filter { !isVisible(WindowKind.allCases[$0]) }) }
 
@@ -121,16 +116,13 @@ final class WindowManager: NSObject, NSWindowDelegate {
         let new = max(Self.minScale, min(Self.maxScale, s))
         guard abs(new - scale) > 0.001 else { return }
         let ratio = new / scale
-        let a = topLeft(anchor)
-        var tls: [WindowKind: NSPoint] = [:]
-        for k in WindowKind.allCases {
-            let tl = topLeft(k)
-            tls[k] = NSPoint(x: a.x + (tl.x - a.x) * ratio, y: a.y + (tl.y - a.y) * ratio)
-        }
         scale = new
-        for k in WindowKind.allCases {
-            setFrame(k, topLeft: tls[k]!, size: pixelSize(k))
-            windows[k]?.contentView?.needsDisplay = true
+        let kinds = WindowKind.allCases
+        let frames = Snap.scaled(kinds.map { windows[$0]!.frame }, to: kinds.map(pixelSize),
+                                 anchor: kinds.firstIndex(of: anchor)!, ratio: ratio)
+        for (k, f) in zip(kinds, frames) {
+            windows[k]!.setFrame(f, display: true)
+            windows[k]!.contentView?.needsDisplay = true
         }
         save()
     }
@@ -370,7 +362,11 @@ final class WindowManager: NSObject, NSWindowDelegate {
                                                         screens: NSScreen.screens.map(\.visibleFrame))
                 frames[k] = spot ?? NSRect(origin: NSPoint(x: x, y: y), size: size)
             }
-            windows[k]!.setFrame(frames[k]!, display: true)
+        }
+        // 옛 버전에서 배율을 바꾸다 몇 px 벌어진 창을 다시 맞댐
+        let kinds = WindowKind.allCases, rects = kinds.map { frames[$0]! }
+        for (k, f) in zip(kinds, Snap.scaled(rects, to: rects.map(\.size), anchor: 0, ratio: 1)) {
+            windows[k]!.setFrame(f, display: true)
             windows[k]!.level = alwaysOnTop ? .floating : .normal
         }
         windows[.main]!.makeKeyAndOrderFront(nil)

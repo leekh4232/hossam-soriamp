@@ -383,16 +383,11 @@ final class PlayerController {
         if eqAuto, track.url.isFileURL, let p = autoPresets[track.url.path] { apply(p) }
 
         let ext = track.url.pathExtension.lowercased()
-        if track.source == .file && !MetadataLoader.ffmpegOnly.contains(ext) {
-            do {
-                try engine.loadFile(track.url)
-                setFileFormat(track.url)
-                if position > 0 { engine.seek(to: position) }
-                if autoplay { engine.play() }
-            } catch {
-                showFlash("열 수 없는 파일: \(track.url.lastPathComponent)", seconds: 3)
-                skipAfterFailure()
-            }
+        // macOS가 읽지 못하는 파일은 아래에서 ffmpeg로 풀어 봄
+        if track.source == .file, !MetadataLoader.ffmpegOnly.contains(ext), (try? engine.loadFile(track.url)) != nil {
+            setFileFormat(track.url)
+            if position > 0 { engine.seek(to: position) }
+            if autoplay { engine.play() }
             changed()
             return
         }

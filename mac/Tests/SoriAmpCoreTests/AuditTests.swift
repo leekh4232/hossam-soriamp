@@ -105,3 +105,39 @@ import Testing
         #expect(DownloadText.friendly(YouTube.liveNotice).short == YouTube.liveNotice)
     }
 }
+
+@Suite struct ScaleLayoutTests {
+    private func sizes(_ s: CGFloat) -> [CGSize] {
+        [(275, 116), (275, 116), (363, 262)].map { CGSize(width: ($0.0 * s).rounded(), height: ($0.1 * s).rounded()) }
+    }
+    private func stacked(_ s: CGFloat, eqX: CGFloat = 0) -> [CGRect] {
+        var top: CGFloat = 1000
+        return sizes(s).enumerated().map { i, z in
+            top -= z.height
+            return CGRect(origin: CGPoint(x: i == 0 ? 0 : eqX, y: top), size: z)
+        }
+    }
+
+    @Test func 배율을_거듭_바꿔도_붙은_창이_벌어지지_않음() {
+        var r = stacked(1.75), scale: CGFloat = 1.75
+        for next: CGFloat in [1.925, 2.1175, 1.93, 1.7, 1.33, 1.51, 1.75] {
+            r = Snap.scaled(r, to: sizes(next), anchor: 0, ratio: next / scale)
+            scale = next
+            #expect(r[0].minY == r[1].maxY && r[1].minY == r[2].maxY && r[0].minX == r[2].minX)
+        }
+        #expect(r == stacked(1.75))
+    }
+
+    @Test func 벌어진_창은_맞대고_떨어진_창은_그대로_둠() {
+        var r = stacked(1)
+        r[1].origin.y += 3
+        r[2].origin.y += 5
+        let healed = Snap.scaled(r, to: sizes(1), anchor: 0, ratio: 1)
+        #expect(healed == stacked(1))
+        r[1].origin = CGPoint(x: 900, y: 100)
+        r[2].origin = CGPoint(x: -500, y: 300)
+        #expect(Snap.scaled(r, to: sizes(1), anchor: 0, ratio: 1) == r)
+        let twice = Snap.scaled(r, to: sizes(2), anchor: 0, ratio: 2)
+        #expect(twice[1].minX == 1800 && twice[0].maxY == 1000 && twice[2].minX == -1000)
+    }
+}

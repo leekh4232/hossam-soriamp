@@ -109,3 +109,12 @@ private func tag(_ dir: String, _ name: String) -> TagInfo? { ID3.read(url: URL(
         #expect(try names(d) == ["있던 곡.mp3"])
     }
 }
+
+@Suite struct BrokenFileTests {
+    /// ffprobe는 빈 flac의 샘플레이트를 0으로 알려 줌. 그대로 재생에 넘기면 앱이 꺼짐
+    @Test func 빈_파일은_열지_않음() throws {
+        let f = URL(fileURLWithPath: try folder() + "/빈 곡.flac")
+        try Data().write(to: f)
+        #expect(throws: (any Error).self) { try MediaResolver.localFile(f) }
+    }
+}

@@ -66,6 +66,41 @@ public enum Snap {
         return found
     }
 
+    /// 배율을 바꾼 뒤의 창 자리. anchor의 왼쪽 위는 그대로 두고 서로의 거리를 ratio만큼 늘림
+    /// 맞닿아 있던 창은 다시 정확히 맞댐. 반올림으로 1px씩 벌어진 것이 쌓이면 떨어진 창이 되어 함께 움직이지 않음
+    /// macOS 좌표(y가 위로 갈수록 커짐) 기준임
+    public static func scaled(_ rects: [CGRect], to sizes: [CGSize], anchor: Int, ratio: CGFloat) -> [CGRect] {
+        // 끌어 놓을 때 10 안쪽은 달라붙으므로 이만큼 벌어진 것은 일부러 띄운 것이 아님
+        let tolerance: CGFloat = 5
+        func near(_ a: CGFloat, _ b: CGFloat) -> Bool { abs(a - b) <= tolerance }
+        func place(_ j: Int, beside i: Int, _ base: CGRect) -> CGRect {
+            let a = rects[i], b = rects[j], size = sizes[j]
+            let x = near(b.minX, a.minX) ? base.minX
+                : near(b.minX, a.maxX) ? base.maxX
+                : near(b.maxX, a.minX) ? base.minX - size.width
+                : near(b.maxX, a.maxX) ? base.maxX - size.width
+                : (base.minX + (b.minX - a.minX) * ratio).rounded()
+            let top = near(b.maxY, a.minY) ? base.minY
+                : near(b.maxY, a.maxY) ? base.maxY
+                : near(b.minY, a.maxY) ? base.maxY + size.height
+                : near(b.minY, a.minY) ? base.minY + size.height
+                : (base.maxY + (b.maxY - a.maxY) * ratio).rounded()
+            return CGRect(x: x, y: top - size.height, width: size.width, height: size.height)
+        }
+        var placed = [anchor: place(anchor, beside: anchor, rects[anchor])]
+        var queue = [anchor]
+        while placed.count < rects.count {
+            let i = queue.popLast()
+            let next = rects.indices.filter { placed[$0] == nil && (i == nil || touching(rects[i!], rects[$0], tolerance: tolerance)) }
+            // 이어진 창이 더 없으면 떨어져 있는 창 하나를 anchor에서 잰 자리에 놓고 거기서부터 다시 이음
+            for j in i == nil ? Array(next.prefix(1)) : next {
+                placed[j] = place(j, beside: i ?? anchor, placed[i ?? anchor]!)
+                queue.append(j)
+            }
+        }
+        return rects.indices.map { placed[$0]! }
+    }
+
     /// 창의 제목줄(위쪽 grip 높이)을 마우스로 잡을 수 있을 만큼 화면 안에 있는지
     public static func reachable(_ frame: CGRect, grip: CGFloat, screens: [CGRect]) -> Bool {
         let bar = CGRect(x: frame.minX, y: frame.maxY - grip, width: frame.width, height: grip)

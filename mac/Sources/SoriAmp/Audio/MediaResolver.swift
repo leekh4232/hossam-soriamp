@@ -98,7 +98,7 @@ enum MediaResolver {
             throw Failure.failed(msg)
         }
         var info = StreamInfo(url: url,
-                              sampleRate: (json["asr"] as? Double) ?? 48000,
+                              sampleRate: (json["asr"] as? Double).flatMap { $0 > 0 ? $0 : nil } ?? 48000,
                               channels: (json["audio_channels"] as? Int) ?? 2,
                               bitrateKbps: Int((json["abr"] as? Double) ?? 0),
                               duration: json["duration"] as? Double,
@@ -149,14 +149,16 @@ enum MediaResolver {
 
     /// AVAudioFile이 열지 못하는 로컬 파일(ogg, opus 등)의 형식
     static func localFile(_ url: URL) throws -> StreamInfo {
+        let unreadable = Failure.failed("열 수 없는 파일: \(url.lastPathComponent)")
+        guard FileManager.default.fileExists(atPath: url.path) else { throw unreadable }
         guard let ffprobe = Tools.path("ffprobe") else { throw Failure.missingTool("ffmpeg") }
         let r = Tools.run(ffprobe, ["-v", "error", "-select_streams", "a:0",
                                     "-show_entries", "stream=sample_rate,channels:format=duration,bit_rate",
                                     "-of", "json", url.path], timeout: 20)
         guard r.status == 0, let json = LooseJSON.object(r.stdout),
               let stream = (json["streams"] as? [[String: Any]])?.first,
-              let rate = Double(stream["sample_rate"] as? String ?? "") else {
-            throw Failure.failed("파일 형식을 읽을 수 없음")
+              let rate = Double(stream["sample_rate"] as? String ?? ""), rate > 0 else {
+            throw unreadable
         }
         let format = json["format"] as? [String: Any]
         return StreamInfo(url: url, sampleRate: rate, channels: stream["channels"] as? Int ?? 2,
@@ -183,7 +185,7 @@ enum MediaResolver {
                                     "-of", "json", url.absoluteString], timeout: 20)
         guard r.status == 0, let json = LooseJSON.object(r.stdout),
               let stream = (json["streams"] as? [[String: Any]])?.first,
-              let rate = Double(stream["sample_rate"] as? String ?? "") else {
+              let rate = Double(stream["sample_rate"] as? String ?? ""), rate > 0 else {
             throw Failure.failed("방송에 연결할 수 없음")
         }
         let tags = (json["format"] as? [String: Any])?["tags"] as? [String: Any]

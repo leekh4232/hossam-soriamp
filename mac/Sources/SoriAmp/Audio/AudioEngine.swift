@@ -207,9 +207,19 @@ final class AudioEngine {
 
     // MARK: 불러오기
 
+    /// macOS는 열기에 성공하고도 풀지는 못하는 파일이 있음. 그대로 재생하면 곧바로 끝난 곡이 되므로 앞부분을 읽어 봄
+    private static func open(_ url: URL) throws -> AVAudioFile {
+        let f = try AVAudioFile(forReading: url)
+        if f.length > 0, let probe = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: 1) {
+            try f.read(into: probe)
+            f.framePosition = 0
+        }
+        return f
+    }
+
     func loadFile(_ url: URL) throws {
         stop()
-        let f = try AVAudioFile(forReading: url)
+        let f = try Self.open(url)
         file = f
         stream = nil
         streamURL = nil
@@ -513,7 +523,7 @@ final class AudioEngine {
     /// 형식(샘플레이트·채널)이 지금 곡과 같아야 하며, 다르면 false를 돌려주고 평소처럼 곡이 끝난 뒤 새로 엶
     func queueNext(_ url: URL) -> Bool {
         guard state != .stopped, let cur = file, nextFile == nil,
-              let f = try? AVAudioFile(forReading: url),
+              let f = try? Self.open(url),
               f.processingFormat.sampleRate == cur.processingFormat.sampleRate,
               f.processingFormat.channelCount == cur.processingFormat.channelCount,
               f.length > 0 else { return false }
