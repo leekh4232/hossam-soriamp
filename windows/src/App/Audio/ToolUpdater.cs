@@ -137,8 +137,7 @@ namespace SoriAmp.Audio
             if (Net.Sha256(data) != expected) throw new AppException("체크섬이 맞지 않아 설치하지 않음");
 
             Directory.CreateDirectory(BinDir);
-            string work = Path.Combine(Path.GetTempPath(), "SoriAmp-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(work);
+            string work = Tools.NewWork(Tools.RunPrefix);
             try
             {
                 string fresh = Path.Combine(work, Name(tool) + ".exe");
@@ -180,7 +179,7 @@ namespace SoriAmp.Audio
             }
             finally
             {
-                try { Directory.Delete(work, true); } catch { }
+                Tools.DeleteDir(work);
             }
         }
     }

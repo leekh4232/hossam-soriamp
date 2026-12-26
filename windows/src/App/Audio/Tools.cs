@@ -200,7 +200,7 @@ namespace SoriAmp.Audio
             try { if (!p.HasExited) p.Kill(); } catch { }
         }
 
-        const string RunPrefix = "soriamp_run_";
+        public const string RunPrefix = "soriamp_run_";
 
         /// 앞서 갑자기 꺼졌거나 다른 프로그램이 잡고 있어 지우지 못한 실행용 임시 폴더를 치움. 앱을 켤 때 한 번 부름
         public static void CleanupLeftovers()
