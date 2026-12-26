@@ -91,7 +91,7 @@ Last.fm은 앱마다 API 키를 따로 받아야 해서 직접 만든 키를 넣
 
 ### 사용법 보기
 
-메인 창의 오른쪽 클릭 메뉴에서 "도움말 → 사용법"을 누르면 기본 브라우저에 [사용법 매뉴얼](https://soriamp.hossam.kr/manual.html)이 열립니다.
+메인 창의 오른쪽 클릭 메뉴에서 "도움말 → 사용법"을 누르면 기본 브라우저에 [사용법 매뉴얼](https://hossam.kr/apps/hossam-soriamp/manual.html)이 열립니다.
 
 ### 불편한 점 보내기
 

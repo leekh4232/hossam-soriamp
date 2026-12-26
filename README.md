@@ -2,9 +2,9 @@
 
 Hossam SoriAmp는 Winamp 2.x의 화면과 사용법을 다시 만든 음악 플레이어입니다. macOS판과 Windows판이 있고 두 판의 기능은 같습니다. 로컬 음악 파일, 유튜브 영상과 재생목록의 소리, 인터넷 라디오를 재생합니다.
 
-소개 페이지: https://soriamp.hossam.kr
+소개 페이지: https://hossam.kr/apps/hossam-soriamp/
 
-사용법 매뉴얼: https://soriamp.hossam.kr/manual.html (예제 파일로 따라 하는 그림 설명)
+사용법 매뉴얼: https://hossam.kr/apps/hossam-soriamp/manual.html (예제 파일로 따라 하는 그림 설명)
 
 0.5.1부터 앱에서도 열 수 있습니다. macOS는 메뉴 막대의 "도움말 → 사용법", Windows는 메인 창을 오른쪽 클릭한 메뉴의 "도움말 → 사용법"을 누릅니다.
 
