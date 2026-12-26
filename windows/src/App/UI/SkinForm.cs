@@ -160,12 +160,7 @@ namespace SoriAmp.UI
             WheelVolume(e.Delta);
         }
 
-        protected void WheelVolume(int delta)
-        {
-            var c = Controller;
-            c.Volume = Math.Max(0, Math.Min(1, c.Volume + delta / 120.0 * 0.05));
-            c.ShowFlash($"볼륨: {(int)Math.Round(c.Volume * 100)}%");
-        }
+        protected void WheelVolume(int delta) => Controller.NudgeVolume(delta / 120.0 * 0.05);
 
         // MARK: 키
 

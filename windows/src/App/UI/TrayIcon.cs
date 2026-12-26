@@ -29,7 +29,7 @@ namespace SoriAmp.UI
             var c = PlayerController.Shared;
             string text = c.CurrentTrack is Core.Track t ? (c.IsPlaying ? "▶ " : "") + t.DisplayTitle : "Hossam SoriAmp";
             // .NET Framework의 NotifyIcon.Text는 63자를 넘으면 예외를 냄
-            if (text.Length > 63) text = text.Substring(0, 62) + "…";
+            if (text.Length > 63) text = Core.Util.Cut(text, 62) + "…";
             if (icon.Text != text) icon.Text = text;
         }
 

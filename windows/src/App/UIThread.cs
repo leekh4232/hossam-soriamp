@@ -27,6 +27,13 @@ namespace SoriAmp
             return value;
         }
 
+        /// 뒤에서 돌림. 처리하지 못한 예외로 앱이 꺼지지 않게 기록만 남김
+        public static void Background(Action a) => ThreadPool.QueueUserWorkItem(_ =>
+        {
+            try { a(); }
+            catch (Exception e) { ErrorLog.Write("뒤에서 하는 일", e); }
+        });
+
         public static void Post(Action a)
         {
             var c = context;

@@ -60,6 +60,7 @@ namespace SoriAmp.UI.Tube
             items = list.ToList();
             bool changed = sel.RemoveWhere(i => !items.Contains(i)) > 0;
             cursor = Math.Min(cursor, items.Count - 1);
+            anchor = Math.Min(anchor, items.Count - 1);
             offset = Math.Min(offset, Max);
             Invalidate();
             if (changed) SelectionChanged?.Invoke();
@@ -356,7 +357,7 @@ namespace SoriAmp.UI.Tube
         protected override void OnMouseWheel(MouseEventArgs e)
         {
             base.OnMouseWheel(e);
-            ScrollTo(offset - e.Delta / 120 * RowH);
+            ScrollTo(offset - e.Delta * RowH / 120);
         }
 
         void ScrollTo(int y)

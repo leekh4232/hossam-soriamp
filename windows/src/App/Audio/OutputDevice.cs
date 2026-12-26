@@ -20,8 +20,16 @@ namespace SoriAmp.Audio
         public static string SelectedId
         {
             get => Settings.GetString("outputDeviceUID");
-            set => Settings.Set("outputDeviceUID", value);
+            set
+            {
+                Settings.Set("outputDeviceUID", value);
+                Settings.Set("outputDeviceName", value == null ? null : NameOf(value));
+            }
         }
+
+        /// 고른 장치가 빠져 있으면 그 이름. 아니면 null
+        public static string MissingName => SelectedId is string id && !All.Any(d => d.Id == id)
+            ? Settings.GetString("outputDeviceName") ?? "고른 장치" : null;
 
         static IMMDeviceEnumerator NewEnumerator() => (IMMDeviceEnumerator)new MMDeviceEnumeratorComObject();
 
@@ -136,6 +144,25 @@ namespace SoriAmp.Audio
         static byte[] originalFormat;
         static string originalDevice;
 
+        // 앱이 갑자기 꺼져도 다음에 켤 때 되돌릴 수 있게 바꾸기 전의 값을 설정에도 적어 둠
+        const string FormatKey = "output.original", DefaultsKey = "output.defaults";
+
+        /// 앞서 갑자기 꺼져 되돌리지 못한 장치 형식과 기본 출력을 되돌림. 앱을 켤 때 한 번 부름
+        public static void Recover()
+        {
+            if (Settings.GetStrings(FormatKey) is string[] f && f.Length == 2)
+            {
+                originalDevice = f[0];
+                originalFormat = Convert.FromBase64String(f[1]);
+                RestoreOriginal();
+            }
+            if (Settings.GetStrings(DefaultsKey) is string[] d && d.Length == 3)
+            {
+                defaultsBeforeHog = d.Select(id => id.Length > 0 ? id : null).ToArray();
+                ReleaseHog();
+            }
+        }
+
         /// 장치가 그 샘플레이트를 하드웨어로 지원하는지. 독점 모드 형식 확인으로 알아봄
         public static bool Supports(string id, int rate)
         {
@@ -207,6 +234,7 @@ namespace SoriAmp.Audio
                     RestoreOriginal();
                     originalFormat = curBytes;
                     originalDevice = id;
+                    Settings.Set(FormatKey, new[] { id, Convert.ToBase64String(curBytes) });
                 }
                 // 비트 깊이·채널은 그대로 두고 샘플레이트만 바꿈
                 var want = curInfo;
@@ -230,6 +258,7 @@ namespace SoriAmp.Audio
             originalFormat = null;
             originalDevice = null;
             if (f == null || id == null || !All.Any(d => d.Id == id)) return;
+            Settings.Remove(FormatKey);
             var pc = Policy();
             if (pc == null) return;
             IntPtr p = WaveFormat.FromBytes(f);
@@ -270,6 +299,7 @@ namespace SoriAmp.Audio
             string other = All.Select(d => d.Id).FirstOrDefault(d => d != id);
             if (other == null) return;
             defaultsBeforeHog = before;
+            Settings.Set(DefaultsKey, before.Select(d => d ?? "").ToArray());
             var pc = Policy();
             if (pc == null) return;
             for (int i = 0; i < roles.Length; i++)
@@ -284,6 +314,7 @@ namespace SoriAmp.Audio
             var before = defaultsBeforeHog;
             defaultsBeforeHog = null;
             if (before == null) return;
+            Settings.Remove(DefaultsKey);
             var present = new HashSet<string>(All.Select(d => d.Id));
             var pc = Policy();
             if (pc == null) return;
@@ -294,32 +325,26 @@ namespace SoriAmp.Audio
         }
     }
 
-    /// 시스템 기본 출력이 바뀌거나 장치가 빠질 때 알려 줌
+    /// 시스템 기본 출력이 바뀌거나 장치가 빠지고 들어올 때 알려 줌. 다른 스레드에서 불림
     sealed class DeviceWatcher : IMMNotificationClient
     {
-        readonly Action<string> onDefaultChanged;
-        readonly Action<string> onRemoved;
+        readonly Action changed;
         IMMDeviceEnumerator en;
 
-        public DeviceWatcher(Action<string> onDefaultChanged, Action<string> onRemoved)
+        public DeviceWatcher(Action changed)
         {
-            this.onDefaultChanged = onDefaultChanged;
-            this.onRemoved = onRemoved;
+            this.changed = changed;
             en = (IMMDeviceEnumerator)new MMDeviceEnumeratorComObject();
             en.RegisterEndpointNotificationCallback(this);
         }
 
-        public void OnDeviceStateChanged(string id, int state)
-        {
-            if ((state & DeviceState.Active) == 0) onRemoved(id);
-        }
-
+        public void OnDeviceStateChanged(string id, int state) => changed();
         public void OnDeviceAdded(string id) { }
-        public void OnDeviceRemoved(string id) => onRemoved(id);
+        public void OnDeviceRemoved(string id) => changed();
 
         public void OnDefaultDeviceChanged(EDataFlow flow, ERole role, string id)
         {
-            if (flow == EDataFlow.Render && role == ERole.Multimedia) onDefaultChanged(id);
+            if (flow == EDataFlow.Render && role == ERole.Multimedia) changed();
         }
 
         public void OnPropertyValueChanged(string id, PropertyKey key) { }

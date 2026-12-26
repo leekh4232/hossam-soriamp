@@ -39,6 +39,12 @@ namespace SoriAmp.UI
             return p;
         }
 
+        /// 「항상 위에」를 바꾸면 이미 열린 보조 창도 따르게 함
+        public static void ApplyTopMost(bool on)
+        {
+            foreach (var f in open.Values) f.TopMost = on;
+        }
+
         protected PanelForm(string title, int width, int height)
         {
             Text = title;
@@ -70,7 +76,7 @@ namespace SoriAmp.UI
             base.CreateHandle();
         }
 
-        Rectangle Area => (IsHandleCreated ? Screen.FromControl(this) : Screen.FromPoint(MousePosition)).WorkingArea;
+        protected Rectangle Area => (IsHandleCreated ? Screen.FromControl(this) : Screen.FromPoint(MousePosition)).WorkingArea;
 
         Control content, footer;
 
@@ -119,6 +125,7 @@ namespace SoriAmp.UI
             return new Label
             {
                 Text = text,
+                UseMnemonic = false,  // 장치와 곡 이름의 &를 단축키 표시로 읽지 않게
                 AutoSize = true,
                 Font = bold ? BoldFont : small ? SmallFont : UIFont,
                 ForeColor = secondary ? SystemColors.GrayText : SystemColors.ControlText,
@@ -188,6 +195,7 @@ namespace SoriAmp.UI
         readonly TextBox pathBox = new TextBox { ReadOnly = true, BorderStyle = BorderStyle.None, Width = 400 };
         readonly Label formatLabel = new Label { AutoSize = true, Margin = new Padding(3, 6, 3, 3) };
         readonly Button saveButton;
+        readonly Label mp3Only = Lbl("태그 수정은 mp3 파일만 지원함", secondary: true);
 
         public static void Show(Track t)
         {
@@ -222,6 +230,7 @@ namespace SoriAmp.UI
             var buttons = new FlowLayoutPanel { FlowDirection = FlowDirection.RightToLeft, Dock = DockStyle.Bottom, AutoSize = true, Padding = new Padding(12) };
             buttons.Controls.Add(saveButton);
             buttons.Controls.Add(close);
+            buttons.Controls.Add(mp3Only);
             Controls.Add(grid);
             Controls.Add(buttons);
             AcceptButton = saveButton;
@@ -251,7 +260,7 @@ namespace SoriAmp.UI
                 kv.Value.ReadOnly = !isMP3;
             }
             saveButton.Enabled = isMP3;
-            if (!isMP3) new ToolTip().SetToolTip(saveButton, "태그 수정은 mp3 파일만 지원함");
+            mp3Only.Visible = !isMP3;
 
             var c = PlayerController.Shared;
             var parts = new List<string>();
@@ -287,24 +296,23 @@ namespace SoriAmp.UI
             // 재생 중인 파일을 고쳐 쓰면 위치가 어긋나므로 잠시 멈춤
             bool wasCurrent = t.Id == c.CurrentTrack?.Id && c.Engine.HasSource;
             double time = c.CurrentTime;
-            bool playing = c.IsPlaying;
+            bool playing = c.IsPlaying, paused = c.IsPaused, saved = false;
             if (wasCurrent) c.Engine.Unload();
             try
             {
                 ID3.Write(info, t.Location);
                 c.RefreshMetadata(t);
                 c.ShowFlash("태그를 저장함");
+                saved = true;
             }
             catch (Exception e)
             {
                 Menus.Alert("저장하지 못함", e.Message);
             }
             if (wasCurrent && c.Playlist.IndexOf(t.Id) is int i)
-            {
-                c.PlayIndex(i, playing);
-                c.Seek(time);
-            }
-            Close();
+                c.PlayIndex(i, playing, position: time, paused: paused);
+            // 저장하지 못했으면 쓰던 글이 사라지지 않게 창을 남김
+            if (saved) Close();
         }
     }
 
@@ -378,7 +386,9 @@ namespace SoriAmp.UI
         readonly TextBox search = new TextBox { Width = 380 };
         readonly CheckBox koreaOnly = new CheckBox { Text = "한국 방송만", AutoSize = true, Margin = new Padding(10, 5, 3, 3) };
         readonly Label status = Lbl("", secondary: true);
+        /// 늦게 온 옛 검색 결과를 버리기 위한 번호
         int searchToken;
+        const string Hint = "음질이 높은 방송부터 보여 줌. 두 번 누르면 재생목록에 추가";
 
         public static new void Show() => Present("radio", () => new RadioPanel());
 
@@ -391,7 +401,7 @@ namespace SoriAmp.UI
             foreach (var (title, w) in new[] { ("방송", 300), ("장르", 180), ("나라", 50), ("형식", 60), ("kbps", 60) })
                 table.Columns.Add(title, TK.Px(w));
             table.DoubleClick += (s, e) => AddSelected();
-            status.Text = "음질이 높은 방송부터 보여 줌. 두 번 누르면 재생목록에 추가";
+            status.Text = Hint;
             var top = Row(search, Btn("찾기", RunSearch), koreaOnly);
             top.Dock = DockStyle.Top;
             top.Padding = new Padding(10, 10, 10, 4);
@@ -421,14 +431,15 @@ namespace SoriAmp.UI
 
         void RunSearch(string q, bool byName)
         {
+            int token = ++searchToken;
             if (q.Length == 0 && !koreaOnly.Checked)
             {
                 stations = Presets;
+                status.Text = Hint;
                 Reload();
                 return;
             }
             status.Text = "찾는 중…";
-            int token = ++searchToken;
             bool korea = koreaOnly.Checked;
             // radio-browser.info: 누구나 쓰는 공개 방송 목록
             var query = new List<string> { "order=bitrate", "reverse=true", "limit=150", "hidebroken=true" };
@@ -439,10 +450,12 @@ namespace SoriAmp.UI
             ThreadPool.QueueUserWorkItem(_ =>
             {
                 var found = new List<Station>();
+                string failure = null;
                 try
                 {
-                    var arr = Settings.Json().DeserializeObject(Encoding.UTF8.GetString(Net.Download(url, 15))) as IEnumerable;
-                    foreach (var o in arr?.OfType<Dictionary<string, object>>() ?? Enumerable.Empty<Dictionary<string, object>>())
+                    var arr = Settings.Json().DeserializeObject(Encoding.UTF8.GetString(Net.Download(url, 15))) as IEnumerable
+                        ?? throw new AppException("서버가 답하지 않음");
+                    foreach (var o in arr.OfType<Dictionary<string, object>>())
                     {
                         string Str(string k) => o.TryGetValue(k, out object v) ? v as string : null;
                         string u = Str("url_resolved");
@@ -456,10 +469,15 @@ namespace SoriAmp.UI
                         });
                     }
                 }
-                catch { }
+                catch (Exception e) { failure = e.Message; }
                 UIThread.Post(() =>
                 {
                     if (IsDisposed || token != searchToken) return;
+                    if (failure != null)
+                    {
+                        status.Text = "방송 목록을 받지 못함: " + failure;
+                        return;
+                    }
                     // 장르로 못 찾으면 이름으로 다시 찾음
                     if (found.Count == 0 && tagSearch)
                     {
@@ -497,7 +515,8 @@ namespace SoriAmp.UI
     {
         readonly TextBox search = new TextBox { Dock = DockStyle.Top };
         readonly ListBox table = new ListBox { Dock = DockStyle.Fill, IntegralHeight = false };
-        List<int> matches = new List<int>();
+        /// 창을 띄워 둔 동안 목록이 바뀔 수 있어 번호가 아니라 id로 기억함
+        List<Guid> matches = new List<Guid>();
 
         public static new void Show()
         {
@@ -515,7 +534,7 @@ namespace SoriAmp.UI
             search.KeyDown += (s, e) =>
             {
                 if (e.KeyCode == Keys.Down) table.SelectedIndex = Math.Min(matches.Count - 1, table.SelectedIndex + 1);
-                else if (e.KeyCode == Keys.Up) table.SelectedIndex = Math.Max(0, table.SelectedIndex - 1);
+                else if (e.KeyCode == Keys.Up) table.SelectedIndex = Math.Min(matches.Count - 1, Math.Max(0, table.SelectedIndex - 1));
                 else if (e.KeyCode == Keys.Enter) PlaySelected();
                 else return;
                 e.Handled = true;
@@ -538,12 +557,13 @@ namespace SoriAmp.UI
         {
             string q = search.Text.ToLowerInvariant();
             var tracks = PlayerController.Shared.Playlist.Tracks;
-            matches = Enumerable.Range(0, tracks.Count)
+            var found = Enumerable.Range(0, tracks.Count)
                 .Where(i => q.Length == 0 || tracks[i].DisplayTitle.ToLowerInvariant().Contains(q) || tracks[i].FileName.ToLowerInvariant().Contains(q))
                 .ToList();
+            matches = found.Select(i => tracks[i].Id).ToList();
             table.BeginUpdate();
             table.Items.Clear();
-            foreach (int i in matches) table.Items.Add($"{i + 1}. {tracks[i].DisplayTitle}");
+            foreach (int i in found) table.Items.Add($"{i + 1}. {tracks[i].DisplayTitle}");
             table.EndUpdate();
             if (matches.Count > 0) table.SelectedIndex = 0;
         }
@@ -552,7 +572,15 @@ namespace SoriAmp.UI
         {
             int r = table.SelectedIndex;
             if (r < 0 || r >= matches.Count) return;
-            PlayerController.Shared.PlayIndex(matches[r]);
+            var c = PlayerController.Shared;
+            if (!(c.Playlist.IndexOf(matches[r]) is int i))
+            {
+                // 그사이 목록에서 지운 곡
+                System.Media.SystemSounds.Beep.Play();
+                Filter();
+                return;
+            }
+            c.PlayIndex(i);
             Close();
         }
     }
@@ -571,6 +599,9 @@ namespace SoriAmp.UI
         readonly Label toolsLabel = Lbl("", secondary: true);
         readonly Label ffmpegLabel = Lbl("", secondary: true);
         List<string> deviceIds = new List<string>();
+        readonly List<Action> refreshers = new List<Action>();
+        /// 코드로 칸을 채우는 중. 사용자가 고른 것으로 보지 않음
+        bool filling;
 
         PreferencesWindow() : base("환경설정", 640, 500)
         {
@@ -584,46 +615,44 @@ namespace SoriAmp.UI
                 tabs.TabPages.Add(page);
             }
 
-            FillDevices();
             devicePopup.SelectedIndexChanged += (s, e) =>
             {
                 int i = devicePopup.SelectedIndex;
-                if (i < 0 || i >= deviceIds.Count) return;
+                if (filling || i < 0 || i >= deviceIds.Count) return;
                 c.SetOutputDevice(deviceIds[i]);
                 UpdateDevice();
             };
             gainPopup.Items.AddRange(new object[] { "끄기 (원음 그대로)", "곡 기준", "앨범 기준" });
-            gainPopup.SelectedIndex = c.ReplayGainMode == ReplayGainMode.Track ? 1 : c.ReplayGainMode == ReplayGainMode.Album ? 2 : 0;
             gainPopup.SelectedIndexChanged += (s, e) =>
                 c.ReplayGainMode = gainPopup.SelectedIndex == 1 ? ReplayGainMode.Track : gainPopup.SelectedIndex == 2 ? ReplayGainMode.Album : ReplayGainMode.Off;
+            refreshers.Add(() => gainPopup.SelectedIndex = c.ReplayGainMode == ReplayGainMode.Track ? 1 : c.ReplayGainMode == ReplayGainMode.Album ? 2 : 0);
             falloff.Value = (int)Math.Round(c.VisFalloff * 100);
             falloff.ValueChanged += (s, e) => c.VisFalloff = falloff.Value / 100.0;
-            UpdateDevice();
             UpdateTools();
 
             Tab("음질",
                 Row(Lbl("출력 장치"), devicePopup),
                 deviceLabel,
-                Check("독점 모드", c.Exclusive, v => { c.Exclusive = v; UpdateDevice(); }),
+                Check("독점 모드", () => c.Exclusive, v => { c.Exclusive = v; UpdateDevice(); }),
                 Help("켜 두는 동안 이 장치를 SoriAmp만 쓰게 해 Windows 오디오 엔진(믹서·리샘플러)을 거치지 않고 원음 그대로 내보냄. 그동안 다른 앱의 소리는 다른 출력 장치로 나가거나, 다른 장치가 없으면 나지 않음. Windows 소리 설정의 \"앱이 이 장치를 단독으로 제어하도록 허용\"이 켜져 있어야 함"),
-                Check("출력 장치 샘플레이트를 곡에 맞춤 (권장)", c.MatchDeviceRate, v => { c.MatchDeviceRate = v; UpdateDevice(); }),
+                Check("출력 장치 샘플레이트를 곡에 맞춤 (권장)", () => c.MatchDeviceRate, v => { c.MatchDeviceRate = v; UpdateDevice(); }),
                 Help("44.1kHz 곡은 44.1kHz로, 96kHz 곡은 96kHz로 장치를 바꿔 Windows의 리샘플링 없이 원음 그대로 내보냄. 장치가 지원하지 않는 값이면 그대로 둠. 끄면 장치 설정을 그대로 둠"),
-                Check("EQ 클리핑 방지 (권장)", c.EqHeadroom, v => c.EqHeadroom = v),
+                Check("EQ 클리핑 방지 (권장)", () => c.EqHeadroom, v => c.EqHeadroom = v),
                 Help("EQ로 올린 만큼 전체 음량을 낮춰 소리가 찌그러지지 않게 함"),
                 Lbl("볼륨을 100%로 두고 EQ와 음량 평준화를 끄면 신호에 아무 처리도 하지 않음", secondary: true));
 
             Tab("재생",
-                Check("갭리스 재생 (권장)", c.Gapless, v => c.Gapless = v),
+                Check("갭리스 재생 (권장)", () => c.Gapless, v => c.Gapless = v),
                 Help("형식이 같은 다음 곡을 미리 이어 붙여 라이브·클래식 앨범처럼 이어지는 곡 사이가 끊기지 않게 함"),
                 Row(Lbl("음량 평준화"), gainPopup),
                 Help("파일 태그의 ReplayGain 값으로 곡마다 다른 음량을 맞춤. 소리를 줄이는 쪽으로만 적용해 찌그러지지 않음. 값이 없는 곡과 유튜브·라디오는 그대로 재생함"));
 
             Tab("화면",
-                Check("곡 제목 흐르게 하기", c.ScrollTitle, v => c.ScrollTitle = v),
-                Check("시각화 피크 표시", c.VisPeaks, v => c.VisPeaks = v),
-                Check("남은 시간으로 표시", c.ShowRemaining, v => c.ShowRemaining = v),
+                Check("곡 제목 흐르게 하기", () => c.ScrollTitle, v => c.ScrollTitle = v),
+                Check("시각화 피크 표시", () => c.VisPeaks, v => c.VisPeaks = v),
+                Check("남은 시간으로 표시", () => c.ShowRemaining, v => c.ShowRemaining = v),
                 Row(Lbl("시각화 떨어지는 속도"), falloff),
-                Check("파일 탐색기의 \"연결 프로그램\"에 SoriAmp 등록", Program.IsRegistered, v => { if (v) Program.Register(); else Program.Unregister(); }),
+                Check("파일 탐색기의 \"연결 프로그램\"에 SoriAmp 등록", () => Program.IsRegistered, v => { if (v) Program.Register(); else Program.Unregister(); }),
                 Help("음악 파일을 오른쪽 클릭했을 때 \"연결 프로그램\" 목록에 SoriAmp를 넣음. 기본 앱은 바꾸지 않음"));
 
             Tab("Last.fm", LastFMViews());
@@ -631,23 +660,54 @@ namespace SoriAmp.UI
             var checkNow = Btn("지금 확인", null);
             checkNow.Click += (s, e) => CheckTools(checkNow);
             Tab("업데이트",
-                Check("Hossam SoriAmp 새 버전 자동 확인 (권장)", AppUpdater.AutoCheck, v => AppUpdater.AutoCheck = v),
+                Check("Hossam SoriAmp 새 버전 자동 확인 (권장)", () => AppUpdater.AutoCheck, v => AppUpdater.AutoCheck = v),
                 Help($"하루 한 번 GitHub 릴리스를 확인하고, 새 버전이 있으면 설치할지 물어봄. 지금 버전 {AppUpdater.CurrentVersion}"),
                 Btn("지금 Hossam SoriAmp 업데이트 확인", () => AppUpdater.Check(true)),
                 new Label { BorderStyle = BorderStyle.Fixed3D, Height = 2, Width = 560, Margin = new Padding(3, 10, 3, 10) },
-                Check("yt-dlp·deno 자동 업데이트 (권장)", ToolUpdater.AutoUpdate, v => ToolUpdater.AutoUpdate = v),
+                Check("yt-dlp·deno 자동 업데이트 (권장)", () => ToolUpdater.AutoUpdate, v => ToolUpdater.AutoUpdate = v),
                 Help("유튜브 재생에 쓰는 도구. 하루 한 번 GitHub에서 최신 버전을 받아 %APPDATA%\\SoriAmp\\bin에 둠. 유튜브 재생이 막히면 바로 확인함. 받은 파일은 체크섬이 맞을 때만 설치함"),
                 Row(checkNow, toolsLabel),
                 ffmpegLabel);
 
             Controls.Add(tabs);
+            RefreshValues();
+            c.Changed += RefreshValues;
+            FormClosed += (s, e) => c.Changed -= RefreshValues;
         }
 
-        static CheckBox Check(string title, bool on, Action<bool> changed)
+        CheckBox Check(string title, Func<bool> on, Action<bool> changed)
         {
-            var b = new CheckBox { Text = title, Checked = on, AutoSize = true, Margin = new Padding(3, 8, 3, 2) };
-            b.CheckedChanged += (s, e) => changed(b.Checked);
+            var b = new CheckBox { Text = title, AutoSize = true, Margin = new Padding(3, 8, 3, 2) };
+            b.CheckedChanged += (s, e) => { if (!filling) changed(b.Checked); };
+            refreshers.Add(() => b.Checked = on());
             return b;
+        }
+
+        object shownDevice;
+
+        /// 메뉴와 단축키, AI가 바꾼 값을 열린 창에도 보임
+        void RefreshValues()
+        {
+            if (filling) return;
+            filling = true;
+            refreshers.ForEach(r => r());
+            filling = false;
+            var device = (OutputDevice.SelectedId, OutputDevice.HoggedId, c.Engine.OutputRate);
+            if (!device.Equals(shownDevice))
+            {
+                shownDevice = device;
+                FillDevices();
+                UpdateDevice();
+            }
+            if (lfmButton.Enabled && LastFM.IsConnected != lfmShown) UpdateLastFM();
+        }
+
+        /// 다른 창에 있는 동안 장치를 꽂거나 뺐을 수 있음
+        protected override void OnActivated(EventArgs e)
+        {
+            base.OnActivated(e);
+            shownDevice = null;
+            RefreshValues();
         }
 
         void FillDevices()
@@ -655,11 +715,16 @@ namespace SoriAmp.UI
             var list = OutputDevice.All;
             deviceIds = new List<string> { null };
             deviceIds.AddRange(list.Select(d => d.Id));
+            // 고른 장치가 빠져 있어도 고른 것으로 보여야 시스템 기본 출력으로 되돌릴 수 있음
+            string gone = OutputDevice.MissingName;
+            if (gone != null) deviceIds.Add(OutputDevice.SelectedId);
+            filling = true;
             devicePopup.Items.Clear();
             devicePopup.Items.Add("시스템 기본 출력");
             foreach (var d in list) devicePopup.Items.Add(d.Name);
-            int sel = deviceIds.IndexOf(OutputDevice.SelectedId);
-            devicePopup.SelectedIndex = sel < 0 ? 0 : sel;
+            if (gone != null) devicePopup.Items.Add(gone + " (연결 안 됨)");
+            devicePopup.SelectedIndex = Math.Max(0, deviceIds.IndexOf(OutputDevice.SelectedId));
+            filling = false;
         }
 
         void UpdateDevice()
@@ -674,6 +739,7 @@ namespace SoriAmp.UI
         readonly TextBox lfmSecret = new TextBox { Width = 340, UseSystemPasswordChar = true };
         readonly Label lfmStatus = Lbl("", secondary: true);
         Button lfmButton;
+        bool lfmShown;
 
         Control[] LastFMViews()
         {
@@ -690,7 +756,7 @@ namespace SoriAmp.UI
             grid.Controls.Add(lfmSecret);
             return new Control[]
             {
-                Check("들은 곡을 Last.fm에 기록", LastFM.Enabled, v => LastFM.Enabled = v),
+                Check("들은 곡을 Last.fm에 기록", () => LastFM.Enabled, v => LastFM.Enabled = v),
                 Help("30초보다 긴 곡을 절반 또는 4분 넘게 들으면 기록함. 인터넷이 끊겨 보내지 못한 기록은 모아 두었다가 다음에 함께 보냄"),
                 Help("Last.fm에서 API 계정을 만든 뒤 API 키와 Shared secret을 넣고 연결을 누르면 브라우저에서 허용을 받음. 비밀값과 로그인 정보는 Windows 자격 증명 관리자에 저장함"),
                 Btn("API 키 만들기 페이지 열기", () => OpenUrl("https://www.last.fm/api/account/create")),
@@ -701,7 +767,8 @@ namespace SoriAmp.UI
 
         void UpdateLastFM()
         {
-            if (LastFM.IsConnected)
+            lfmShown = LastFM.IsConnected;
+            if (lfmShown)
             {
                 lfmButton.Text = "연결 해제";
                 lfmStatus.Text = "연결됨: " + (LastFM.UserName ?? "");
@@ -711,8 +778,8 @@ namespace SoriAmp.UI
                 lfmButton.Text = "연결";
                 lfmStatus.Text = "연결 안 됨";
             }
-            lfmKey.Enabled = !LastFM.IsConnected;
-            lfmSecret.Enabled = !LastFM.IsConnected;
+            lfmKey.Enabled = !lfmShown;
+            lfmSecret.Enabled = !lfmShown;
         }
 
         void LastFMButton()

@@ -84,6 +84,24 @@ namespace SoriAmp.Core
             return found;
         }
 
+        // 제목줄(위쪽 grip 높이)을 마우스로 잡을 수 있을 만큼 화면에 걸쳐 있는지
+        public static bool Reachable(RectangleF frame, float grip, IEnumerable<RectangleF> screens)
+        {
+            var bar = new RectangleF(frame.X, frame.Y, frame.Width, grip);
+            return screens.Any(s =>
+            {
+                var seen = RectangleF.Intersect(s, bar);
+                return seen.Width >= Math.Min(40, frame.Width) && seen.Height >= grip / 2;
+            });
+        }
+
+        // 사각형을 가장 가까운 화면 안으로 옮기는 거리. 화면보다 크면 왼쪽 위를 맞춤
+        public static SizeF PullIn(RectangleF frame, IEnumerable<RectangleF> screens) => screens
+            .Select(s => new SizeF(
+                Math.Max(s.Left, Math.Min(frame.Left, s.Right - frame.Width)) - frame.Left,
+                Math.Max(s.Top, Math.Min(frame.Top, s.Bottom - frame.Height)) - frame.Top))
+            .OrderBy(d => d.Width * d.Width + d.Height * d.Height).FirstOrDefault();
+
         // 이미 놓인 창들(others)의 아래·위·오른쪽·왼쪽 가운데, 화면 안이면서 아무 창과도 겹치지 않는 첫 자리. 없으면 null
         public static RectangleF? FreeSpot(SizeF size, IList<RectangleF> others, IList<RectangleF> screens)
         {

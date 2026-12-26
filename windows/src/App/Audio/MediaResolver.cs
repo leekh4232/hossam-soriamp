@@ -231,9 +231,11 @@ namespace SoriAmp.Audio
             if (PlaylistFile.Extensions.Contains(ext))
             {
                 byte[] data = Net.Download(url, 20);
-                string baseDir = url.Substring(0, url.LastIndexOf('/') + 1);
-                var list = PlaylistFile.Parse(TextDecoding.DecodeFile(data), baseDir, PlaylistFormat.FromPath(url));
-                url = list.FirstOrDefault()?.Location ?? throw new AppException("방송 목록이 비어 있음");
+                string text = TextDecoding.DecodeFile(data), baseDir = url.Substring(0, url.LastIndexOf('/') + 1);
+                // 방송 주소 목록이 아니라 HLS 방송 자체이면 그대로 ffmpeg에 맡김(안의 조각을 열면 몇 초 뒤 끝남)
+                if (!text.Contains("#EXT-X-"))
+                    url = PlaylistFile.Parse(text, baseDir, PlaylistFormat.FromPath(url))
+                        .FirstOrDefault()?.Location ?? throw new AppException("방송 목록이 비어 있음");
             }
             string ffprobe = Tools.Find("ffprobe") ?? throw MissingTool("ffmpeg");
             var r = Tools.Run(ffprobe, new[] { "-v", "error", "-select_streams", "a:0",

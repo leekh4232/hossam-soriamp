@@ -12,8 +12,9 @@ namespace SoriAmp.Core
     {
         public string Name;
         public string Folder;
-        readonly List<string> existing = new List<string>();
-        readonly int insertAt;
+        /// 새 곡을 이 곡(파일 이름) 바로 뒤에 넣음. null이면 맨 앞
+        readonly string after;
+        readonly bool atEnd = true;
         /// 받은 곡을 모아 두는 임시 폴더. 앨범에 넣고 나면 지움
         public readonly string Stage;
         readonly SortedDictionary<int, List<string>> parts = new SortedDictionary<int, List<string>>();
@@ -25,10 +26,12 @@ namespace SoriAmp.Core
             {
                 Folder = folder;
                 var info = Scan(folder);
-                existing = info.Tracks.Select(f => Path.Combine(folder, f)).ToList();
                 Name = string.IsNullOrEmpty(name) ? info.Name : name;
-                int n = existing.Count;
-                this.insertAt = insertAt is int p && p >= 0 ? Math.Min(p, n) : n;
+                if (insertAt is int p && p >= 0 && p < info.Tracks.Count)
+                {
+                    atEnd = false;
+                    after = p > 0 ? info.Tracks[p - 1] : null;
+                }
             }
             else
             {
@@ -36,7 +39,7 @@ namespace SoriAmp.Core
                 string bas = Path.Combine(outdir, DownloadText.Sanitize(name));
                 Folder = bas;
                 for (int n = 2; Directory.Exists(Folder) || File.Exists(Folder); n++) Folder = $"{bas} ({n})";
-                this.insertAt = 0;  // 폴더는 Finish에서 만듦(모두 실패하면 빈 폴더를 남기지 않게)
+                // 폴더는 Finish에서 만듦(모두 실패하면 빈 폴더를 남기지 않게)
             }
             Stage = Path.Combine(Path.GetTempPath(), "soriamp_album_" + Guid.NewGuid().ToString("N").Substring(0, 8));
             Directory.CreateDirectory(Stage);
@@ -90,8 +93,11 @@ namespace SoriAmp.Core
                 try { Directory.Delete(Stage, true); } catch { }
                 return new Dictionary<int, List<string>>();
             }
-            var old = existing.Where(File.Exists).ToList();
-            int k = Math.Min(insertAt, old.Count);
+            // 받는 동안 폴더가 바뀌었을 수 있어 다시 읽음
+            Directory.CreateDirectory(Folder);
+            var names = Scan(Folder).Tracks;
+            int k = atEnd ? names.Count : after == null ? 0 : names.IndexOf(after) is int at && at >= 0 ? at + 1 : names.Count;
+            var old = names.Select(f => Path.Combine(Folder, f)).ToList();
             var files = old.Take(k).Concat(fresh).Concat(old.Skip(k)).ToList();
             var artists = new HashSet<string>(files.Select(f => { try { return ID3.Read(f).Artist?.Trim() ?? ""; } catch { return ""; } }).Where(a => a.Length > 0));
             string albumArtist = artists.Count == 1 ? artists.First() : "Various Artists";
@@ -101,7 +107,6 @@ namespace SoriAmp.Core
             List<string> Targets() => files.Select((f, i) =>
                 Path.Combine(Folder, DownloadText.Renumber(Path.GetFileName(f), i + 1, files.Count))).ToList();
 
-            Directory.CreateDirectory(Folder);
             var targets = Targets();
             void Place()
             {

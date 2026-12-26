@@ -130,6 +130,19 @@ namespace SoriAmp.Core
 
         static JavaScriptSerializer NewSerializer() => new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
 
+        // 가져온 테마의 이름이 이미 있으면 「이름 (2)」로 바꿈. 색까지 같은 테마가 이미 있으면 그 테마를 돌려줌
+        public static Theme Unique(Theme theme, IList<Theme> existing)
+        {
+            var t = theme.Clone();
+            for (int n = 2; existing.FirstOrDefault(x => x.Name.Equals(t.Name, StringComparison.OrdinalIgnoreCase)) is Theme same; n++)
+            {
+                t.Name = same.Name;
+                if (same.ToJson() == t.ToJson()) return same;
+                t.Name = $"{theme.Name} ({n})";
+            }
+            return t;
+        }
+
         public bool Equals(Theme o)
         {
             if (o is null) return false;

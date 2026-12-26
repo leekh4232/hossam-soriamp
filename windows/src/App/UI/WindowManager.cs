@@ -52,6 +52,7 @@ namespace SoriAmp.UI
             Windows[WindowKind.EQ].Owner = Main;
             Windows[WindowKind.Playlist].Owner = Main;
             Restore();
+            Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (s, e) => screensChanged = true;
             timer = new Timer { Interval = 33 };
             timer.Tick += (s, e) => Tick();
             timer.Start();
@@ -65,6 +66,7 @@ namespace SoriAmp.UI
                 if (frameCount % 8 == 0) PlayerController.Shared.Tick();
                 return;
             }
+            if (screensChanged) PullWindowsIn();
             Main.Invalidate();
             if (frameCount % 8 == 0)
             {
@@ -162,6 +164,7 @@ namespace SoriAmp.UI
         {
             AlwaysOnTop = on;
             foreach (var w in Windows.Values) w.TopMost = on;
+            PanelForm.ApplyTopMost(on);
             Save();
             PlayerController.Shared.OnChanged();
         }
@@ -198,8 +201,7 @@ namespace SoriAmp.UI
             float dx = m.X - dragStartMouse.X, dy = m.Y - dragStartMouse.Y;
             var moving = new RectangleF(start.X + dx, start.Y + dy, start.Width, start.Height);
             var others = VisibleKinds.Where(o => !dragGroup.Contains(o)).Select(o => (RectangleF)Windows[o].Bounds).ToList();
-            var screens = Screen.AllScreens.Select(s => (RectangleF)s.WorkingArea).ToList();
-            var snap = Snap.Offset(moving, others, screens, 10 * dpi);
+            var snap = Snap.Offset(moving, others, Screens, 10 * dpi);
             dx += snap.Width;
             dy += snap.Height;
             foreach (var g in dragGroup)
@@ -277,17 +279,17 @@ namespace SoriAmp.UI
                 foreach (var k in AllKinds) if (Key(k) == s) shaded.Add(k);
             AlwaysOnTop = Settings.GetBool("alwaysOnTop");
 
-            // 저장한 자리가 화면 안인 창은 그대로 두고, 화면 밖이 된 창(모니터가 바뀜 등)은 겹치지 않게 그 옆에 놓음
+            // 저장한 자리에서 제목줄을 잡을 수 있는 창은 그대로 두고, 화면 밖이 된 창(모니터가 바뀜 등)은 겹치지 않게 그 옆에 놓음
             var frames = new Dictionary<WindowKind, Rectangle>();
             foreach (var k in AllKinds)
             {
                 if (!(Settings.GetDoubles("pos." + Key(k)) is double[] p) || p.Length != 2) continue;
-                var saved = new Point((int)p[0], (int)p[1]);
-                if (Screen.AllScreens.Any(sc => Rectangle.Inflate(sc.WorkingArea, 20, 20).Contains(saved))) frames[k] = new Rectangle(saved, PixelSize(k));
+                var saved = new Rectangle(new Point((int)p[0], (int)p[1]), PixelSize(k));
+                if (IsReachable(saved)) frames[k] = saved;
             }
             // 남은 자리가 하나도 없으면(처음 실행 등) 세 창을 화면 위쪽 가운데에 세로로 쌓음
             bool stacks = frames.Count == 0;
-            var screens = Screen.AllScreens.Select(sc => (RectangleF)sc.WorkingArea).ToList();
+            var screens = Screens;
             int x = screen.Left + (screen.Width - (int)(275 * PixelScale)) / 2;
             int y = screen.Top + 30;
             foreach (var k in AllKinds)
@@ -303,6 +305,27 @@ namespace SoriAmp.UI
                 Windows[k].Bounds = frames[k];
                 Windows[k].TopMost = AlwaysOnTop;
             }
+        }
+
+        static List<RectangleF> Screens => Screen.AllScreens.Select(s => (RectangleF)s.WorkingArea).ToList();
+
+        bool IsReachable(Rectangle r) => Snap.Reachable(r, 14 * PixelScale, Screens);
+
+        /// 모니터 구성이 바뀜. 최소화하거나 트레이에 숨긴 동안에는 자리를 알 수 없어 다시 보일 때 처리함
+        bool screensChanged;
+
+        /// 모니터가 빠지거나 해상도가 바뀌어 제목줄을 잡을 수 없게 된 창을 화면 안으로 옮김
+        /// 먼저 그런 창들을 한 덩어리로 옮겨 배치를 지키고, 그래도 벗어나는 창만 따로 옮김
+        void PullWindowsIn()
+        {
+            screensChanged = false;
+            var lost = AllKinds.Where(k => !IsReachable(Windows[k].Bounds)).ToList();
+            if (lost.Count == 0) return;
+            void Move(WindowKind k, SizeF d) => Windows[k].Location += Size.Round(d);
+            var shift = Snap.PullIn(lost.Select(k => Windows[k].Bounds).Aggregate(Rectangle.Union), Screens);
+            foreach (var k in lost) Move(k, shift);
+            foreach (var k in lost.Where(k => !IsReachable(Windows[k].Bounds)).ToList()) Move(k, Snap.PullIn(Windows[k].Bounds, Screens));
+            Save();
         }
 
         /// 메인 창을 띄운 뒤 부름
@@ -330,7 +353,10 @@ namespace SoriAmp.UI
             Save();
             InTray = true;
             trayHidden.Clear();
-            trayHidden.AddRange(new[] { WindowKind.EQ, WindowKind.Playlist }.Where(IsVisible));
+            // 최소화하면 딸린 창도 안 보이는 것으로 나오므로 최소화하기 전에 저장한 값을 봄
+            bool minimized = Main.WindowState == FormWindowState.Minimized;
+            trayHidden.AddRange(new[] { WindowKind.EQ, WindowKind.Playlist }
+                .Where(k => minimized ? Settings.GetBool("visible." + Key(k), true) : IsVisible(k)));
             foreach (var k in trayHidden) Windows[k].Hide();
             Main.Hide();
             TrayIcon.ShowHintOnce();
@@ -341,6 +367,7 @@ namespace SoriAmp.UI
             if (!InTray) return;
             InTray = false;
             Main.Show();
+            if (Main.WindowState == FormWindowState.Minimized) Main.WindowState = FormWindowState.Normal;
             foreach (var k in trayHidden) Windows[k].Show();
             trayHidden.Clear();
         }

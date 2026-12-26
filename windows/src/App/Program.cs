@@ -54,6 +54,7 @@ namespace SoriAmp
 
             AppUpdater.CleanupOldFiles();
             AppFonts.Register();
+            OutputDevice.Recover();
             PlayerController.Shared.Restore();
             WindowManager.Shared.Setup();
             UIThread.Init();
@@ -132,6 +133,7 @@ namespace SoriAmp
             Settings.Save();
             // 오래 걸릴 수 있어 설정을 다 저장한 뒤에 함
             Download.Downloads.Shared.StopForQuit();
+            Tools.StopAll();
             ipc?.DestroyHandle();
         }
 

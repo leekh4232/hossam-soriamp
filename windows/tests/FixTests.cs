@@ -274,5 +274,65 @@ namespace SoriAmp.Tests
             Eq(1, run.Press("prev", at.AddMilliseconds(900), 500));
             Eq(1, run.Press("prev", at.AddMilliseconds(2000), 500));
         }
+
+        static void 받는_동안_앨범_폴더가_바뀜()
+        {
+            InTempDir(dir =>
+            {
+                foreach (var n in new[] { "01 - 가.mp3", "02 - 나.mp3", "03 - 다.mp3" }) Song(dir, n, n, "가수");
+                var album = new AlbumBuilder(null, null, dir, 2);
+                var fresh = album.NextPath("새 곡", 0);
+                Song(Path.GetDirectoryName(fresh), Path.GetFileName(fresh), "새 곡", "가수");
+                File.Delete(Path.Combine(dir, "01 - 가.mp3"));
+                Song(dir, "04 - 라.mp3", "라", "가수");
+                album.Finish(_ => { });
+                Seq(new[] { "01 - 나.mp3", "02 - 새 곡.mp3", "03 - 다.mp3", "04 - 라.mp3" }, Names(dir));
+            });
+        }
+
+        static void 거절된_기록만_버림()
+        {
+            var q = Enumerable.Range(0, 4).Select(i => new Dictionary<string, string> { ["track"] = "곡", ["timestamp"] = i.ToString() }).ToList();
+            Seq(new[] { "2", "3" }, Scrobble.Remove(q.Take(2), q.Skip(1)).Select(d => d["timestamp"]));
+            Check(new[] { 4, 9, 10, 13, 14, 26 }.All(c => Scrobble.RefusalOf(c) == Scrobble.Refusal.Reconnect), "다시 연결");
+            Eq(Scrobble.Refusal.Drop, Scrobble.RefusalOf(6));
+            foreach (int c in new[] { 11, 29, -1 }) Eq(Scrobble.Refusal.Retry, Scrobble.RefusalOf(c));
+        }
+
+        static void 화면_밖_창을_끌어옴()
+        {
+            var screens = new[] { new System.Drawing.RectangleF(0, 0, 1000, 800) };
+            Check(Snap.Reachable(new System.Drawing.RectangleF(100, 700, 275, 116), 14, screens), "제목줄이 보임");
+            // 제목줄은 위쪽이므로 아래만 화면에 걸친 창은 잡을 수 없음
+            var above = new System.Drawing.RectangleF(100, -96, 275, 116);
+            Check(!Snap.Reachable(above, 14, screens), "제목줄이 가려짐");
+            Eq(new System.Drawing.SizeF(0, 96), Snap.PullIn(above, screens));
+            Eq(new System.Drawing.SizeF(-1275, -100), Snap.PullIn(new System.Drawing.RectangleF(2000, 100, 275, 1000), screens), "화면보다 큰 창");
+        }
+
+        static void 같은_이름의_테마()
+        {
+            var builtIns = Theme.BuiltIns.ToList();
+            var skin = builtIns[1].Clone();
+            skin.Name = builtIns[0].Name;
+            var first = Theme.Unique(skin, builtIns);
+            Eq(builtIns[0].Name + " (2)", first.Name);
+            var saved = builtIns.Concat(new[] { Theme.FromJson(first.ToJson()) }).ToList();
+            Eq(first.Name, Theme.Unique(skin, saved).Name, "다시 가져옴");
+            skin.Body = skin.Display;
+            Eq(builtIns[0].Name + " (3)", Theme.Unique(skin, saved).Name);
+        }
+
+        static void 비켜_둔_파일만_지움()
+        {
+            InTempDir(dir =>
+            {
+                string P(string n) => Path.Combine(dir, n);
+                foreach (var n in new[] { "Hossam SoriAmp.exe", "a.ttf", "일기.txt" }) File.WriteAllText(P(n), "");
+                Check(SetAside.IsOurs(SetAside.NameFor(P("Hossam SoriAmp.exe"))), "새 이름");
+                Check(SetAside.IsOurs(P("Hossam SoriAmp.exe.old")) && SetAside.IsOurs(P("a.ttf.old")), "0.5.3까지의 이름");
+                Check(!SetAside.IsOurs(P("일기.txt.old")) && !SetAside.IsOurs(P("일기.old")) && !SetAside.IsOurs(P("b.ttf.old")), "사용자 파일");
+            });
+        }
     }
 }

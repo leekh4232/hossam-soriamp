@@ -67,9 +67,9 @@ namespace SoriAmp
             }
             catch { throw new AppException("스킨 압축을 풀 수 없음"); }
             if (pledit == null && vis == null) throw new AppException("스킨에 색 정보(pledit.txt, viscolor.txt)가 없음");
-            string name = Path.GetFileNameWithoutExtension(path);
-            var theme = WinampSkinColors.Theme(name, baseTheme, pledit, vis);
-            File.WriteAllText(Path.Combine(Dir, name + ".json"), theme.ToJson(), new UTF8Encoding(false));
+            // 같은 이름의 테마를 덮어쓰거나 내장 테마에 가려지지 않게 함
+            var theme = Core.Theme.Unique(WinampSkinColors.Theme(Path.GetFileNameWithoutExtension(path), baseTheme, pledit, vis), All);
+            File.WriteAllText(Path.Combine(Dir, theme.Name + ".json"), theme.ToJson(), new UTF8Encoding(false));
             return theme;
         }
     }

@@ -16,21 +16,30 @@ namespace SoriAmp.UI
         static WindowManager WM => WindowManager.Shared;
         static readonly Font MenuFont = new Font("Malgun Gothic", 9f);
 
+        /// 메뉴 글자에서 &는 단축키 표시로 읽히므로 두 번 씀
+        static ToolStripMenuItem Plain(string title) => new ToolStripMenuItem(title.Replace("&", "&&"));
+
         static ToolStripMenuItem Item(string title, Action action, bool check = false, string keys = null)
         {
-            var i = new ToolStripMenuItem(title) { Checked = check };
+            var i = Plain(title);
+            i.Checked = check;
             if (keys != null) i.ShortcutKeyDisplayString = keys;
             if (action != null) i.Click += (s, e) => action();
             return i;
         }
 
-        static ToolStripMenuItem Info(string title) => new ToolStripMenuItem(title) { Enabled = false };
+        static ToolStripMenuItem Info(string title)
+        {
+            var i = Plain(title);
+            i.Enabled = false;
+            return i;
+        }
 
         static ToolStripSeparator Sep() => new ToolStripSeparator();
 
         static ToolStripMenuItem Sub(string title, IEnumerable<ToolStripItem> items)
         {
-            var i = new ToolStripMenuItem(title);
+            var i = Plain(title);
             i.DropDownItems.AddRange(items.ToArray());
             return i;
         }
@@ -114,14 +123,13 @@ namespace SoriAmp.UI
 
         static IEnumerable<ToolStripItem> TrayItems()
         {
-            // 메뉴 글자에서 &는 단축키 표시로 읽히므로 두 번 씀
-            string now = C.CurrentTrack is Track t ? t.DisplayTitle.Replace("&", "&&") : "재생할 곡 없음";
-            if (now.Length > 60) now = now.Substring(0, 59) + "…";
+            string now = C.CurrentTrack is Track t ? t.DisplayTitle : "재생할 곡 없음";
+            if (now.Length > 60) now = Util.Cut(now, 59) + "…";
             return new ToolStripItem[]
             {
                 Info(now),
                 Sep(),
-                C.IsPlaying ? Item("일시정지", C.Pause) : Item("재생", C.Play),
+                C.WantsPlaying ? Item("일시정지", C.Pause) : Item("재생", C.Play),
                 Item("정지", C.Stop),
                 Item("이전 곡", C.Previous),
                 Item("다음 곡", C.Next),
@@ -195,6 +203,7 @@ namespace SoriAmp.UI
             string selected = OutputDevice.SelectedId;
             var items = new List<ToolStripItem> { Item("시스템 기본 출력", () => C.SetOutputDevice(null), selected == null), Sep() };
             items.AddRange(OutputDevice.All.Select(d => (ToolStripItem)Item(d.Name, () => C.SetOutputDevice(d.Id), d.Id == selected)));
+            if (OutputDevice.MissingName is string gone) items.Add(Item(gone + " (연결 안 됨)", null, true));
             items.Add(Sep());
             items.Add(Item("독점 모드", () => C.Exclusive = !C.Exclusive, C.Exclusive));
             return items;
@@ -359,7 +368,12 @@ namespace SoriAmp.UI
             {
                 if (d.ShowDialog(Owner) != DialogResult.OK) return;
                 byte[] data;
-                try { data = File.ReadAllBytes(d.FileName); } catch { return; }
+                try { data = File.ReadAllBytes(d.FileName); }
+                catch (Exception e)
+                {
+                    Alert("읽지 못함", e.Message);
+                    return;
+                }
                 var presets = EQFFile.Parse(data);
                 if (presets.Count == 0)
                 {
@@ -468,12 +482,9 @@ namespace SoriAmp.UI
             {
                 case Keys.Left: c.SeekBy(-5); return true;
                 case Keys.Right: c.SeekBy(5); return true;
-                case Keys.Up:
-                case Keys.Down:
-                    c.Volume = Math.Max(0, Math.Min(1, c.Volume + (e.KeyCode == Keys.Up ? 0.02 : -0.02)));
-                    c.ShowFlash($"볼륨: {(int)Math.Round(c.Volume * 100)}%");
-                    return true;
-                case Keys.Space: if (c.IsPlaying) c.Pause(); else c.Play(); return true;
+                case Keys.Up: c.NudgeVolume(0.02); return true;
+                case Keys.Down: c.NudgeVolume(-0.02); return true;
+                case Keys.Space: c.TogglePlayPause(); return true;
                 case Keys.Z: c.Previous(); return true;
                 case Keys.X: c.Play(); return true;
                 case Keys.C: c.Pause(); return true;

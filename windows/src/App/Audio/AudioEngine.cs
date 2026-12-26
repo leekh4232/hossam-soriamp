@@ -46,7 +46,7 @@ namespace SoriAmp.Audio
         public Action<string> OnError;
         /// 스트림의 첫 소리를 출력에 넘김. 주소를 연 때와 미리 띄워 둔 스트림인지를 함께 넘김
         public Action<DateTime?, bool> OnStreamStarted;
-        /// 재생하려던 스트림이 소리를 하나도 내지 못하고 끝남. 열려던 위치(초)를 함께 넘김
+        /// 재생하려던 스트림이 열리지 않거나 도중에 끊김. 열려던 위치나 끊긴 위치(초)를 함께 넘김
         public Action<string, double> OnOpenFailed;
 
         /// 출력 장치 샘플레이트를 곡에 맞출지(설정)
@@ -109,22 +109,31 @@ namespace SoriAmp.Audio
         {
             try
             {
-                watcher = new DeviceWatcher(id => UIThread.Post(() => DefaultDeviceChanged(id)), id => UIThread.Post(() => DeviceRemoved(id)));
+                watcher = new DeviceWatcher(() => UIThread.Post(CheckOutput));
             }
             catch { }
         }
 
-        /// 장치를 직접 고르지 않았으면 시스템 기본 출력이 바뀔 때 따라감
-        void DefaultDeviceChanged(string id)
-        {
-            if (OutputDevice.SelectedId != null || OutputDevice.HoggedId != null || output == null || boundDevice == id) return;
-            if (DateTime.UtcNow < ignoreConfigChangeUntil) return;
-            RebuildOutput();
-        }
+        bool checkPending;
 
-        void DeviceRemoved(string id)
+        /// 장치가 바뀐 뒤: 소리를 내던 장치가 멈췄거나 써야 할 장치가 달라졌으면 출력을 다시 세우고 같은 위치에서 이어 재생
+        /// 기본 출력을 따라가고, 고른 장치가 빠졌다가 돌아오면 그 장치로 돌아감
+        void CheckOutput()
         {
-            if (id == boundDevice) HandleConfigurationChange();
+            double wait = (ignoreConfigChangeUntil - DateTime.UtcNow).TotalSeconds;
+            if (wait > 0)
+            {
+                // 스스로 장치를 바꾼 직후의 알림은 넘기되, 그사이 정말 바뀐 것을 놓치지 않게 나중에 다시 봄
+                if (checkPending) return;
+                checkPending = true;
+                PlayerController.After(wait + 0.1, () =>
+                {
+                    checkPending = false;
+                    CheckOutput();
+                });
+                return;
+            }
+            if (graphRate > 0 && (output == null || !output.Alive || boundDevice != OutputDevice.Target)) RebuildOutput();
         }
 
         // MARK: 출력
@@ -148,6 +157,7 @@ namespace SoriAmp.Audio
             string target = OutputDevice.Target;
             if (target == null)
             {
+                output = null;
                 OnError?.Invoke("오디오 출력 장치를 찾을 수 없음");
                 return;
             }
@@ -167,18 +177,6 @@ namespace SoriAmp.Audio
         public void RebuildOutput()
         {
             ignoreConfigChangeUntil = DateTime.UtcNow.AddSeconds(1.5);
-            Rebuild();
-        }
-
-        /// 헤드폰 연결 같은 장치 변경 뒤에 출력을 다시 세우고 같은 위치에서 이어 재생
-        void HandleConfigurationChange()
-        {
-            if (DateTime.UtcNow < ignoreConfigChangeUntil) return;
-            Rebuild();
-        }
-
-        void Rebuild()
-        {
             double t = CurrentTime;
             var was = State;
             StopOutput();
@@ -198,8 +196,13 @@ namespace SoriAmp.Audio
             UIThread.Post(() =>
             {
                 if (o != output) return;
-                if (message != null) OnError?.Invoke(message);
-                else HandleConfigurationChange();
+                if (message == null)
+                {
+                    CheckOutput();
+                    return;
+                }
+                StopAt(CurrentTime);
+                OnError?.Invoke(message);
             });
         }
 
@@ -309,8 +312,14 @@ namespace SoriAmp.Audio
 
         public void Unload()
         {
-            Stop();
+            Close();
             DiscardPrepared();
+        }
+
+        /// 지금 곡을 닫음. 미리 띄워 둔 다음 스트림은 남김
+        public void Close()
+        {
+            Stop();
             Free(fileDecoder);
             fileDecoder = null;
             streamLocation = null;
@@ -380,6 +389,19 @@ namespace SoriAmp.Audio
             ClearVis();
         }
 
+        /// 소리를 낼 수 없어 멈춤. 다시 재생하면 t초부터 이어 감
+        void StopAt(double t)
+        {
+            Stop();
+            startSeconds = t;
+        }
+
+        /// 불러온 곡을 정해 둔 위치에서 일시정지한 채로 둠
+        public void OpenPaused()
+        {
+            if (HasSource && State == EngineState.Stopped) Restart(startSeconds, false);
+        }
+
         public void Seek(double t)
         {
             if (!CanSeek) return;
@@ -396,7 +418,12 @@ namespace SoriAmp.Audio
         {
             generation++;
             int gen = generation;
-            if (output == null || !output.Alive) { if (graphRate > 0) StartOutput(); }
+            if ((output == null || !output.Alive) && graphRate > 0) StartOutput();
+            if (output == null)
+            {
+                StopAt(t);  // 출력 장치가 없음. StartOutput이 알림
+                return;
+            }
             startSeconds = t;
             State = play ? EngineState.Playing : EngineState.Paused;
             IDecoder dec;
@@ -488,6 +515,19 @@ namespace SoriAmp.Audio
                 queuedInfo = new NextInfo { Duration = (double)d.LengthFrames / d.SampleRate, Rate = d.SampleRate, Channels = d.Channels, Bits = d.BitDepth };
             }
             return true;
+        }
+
+        /// 이어 붙인 파일을 뗌. 이미 그 곡의 소리로 넘어갔으면 false
+        public bool CancelQueued()
+        {
+            lock (sync)
+            {
+                if (queued == null) return false;
+                Free(queued);
+                queued = null;
+                queuedInfo = null;
+                return true;
+            }
         }
 
         long ChapterFrames(double seconds) => Math.Max(1, (long)Math.Round(seconds * streamRate));
@@ -709,6 +749,14 @@ namespace SoriAmp.Audio
                             {
                                 OnError?.Invoke("방송 연결이 끊어짐");
                                 Stop();
+                                return;
+                            }
+                            double at = CurrentTime;
+                            // 유튜브 곡의 소리가 다 오기 전에 연결이 끊김
+                            if (stream && Duration - at > 3 && streamLocation.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+                            {
+                                Stop();
+                                OnOpenFailed?.Invoke("인터넷 연결이 끊어짐", at);
                             }
                             else Finished(gen);
                         });

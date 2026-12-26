@@ -24,7 +24,7 @@ namespace SoriAmp.Remote
 
         static readonly object[] Tools =
         {
-            Tool("status", "재생 상태(곡·위치·볼륨·셔플·반복)와 받기 진행 요약을 본다", new Dictionary<string, object>()),
+            Tool("status", "재생 상태(opening·playing·paused·stopped, 곡·위치·볼륨·셔플·반복)와 받기 진행 요약을 본다", new Dictionary<string, object>()),
             Tool("playback", "재생 조작", new Dictionary<string, object>
             {
                 ["action"] = Enum("할 일", "play", "pause", "toggle", "stop", "next", "previous", "next_album", "previous_album"),

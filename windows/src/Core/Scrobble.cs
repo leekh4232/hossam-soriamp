@@ -22,6 +22,37 @@ namespace SoriAmp.Core
             return t != null && played >= t.Value;
         }
 
+        // 기록 전송이 거절됐을 때 할 일
+        public enum Refusal
+        {
+            Reconnect,  // 로그인이나 API 키가 막힘: 기록은 두고 다시 연결하게 함
+            Drop,       // 내용이 잘못돼 다시 보내도 거절됨: 그 기록만 버림
+            Retry,      // 잠깐의 문제: 다음에 다시 보냄
+        }
+
+        // Last.fm 오류 번호로 나눔(https://www.last.fm/api/errorcodes)
+        public static Refusal RefusalOf(int code)
+        {
+            switch (code)
+            {
+                case 4: case 9: case 10: case 13: case 14: case 26: return Refusal.Reconnect;
+                case 5: case 6: case 7: return Refusal.Drop;
+                default: return Refusal.Retry;
+            }
+        }
+
+        // 보내는 동안 바뀌었을 수 있는 목록에서 보낸 기록만 뺌
+        public static List<Dictionary<string, string>> Remove(IEnumerable<Dictionary<string, string>> sent, IEnumerable<Dictionary<string, string>> queue)
+        {
+            var left = queue.ToList();
+            foreach (var item in sent)
+            {
+                int i = left.FindIndex(q => q.Count == item.Count && q.All(kv => item.TryGetValue(kv.Key, out string v) && v == kv.Value));
+                if (i >= 0) left.RemoveAt(i);
+            }
+            return left;
+        }
+
         // api_sig: 이름순으로 이름과 값을 이어 붙이고 비밀값을 더한 MD5. format·callback은 빼야 함
         public static string Signature(IDictionary<string, string> parameters, string secret)
         {

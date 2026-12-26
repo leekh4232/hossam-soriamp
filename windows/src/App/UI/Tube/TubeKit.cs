@@ -174,7 +174,7 @@ namespace SoriAmp.UI.Tube
 
         public static ToolStripMenuItem Item(this ContextMenuStrip m, string text, Action click, bool check = false, bool enabled = true)
         {
-            var it = new ToolStripMenuItem(text) { Checked = check, Enabled = enabled, Padding = new Padding(Px(4), Px(5), Px(10), Px(5)), ForeColor = P.Text };
+            var it = new ToolStripMenuItem(text.Replace("&", "&&")) { Checked = check, Enabled = enabled, Padding = new Padding(Px(4), Px(5), Px(10), Px(5)), ForeColor = P.Text };
             if (click != null) it.Click += (s, e) => click();
             m.Items.Add(it);
             return it;
@@ -1094,7 +1094,7 @@ namespace SoriAmp.UI.Tube
         protected override void OnMouseWheel(MouseEventArgs e)
         {
             base.OnMouseWheel(e);
-            ScrollTo(offset - e.Delta / 120 * TK.Px(60));
+            ScrollTo(offset - e.Delta * TK.Px(60) / 120);
         }
 
         protected override void OnMouseDown(MouseEventArgs e)
