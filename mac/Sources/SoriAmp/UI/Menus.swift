@@ -344,6 +344,12 @@ enum Menus {
 
     // MARK: 알림
 
+    /// 메인 큐의 일 안에서 알림 창을 띄우면 닫을 때까지 메인 큐가 멈춰, 다음 곡으로 넘어가지 않고 MCP도 답하지 못함.
+    /// 그 자리에서는 이것으로 메인 큐의 일을 끝낸 뒤에 띄움
+    static func afterMainQueue(_ show: @escaping () -> Void) {
+        RunLoop.main.perform(show)
+    }
+
     static func alert(_ title: String, _ text: String) {
         let a = NSAlert()
         a.messageText = title

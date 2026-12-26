@@ -60,13 +60,15 @@ enum AppUpdater {
                 tellResult = false
                 // 확인하지 못했으면 다음에 켤 때 다시 확인함
                 if case .success = result { defaults.set(Date(), forKey: "app.lastCheck") }
-                switch result {
-                case .success(let r?) where AppVersion.isNewer(r.version, than: currentVersion):
-                    offer(r)
-                case .success:
-                    if userInitiated { Menus.alert("최신 버전입니다", "Hossam SoriAmp \(currentVersion)") }
-                case .failure(let e):
-                    if userInitiated { Menus.alert("업데이트를 확인할 수 없음", e.localizedDescription) }
+                Menus.afterMainQueue {
+                    switch result {
+                    case .success(let r?) where AppVersion.isNewer(r.version, than: currentVersion):
+                        offer(r)
+                    case .success:
+                        if userInitiated { Menus.alert("최신 버전입니다", "Hossam SoriAmp \(currentVersion)") }
+                    case .failure(let e):
+                        if userInitiated { Menus.alert("업데이트를 확인할 수 없음", e.localizedDescription) }
+                    }
                 }
             }
         }
@@ -111,7 +113,7 @@ enum AppUpdater {
                 case .success(let app): relaunch(app)
                 case .failure(let e):
                     PlayerController.shared.showFlash("업데이트 실패", seconds: 3)
-                    Menus.alert("업데이트하지 못함", e.localizedDescription)
+                    Menus.afterMainQueue { Menus.alert("업데이트하지 못함", e.localizedDescription) }
                 }
             }
         }

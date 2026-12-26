@@ -46,28 +46,32 @@ enum LastFM {
             var c = URLComponents(string: "https://www.last.fm/api/auth/")!
             c.queryItems = [URLQueryItem(name: "api_key", value: key), URLQueryItem(name: "token", value: token)]
             NSWorkspace.shared.open(c.url!)
-            let a = NSAlert()
-            a.messageText = "브라우저에서 SoriAmp를 허용한 뒤 확인을 누르세요"
-            a.informativeText = "Last.fm 페이지의 \"Yes, allow access\"를 누르면 됩니다."
-            a.addButton(withTitle: "확인")
-            a.addButton(withTitle: "취소")
-            NSApp.activate(ignoringOtherApps: true)
-            guard a.runModal() == .alertFirstButtonReturn else { done("취소함"); return }
-            call(["method": "auth.getSession", "token": token], post: false, key: key, secret: sec) { r in
-                guard case .success(let json) = r, let s = json["session"] as? [String: Any],
-                      let k = s["key"] as? String else {
-                    done(r.errorText ?? "허용을 확인할 수 없음")
-                    return
-                }
-                guard Keychain.set("lastfm.secret", sec), Keychain.set("lastfm.session", k) else {
-                    done("로그인 정보를 키체인에 저장할 수 없음")
-                    return
-                }
-                apiKey = key
-                defaults.set(s["name"] as? String, forKey: "lastfm.user")
-                done(nil)
-                flush()
+            Menus.afterMainQueue { finishConnect(token: token, key: key, secret: sec, done: done) }
+        }
+    }
+
+    private static func finishConnect(token: String, key: String, secret sec: String, done: @escaping (String?) -> Void) {
+        let a = NSAlert()
+        a.messageText = "브라우저에서 SoriAmp를 허용한 뒤 확인을 누르세요"
+        a.informativeText = "Last.fm 페이지의 \"Yes, allow access\"를 누르면 됩니다."
+        a.addButton(withTitle: "확인")
+        a.addButton(withTitle: "취소")
+        NSApp.activate(ignoringOtherApps: true)
+        guard a.runModal() == .alertFirstButtonReturn else { done("취소함"); return }
+        call(["method": "auth.getSession", "token": token], post: false, key: key, secret: sec) { r in
+            guard case .success(let json) = r, let s = json["session"] as? [String: Any],
+                  let k = s["key"] as? String else {
+                done(r.errorText ?? "허용을 확인할 수 없음")
+                return
             }
+            guard Keychain.set("lastfm.secret", sec), Keychain.set("lastfm.session", k) else {
+                done("로그인 정보를 키체인에 저장할 수 없음")
+                return
+            }
+            apiKey = key
+            defaults.set(s["name"] as? String, forKey: "lastfm.user")
+            done(nil)
+            flush()
         }
     }
 

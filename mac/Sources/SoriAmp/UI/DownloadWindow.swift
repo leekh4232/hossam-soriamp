@@ -509,12 +509,12 @@ struct DownloadView: View {
             if p.canLoadObject(ofClass: URL.self) {
                 _ = p.loadObject(ofClass: URL.self) { u, _ in
                     guard let s = u?.absoluteString else { return }
-                    DispatchQueue.main.async { model.addUrls(s) }
+                    DispatchQueue.main.async { Menus.afterMainQueue { model.addUrls(s) } }
                 }
             } else if p.canLoadObject(ofClass: String.self) {
                 _ = p.loadObject(ofClass: String.self) { s, _ in
                     guard let s else { return }
-                    DispatchQueue.main.async { model.addUrls(s) }
+                    DispatchQueue.main.async { Menus.afterMainQueue { model.addUrls(s) } }
                 }
             }
         }

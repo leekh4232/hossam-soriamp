@@ -244,7 +244,7 @@ final class WindowManager: NSObject, NSWindowDelegate {
         for w in windows.values { w.orderOut(nil) }
         NSApp.setActivationPolicy(.accessory)
         PlayerController.shared.changed()
-        DispatchQueue.main.async { StatusItem.shared.showHintOnce() }
+        Menus.afterMainQueue { StatusItem.shared.showHintOnce() }
     }
 
     private func showFromTray() {
