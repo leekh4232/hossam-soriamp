@@ -46,7 +46,7 @@ enum AppUpdater {
     /// userInitiated면 "최신임"이나 실패도 알려 줌
     static func check(userInitiated: Bool) {
         if installing {
-            if userInitiated { Menus.alert("업데이트를 설치하는 중입니다", "끝나면 Hossam SoriAmp가 다시 실행됩니다") }
+            if userInitiated { tell("업데이트를 설치하는 중입니다", "끝나면 Hossam SoriAmp가 다시 실행됩니다") }
             return
         }
         tellResult = tellResult || userInitiated
@@ -65,13 +65,19 @@ enum AppUpdater {
                     case .success(let r?):
                         offer(r)
                     case .success:
-                        if userInitiated { Menus.alert("최신 버전입니다", "Hossam SoriAmp \(currentVersion)") }
+                        if userInitiated { tell("최신 버전입니다", "Hossam SoriAmp \(currentVersion)") }
                     case .failure(let e):
-                        if userInitiated { Menus.alert("업데이트를 확인할 수 없음", e.localizedDescription) }
+                        if userInitiated { tell("업데이트를 확인할 수 없음", e.localizedDescription) }
                     }
                 }
             }
         }
+    }
+
+    /// 사용자가 누른 확인의 결과. 확인하는 사이에 다른 앱으로 옮겨 갔어도 그 창 뒤에 숨지 않게 함
+    private static func tell(_ title: String, _ text: String) {
+        NSApp.activate(ignoringOtherApps: true)
+        Menus.alert(title, text)
     }
 
     /// 지금보다 새 버전. 없으면 nil

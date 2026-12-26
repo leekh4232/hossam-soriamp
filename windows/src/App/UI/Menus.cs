@@ -149,6 +149,7 @@ namespace SoriAmp.UI
                 Item("AI 연결 (MCP 등록)…", McpPanel.Show),
                 Item("환경설정…", PreferencesWindow.Show),
                 Item("불편한 점 보내기…", FeedbackPanel.Show),
+                Item("업데이트 확인…", () => AppUpdater.Check(true)),
                 Sep(),
                 WM.InTray ? Item("Hossam SoriAmp 창 열기", WM.BringAllToFront) : Item("트레이로 숨기기", WM.HideToTray),
                 Item("종료", Program.Quit),
@@ -401,11 +402,16 @@ namespace SoriAmp.UI
 
         // MARK: 알림
 
-        public static void Alert(string title, string text) =>
-            MessageBox.Show(Owner, text, title, MessageBoxButtons.OK, MessageBoxIcon.Information);
+        /// MB_TOPMOST | MB_SETFOREGROUND. 트레이로 숨긴 동안에는 알림이 다른 창 뒤에 숨고 작업 표시줄에도 나오지 않을 수 있음
+        const MessageBoxOptions Front = (MessageBoxOptions)0x50000;
 
-        public static bool Confirm(string title, string text, string ok) =>
-            MessageBox.Show(Owner, text + $"\n\n[확인]을 누르면 {ok}", title, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) == DialogResult.OK;
+        public static void Alert(string title, string text, bool front = false) =>
+            MessageBox.Show(Owner, text, title, MessageBoxButtons.OK, MessageBoxIcon.Information,
+                MessageBoxDefaultButton.Button1, front ? Front : 0);
+
+        public static bool Confirm(string title, string text, string ok, bool front = false) =>
+            MessageBox.Show(Owner, text + $"\n\n[확인]을 누르면 {ok}", title, MessageBoxButtons.OKCancel, MessageBoxIcon.Question,
+                MessageBoxDefaultButton.Button1, front ? Front : 0) == DialogResult.OK;
 
         public static string Ask(string title, string value)
         {

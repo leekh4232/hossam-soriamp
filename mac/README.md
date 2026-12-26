@@ -23,7 +23,7 @@ xattr -dr com.apple.quarantine "/Applications/Hossam SoriAmp.app"
 
 ### 업데이트와 삭제
 
-- 맥 업데이트: 앱 안의 자동 업데이트
+- 맥 업데이트: 앱 안의 자동 업데이트. 직접 확인할 때는 ☰ 단추, 오른쪽 클릭 메뉴, 화면 맨 위 메뉴, 메뉴 막대 아이콘의 「업데이트 확인…」
 - 맥 삭제: `brew uninstall --cask hossam-soriamp`
 
 지우기 전에 AI(MCP) 등록을 끄고 앱을 끝냄. 설정은 지워지지 않음

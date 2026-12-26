@@ -41,6 +41,7 @@ enum Menus {
     static func mainMenuItems() -> NSMenu {
         let m = NSMenu()
         m.addItem(ActionItem("Hossam SoriAmp 정보") { showAbout() })
+        m.addItem(ActionItem("업데이트 확인…") { AppUpdater.check(userInitiated: true) })
         m.addItem(.separator())
         m.addItem(ActionItem("파일 열기…") { openFiles(replace: true) })
         m.addItem(ActionItem("폴더 열기…") { openFolder(replace: true) })
@@ -101,6 +102,7 @@ enum Menus {
             ActionItem("AI 연결 (MCP 등록)…", front { McpPanel.show() }),
             ActionItem("환경설정…", front { PreferencesWindow.show() }),
             ActionItem("불편한 점 보내기…", front { FeedbackPanel.show() }),
+            ActionItem("업데이트 확인…", front { AppUpdater.check(userInitiated: true) }),
             .separator(),
             wm.inTray ? ActionItem("Hossam SoriAmp 창 열기") { wm.bringAllToFront() }
                       : ActionItem("메뉴 막대로 숨기기") { wm.hideToTray() },

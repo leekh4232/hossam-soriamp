@@ -63,7 +63,7 @@ namespace SoriAmp
         {
             if (installing)
             {
-                if (userInitiated) Menus.Alert("업데이트를 설치하는 중입니다", "끝나면 Hossam SoriAmp가 다시 실행됩니다");
+                if (userInitiated) Menus.Alert("업데이트를 설치하는 중입니다", "끝나면 Hossam SoriAmp가 다시 실행됩니다", front: true);
                 return;
             }
             tellResult |= userInitiated;
@@ -82,10 +82,10 @@ namespace SoriAmp
                     if (error == null) Settings.SetDate("app.lastCheck", DateTime.UtcNow);
                     if (error != null)
                     {
-                        if (userInitiated) Menus.Alert("업데이트를 확인할 수 없음", error.Message);
+                        if (userInitiated) Menus.Alert("업데이트를 확인할 수 없음", error.Message, front: true);
                     }
-                    else if (r != null) Offer(r);
-                    else if (userInitiated) Menus.Alert("최신 버전입니다", "Hossam SoriAmp " + CurrentVersion);
+                    else if (r != null) Offer(r, userInitiated);
+                    else if (userInitiated) Menus.Alert("최신 버전입니다", "Hossam SoriAmp " + CurrentVersion, front: true);
                 });
             });
         }
@@ -114,11 +114,11 @@ namespace SoriAmp
             return "바뀐 점은 아래 주소에서 볼 수 있습니다\n" + page.Address;
         }
 
-        static void Offer(Release r)
+        static void Offer(Release r, bool front)
         {
             string notes = r.Notes.Length > 600 ? r.Notes.Substring(0, 600) + "…" : r.Notes;
             string text = $"Hossam SoriAmp 새 버전 {r.Version}\n지금 쓰는 버전: {CurrentVersion}\n\n{notes}";
-            if (!Menus.Confirm("Hossam SoriAmp 업데이트", text, "업데이트 후 다시 실행함")) return;
+            if (!Menus.Confirm("Hossam SoriAmp 업데이트", text, "업데이트 후 다시 실행함", front)) return;
             installing = true;
             PlayerController.Shared.ShowFlash("새 버전 내려받는 중…", 120);
             ThreadPool.QueueUserWorkItem(_ =>
