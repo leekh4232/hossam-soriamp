@@ -159,6 +159,9 @@ final class FileInfoPanel: PanelController {
         buttons.translatesAutoresizingMaskIntoConstraints = false
         Self.pin(stack, in: window!.contentView!, inset: 20)
         buttons.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        // 남는 높이를 첫 줄이 가져가 「위치」 아래가 비지 않게 함
+        window!.styleMask.remove(.resizable)
+        fitHeight()
     }
 
     func load(_ t: Track) {
