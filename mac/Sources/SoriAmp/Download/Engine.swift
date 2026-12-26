@@ -609,6 +609,9 @@ enum Engine {
 
     // MARK: 병합
 
+    /// 이어 붙일 음성을 같은 형식으로 맞춤. Homebrew의 ffmpeg에는 soxr가 없어 내장 변환기를 촘촘하게 씀
+    static let sameAudio = "aresample=48000:filter_size=128:cutoff=0.98,aformat=channel_layouts=stereo"
+
     private static func streamSig(_ path: String) -> String {
         let streams = probe(path)["streams"] as? [[String: Any]] ?? []
         let v = streams.first { $0["codec_type"] as? String == "video" }
@@ -678,7 +681,7 @@ enum Engine {
         if fmt == "mp3" {
             // 원본 음성을 한 번만 인코딩(mp3를 다시 mp3로 만들지 않음)
             var flt = ""
-            for i in 0..<n { flt += "[\(i):a]aresample=48000:resampler=soxr:precision=28,aformat=channel_layouts=stereo[a\(i)];" }
+            for i in 0..<n { flt += "[\(i):a]\(sameAudio)[a\(i)];" }
             for i in 0..<n { flt += "[a\(i)]" }
             flt += "concat=n=\(n):v=0:a=1[a]"
             let first = items[0]
@@ -717,7 +720,7 @@ enum Engine {
         var fl = ""
         for i in 0..<n {
             fl += "[\(i):v]scale=\(w):\(h):force_original_aspect_ratio=decrease,pad=\(w):\(h):(ow-iw)/2:(oh-ih)/2,setsar=1,fps=\(rate),format=yuv420p[v\(i)];"
-            fl += "[\(i):a]aresample=48000:resampler=soxr:precision=28,aformat=channel_layouts=stereo[a\(i)];"
+            fl += "[\(i):a]\(sameAudio)[a\(i)];"
         }
         for i in 0..<n { fl += "[v\(i)][a\(i)]" }
         fl += "concat=n=\(n):v=1:a=1[v][a]"

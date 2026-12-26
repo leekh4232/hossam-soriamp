@@ -813,7 +813,7 @@ final class PreferencesWindow: PanelController {
             sender.isEnabled = true
             self?.updateTools()
             if !report.failures.isEmpty {
-                self?.toolsLabel.stringValue += " · 실패: " + report.failures.joined(separator: ", ")
+                self?.toolsLabel.stringValue += " · 실패: " + report.failures.joined(separator: " / ")
             } else if report.updated.isEmpty {
                 self?.toolsLabel.stringValue += " · 최신임"
             }

@@ -72,6 +72,13 @@ private func tag(_ dir: String, _ name: String) -> TagInfo? { ID3.read(url: URL(
         #expect(t.title == "제목" && t.artist == "가수" && t.album == "앨범")
         #expect(abs((t.duration ?? 0) - 1) < 0.1)
     }
+
+    /// ffmpeg에 없는 기능을 쓰면 합치기가 늘 실패함
+    @Test func 합칠_음성을_맞추는_필터를_쓸_수_있음() throws {
+        let p = try folder() + "/out.wav"
+        try Engine.runFfmpeg(["-f", "lavfi", "-i", "sine=duration=1:r=44100", "-af", Engine.sameAudio, p], total: 0, nil, label: "", progress: nil)
+        #expect(abs(Engine.probeDuration(p) - 1) < 0.01)
+    }
 }
 
 @Suite(.enabled(if: Tools.path("ffmpeg") != nil && Tools.path("ffprobe") != nil)) struct SameSongTests {
