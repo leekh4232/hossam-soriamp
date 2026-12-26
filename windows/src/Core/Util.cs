@@ -2,9 +2,24 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.RegularExpressions;
 
 namespace SoriAmp.Core
 {
+    // 탐색기와 같은 이름순. 숫자는 크기순이고 대소문자는 가리지 않음
+    internal sealed class LogicalComparer : IComparer<string>
+    {
+        public static readonly LogicalComparer Instance = new LogicalComparer();
+
+        [DllImport("shlwapi.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+        static extern int StrCmpLogicalW(string a, string b);
+
+        public int Compare(string a, string b) => StrCmpLogicalW(a ?? "", b ?? "");
+    }
+
     // Swift 표준 라이브러리 동작을 맞추려고 쓰는 작은 도구 모음
     internal static class Util
     {
@@ -90,15 +105,51 @@ namespace SoriAmp.Core
             return i > 0 && i < name.Length - 1 ? i : -1;
         }
 
+        // 줄바꿈을 빈칸으로 바꿔 한 줄로 만듦
+        public static string OneLine(string s) =>
+            s != null && s.Any(IsNewline) ? new string(s.Select(c => IsNewline(c) ? ' ' : c).ToArray()) : s;
+
+        // 짝이 없는 대리 문자(잘린 이모지)를 바꿈. 그대로 두면 Normalize와 ConvertToUtf32가 예외를 냄
+        public static string FixSurrogates(string s) =>
+            s != null && s.Any(char.IsSurrogate) ? Encoding.Unicode.GetString(Encoding.Unicode.GetBytes(s)) : s;
+
+        // 앞의 n글자까지. 대리 문자 쌍 가운데서 자르지 않음
+        public static string Cut(string s, int n) =>
+            s.Length <= n ? s : s.Substring(0, n > 0 && char.IsHighSurrogate(s[n - 1]) ? n - 1 : n);
+
+        // PowerShell의 작은따옴표 글자열. PowerShell은 둥근 작은따옴표도 따옴표로 읽으므로 함께 두 번 씀
+        public static string PsQuote(string s) => "'" + Regex.Replace(s, "['\u2018-\u201B]", "$0$0") + "'";
+
+        // 폴더 안의 모든 파일. 열 수 없는 하위 폴더는 건너뜀(EnumerateFiles의 AllDirectories는 거기서 전체가 멈춤)
+        public static List<FileInfo> FilesUnder(string dir)
+        {
+            var result = new List<FileInfo>();
+            var left = new Stack<DirectoryInfo>();
+            left.Push(new DirectoryInfo(dir));
+            while (left.Count > 0)
+            {
+                try
+                {
+                    foreach (var e in left.Pop().EnumerateFileSystemInfos())
+                    {
+                        if (e is FileInfo f) result.Add(f);
+                        else left.Push((DirectoryInfo)e);
+                    }
+                }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is System.Security.SecurityException) { }
+            }
+            return result;
+        }
+
         // 같은 폴더의 임시 파일에 쓴 뒤 바꿔치기해서, 쓰다가 멈춰도 원본이 깨지지 않게 함
         public static void WriteAtomic(string path, byte[] bytes)
         {
             var full = Path.GetFullPath(path);
             var dir = Path.GetDirectoryName(full);
             var temp = Path.Combine(dir, "." + Path.GetFileName(full) + "." + Guid.NewGuid().ToString("N") + ".tmp");
-            File.WriteAllBytes(temp, bytes);
             try
             {
+                File.WriteAllBytes(temp, bytes);
                 if (File.Exists(full))
                 {
                     try { File.Replace(temp, full, null, true); }

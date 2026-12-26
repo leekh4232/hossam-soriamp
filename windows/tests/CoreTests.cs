@@ -96,6 +96,21 @@ namespace SoriAmp.Tests
                 ("MCP_등록_명령", MCP_등록_명령),
                 ("MCP_실행파일_찾기와_임시위치", MCP_실행파일_찾기와_임시위치),
                 // 불편한 점 보내기(FeedbackTests.cs)
+                ("상태파일은_깨지면_앞의_것을_읽음", 상태파일은_깨지면_앞의_것을_읽음),
+                ("파일을_옮기다_실패하면_되돌림", 파일을_옮기다_실패하면_되돌림),
+                ("앨범에_끼워_넣기", 앨범에_끼워_넣기),
+                ("앨범에_넣지_못하면_그대로_둠", 앨범에_넣지_못하면_그대로_둠),
+                ("같은_곡_판정은_좁게", 같은_곡_판정은_좁게),
+                ("태그를_고쳐도_다른_정보가_남음", 태그를_고쳐도_다른_정보가_남음),
+                ("재생하던_곡을_지워도_자리를_지킴", 재생하던_곡을_지워도_자리를_지킴),
+                ("재생목록에_가수와_한줄_제목이_남음", 재생목록에_가수와_한줄_제목이_남음),
+                ("유니코드_파일_읽기", 유니코드_파일_읽기),
+                ("이름과_제목의_특이한_글자", 이름과_제목의_특이한_글자),
+                ("유튜브가_아닌_주소", 유튜브가_아닌_주소),
+                ("명령줄_따옴표", 명령줄_따옴표),
+                ("폴더_훑기", 폴더_훑기),
+                ("잇달아_누른_횟수", 잇달아_누른_횟수),
+
                 ("보내기_처음이면_로그인하고_이어서_등록함", 보내기_처음이면_로그인하고_이어서_등록함),
                 ("보내기_로그인이_거절되면_까닭을_알리고_글을_남김", 보내기_로그인이_거절되면_까닭을_알리고_글을_남김),
                 ("보내기_로그인_중_잠깐_끊겨도_이어_감", 보내기_로그인_중_잠깐_끊겨도_이어_감),
@@ -1028,7 +1043,7 @@ namespace SoriAmp.Tests
             Seq(new[] { "mcp", "add", "soriamp", "--", App, "mcp" }, McpSetup.AddArgs(McpAgent.Codex, App));
             Seq(new[] { "mcp", "remove", "soriamp", "-s", "user" }, McpSetup.RemoveArgs(McpAgent.Claude));
             Seq(new[] { "mcp", "remove", "soriamp" }, McpSetup.RemoveArgs(McpAgent.Codex));
-            Eq("claude mcp add soriamp -s user -- \"" + App + "\" mcp", McpSetup.ShellLine(McpAgent.Claude, McpSetup.AddArgs(McpAgent.Claude, App)));
+            Eq("claude mcp add soriamp -s user -- '" + App + "' mcp", McpSetup.ShellLine(McpAgent.Claude, McpSetup.AddArgs(McpAgent.Claude, App)));
             Eq(@"codex mcp add soriamp -- D:\SoriAmp.exe mcp", McpSetup.ShellLine(McpAgent.Codex, McpSetup.AddArgs(McpAgent.Codex, @"D:\SoriAmp.exe")));
         }
 

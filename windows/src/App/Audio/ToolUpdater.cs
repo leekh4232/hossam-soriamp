@@ -18,7 +18,9 @@ namespace SoriAmp.Audio
         public static string BinDir => Path.Combine(Settings.Directory, "bin");
 
         static readonly object sync = new object();
-        static bool running;
+        /// 확인하는 동안 결과를 기다리는 곳들. 확인 중이 아니면 null
+        static List<Action<Report>> waiting;
+        static DateTime lastTry;
         static readonly TimeSpan CheckInterval = TimeSpan.FromHours(24);
 
         public static bool AutoUpdate
@@ -56,21 +58,23 @@ namespace SoriAmp.Audio
         public static void CheckAfterFailure(Action<bool> done)
         {
             if (!AutoUpdate) { done(false); return; }
-            if (LastCheck is DateTime last && DateTime.UtcNow - last < TimeSpan.FromMinutes(10)) { done(false); return; }
+            bool recent;
+            lock (sync) recent = waiting == null && DateTime.UtcNow - lastTry < TimeSpan.FromMinutes(10);
+            if (recent) { done(false); return; }
             Check(r => done(r.Updated.Count > 0));
         }
 
         /// 최신 버전을 확인하고 필요하면 설치함. 끝나면 화면 스레드에서 done을 부름
         public static void Check(Action<Report> done)
         {
+            lock (sync)
+            {
+                if (waiting != null) { waiting.Add(done); return; }  // 이미 확인 중이면 그 결과를 함께 받음
+                waiting = new List<Action<Report>> { done };
+                lastTry = DateTime.UtcNow;
+            }
             ThreadPool.QueueUserWorkItem(_ =>
             {
-                lock (sync)
-                {
-                    // 이미 확인 중이면 기다리게 하지 않고 바로 돌려줌
-                    if (running) { UIThread.Post(() => done(new Report())); return; }
-                    running = true;
-                }
                 var report = new Report();
                 foreach (var tool in All)
                 {
@@ -84,10 +88,15 @@ namespace SoriAmp.Audio
                         report.Failures.Add(Name(tool) + ": " + e.Message);
                     }
                 }
-                Settings.SetDate("tools.lastCheck", DateTime.UtcNow);
-                lock (sync) running = false;
+                if (report.Failures.Count == 0) Settings.SetDate("tools.lastCheck", DateTime.UtcNow);
                 if (report.Updated.Count > 0) Tools.ResetCache();
-                UIThread.Post(() => done(report));
+                List<Action<Report>> all;
+                lock (sync)
+                {
+                    all = waiting;
+                    waiting = null;
+                }
+                UIThread.Post(() => all.ForEach(d => d(report)));
             });
         }
 
@@ -150,16 +159,22 @@ namespace SoriAmp.Audio
                 }
                 // 받은 파일이 실제로 도는지 확인한 뒤에 교체함
                 if (Tools.Run(fresh, new[] { "--version" }, 60000).Status != 0) throw new AppException("받은 파일이 실행되지 않음");
-                string target = Executable(tool);
-                if (File.Exists(target))
+                string target = Executable(tool), ready = target + ".new", old = target + ".old";
+                File.Copy(fresh, ready, true);  // 임시 폴더가 다른 드라이브여도 바꾸는 일은 이름 바꾸기로 끝나게
+                try { File.Delete(old); } catch { }
+                var moves = new FileMoves();
+                try
                 {
                     // 실행 중인 파일은 지울 수 없지만 이름은 바꿀 수 있어서 옮겨 두고 바꿈
-                    string old = target + ".old";
-                    try { if (File.Exists(old)) File.Delete(old); } catch { }
-                    File.Move(target, old);
-                    try { File.Delete(old); } catch { }
+                    if (File.Exists(target)) moves.Move(target, old);
+                    moves.Move(ready, target);
                 }
-                File.Move(fresh, target);
+                catch
+                {
+                    moves.Undo();
+                    throw;
+                }
+                try { File.Delete(old); } catch { }
                 Settings.Set("tools." + Name(tool) + ".version", tag);
                 return tag;
             }

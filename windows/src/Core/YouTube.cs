@@ -11,6 +11,7 @@ namespace SoriAmp.Core
         static readonly HashSet<string> Hosts = new HashSet<string>
         {
             "youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be", "www.youtu.be",
+            "youtube-nocookie.com", "www.youtube-nocookie.com",
         };
 
         public static bool IsYouTubeURL(string url)

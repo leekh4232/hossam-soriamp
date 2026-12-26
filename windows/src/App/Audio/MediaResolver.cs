@@ -331,16 +331,10 @@ namespace SoriAmp.Audio
                 }
                 if (Directory.Exists(item))
                 {
-                    IEnumerable<string> files;
-                    try
-                    {
-                        files = Directory.EnumerateFiles(item, "*", SearchOption.AllDirectories)
-                            .Where(f => !Path.GetFileName(f).StartsWith(".") && (File.GetAttributes(f) & FileAttributes.Hidden) == 0)
-                            .Where(f => AudioExtensions.Contains(Ext(f)))
-                            .OrderBy(f => f, new Logical())
-                            .ToList();
-                    }
-                    catch { continue; }
+                    var files = Util.FilesUnder(item)
+                        .Where(f => !f.Name.StartsWith(".") && (f.Attributes & FileAttributes.Hidden) == 0 && AudioExtensions.Contains(Ext(f.Name)))
+                        .Select(f => f.FullName)
+                        .OrderBy(f => f, LogicalComparer.Instance);
                     // 폴더로 넣은 곡은 그 곡이 든 폴더를 앨범으로 묶음(하위 폴더마다 따로)
                     result.AddRange(files.Select(f => new Track(f, group: Path.GetDirectoryName(f))));
                 }
@@ -355,15 +349,6 @@ namespace SoriAmp.Audio
                 }
             }
             return result;
-        }
-
-        [System.Runtime.InteropServices.DllImport("shlwapi.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
-        static extern int StrCmpLogicalW(string a, string b);
-
-        /// 탐색기와 같은 이름순(숫자는 크기순)
-        sealed class Logical : IComparer<string>
-        {
-            public int Compare(string a, string b) => StrCmpLogicalW(a ?? "", b ?? "");
         }
 
         static string Ext(string path) => Path.GetExtension(path).TrimStart('.').ToLowerInvariant();

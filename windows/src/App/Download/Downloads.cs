@@ -306,7 +306,11 @@ namespace SoriAmp.Download
                 catch (Exception e)
                 {
                     result = new JobResult();
-                    result.Failed.Add(("전체 작업", e.Message));
+                    foreach (var it in targets.Where(x => x.State != ItemState.Done))
+                    {
+                        it.State = ItemState.Failed;
+                        result.Failed.Add((it.Name, e.Message));
+                    }
                 }
                 UIThread.Post(() => Done(run, result));
             }) { IsBackground = true, Name = "download" };

@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.InteropServices;
 
 namespace SoriAmp.Core
 {
@@ -136,7 +135,19 @@ namespace SoriAmp.Core
         List<Track> tracks;
         public IReadOnlyList<Track> Tracks => tracks;
         public HashSet<Guid> Selection = new HashSet<Guid>();
-        public Guid? CurrentID;
+        Guid? currentID;
+        public Guid? CurrentID
+        {
+            get => currentID;
+            set
+            {
+                currentID = value;
+                if (value != null) removedSpot = null;
+            }
+        }
+
+        // 재생하던 곡을 지웠을 때 그 앞뒤에 남은 곡. 다음·이전으로 넘어갈 자리를 잃지 않게 함
+        (Guid? Previous, Guid? Next)? removedSpot;
         List<Guid> shuffleOrder = new List<Guid>();
         List<Guid> shuffleSignature = new List<Guid>();
         // 셔플을 한 바퀴 돈 뒤에 쓸 순서. 다음 곡을 미리 볼 때 정해 두고 실제로 넘어갈 때 그대로 씀
@@ -179,6 +190,7 @@ namespace SoriAmp.Core
             tracks = items.ToList();
             Selection = new HashSet<Guid>();
             CurrentID = null;
+            removedSpot = null;
         }
 
         public void Update(Track track)
@@ -188,17 +200,12 @@ namespace SoriAmp.Core
 
         public void RemoveSelected()
         {
-            tracks.RemoveAll(t => Selection.Contains(t.Id));
+            Keep(t => !Selection.Contains(t.Id));
             Selection = new HashSet<Guid>();
-            DropMissingCurrent();
         }
 
         // 선택한 곡만 남김
-        public void Crop()
-        {
-            tracks = tracks.Where(t => Selection.Contains(t.Id)).ToList();
-            DropMissingCurrent();
-        }
+        public void Crop() => Keep(t => Selection.Contains(t.Id));
 
         public void RemoveAll() => ReplaceAll(new Track[0]);
 
@@ -206,17 +213,39 @@ namespace SoriAmp.Core
         public int RemoveDead(Func<Track, bool> exists)
         {
             int before = tracks.Count;
-            tracks.RemoveAll(t => !exists(t));
-            var ids = new HashSet<Guid>(tracks.Select(t => t.Id));
-            Selection = new HashSet<Guid>(Selection.Where(ids.Contains));
-            DropMissingCurrent();
+            Keep(exists);
+            Selection.IntersectWith(tracks.Select(t => t.Id));
             return before - tracks.Count;
         }
 
-        void DropMissingCurrent()
+        void Keep(Func<Track, bool> stays)
         {
-            if (CurrentID is Guid id && IndexOf(id) == null) CurrentID = null;
+            var old = tracks;
+            int? spot = CurrentIndex;
+            tracks = old.Where(stays).ToList();
+            var left = new HashSet<Guid>(tracks.Select(t => t.Id));
+            // i번째부터 step 쪽으로 가며 처음 만나는 남은 곡
+            Guid? Near(int i, int step)
+            {
+                for (; i >= 0 && i < old.Count; i += step) if (left.Contains(old[i].Id)) return old[i].Id;
+                return null;
+            }
+            if (spot is int s)
+            {
+                if (left.Contains(old[s].Id)) return;
+                CurrentID = null;
+                removedSpot = (Near(s, -1), Near(s, 1));
+            }
+            else if (removedSpot != null)
+            {
+                // 지운 자리 옆의 곡까지 지웠으면 그 너머의 곡으로 옮김
+                var (previous, next) = removedSpot.Value;
+                removedSpot = (Near(old.FindIndex(t => t.Id == previous), -1), Near(old.FindIndex(t => t.Id == next), 1));
+            }
         }
+
+        // 재생하던 곡을 지웠으면 이어서 재생할 곡
+        public int? ResumeIndex => (removedSpot?.Next ?? removedSpot?.Previous) is Guid id ? IndexOf(id) : null;
 
         // 선택
 
@@ -229,16 +258,6 @@ namespace SoriAmp.Core
         }
 
         // 정렬·순서
-
-        // Finder의 localizedStandardCompare에 해당하는 탐색기 정렬(숫자는 크기순, 대소문자 무시)
-        [DllImport("shlwapi.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
-        static extern int StrCmpLogicalW(string a, string b);
-
-        sealed class LogicalComparer : IComparer<string>
-        {
-            public static readonly LogicalComparer Instance = new LogicalComparer();
-            public int Compare(string a, string b) => StrCmpLogicalW(a ?? "", b ?? "");
-        }
 
         // OrderBy는 안정 정렬이라 같은 이름끼리는 원래 순서를 지킴
         void SortBy(Func<Track, string> key) => tracks = tracks.OrderBy(key, LogicalComparer.Instance).ToList();
@@ -376,6 +395,11 @@ namespace SoriAmp.Core
         public int? PeekNextIndex(bool shuffle, bool repeat)
         {
             if (tracks.Count == 0) return null;
+            if (removedSpot != null)
+            {
+                if (!(removedSpot.Value.Next is Guid after && IndexOf(after) is int n)) return repeat ? 0 : (int?)null;
+                return shuffle ? FirstOfAlbum(Albums[AlbumIndex(n).Value], true) : n;
+            }
             if (shuffle)
             {
                 EnsureShuffleOrder();
@@ -405,6 +429,8 @@ namespace SoriAmp.Core
                 if (pos - 1 >= 0) return IndexOf(shuffleOrder[pos - 1]);
                 return repeat ? IndexOf(shuffleOrder[shuffleOrder.Count - 1]) : null;
             }
+            if (removedSpot != null)
+                return removedSpot.Value.Previous is Guid before && IndexOf(before) is int n ? n : repeat ? tracks.Count - 1 : (int?)null;
             if (!(CurrentIndex is int i)) return 0;
             if (i - 1 >= 0) return i - 1;
             return repeat ? tracks.Count - 1 : (int?)null;
