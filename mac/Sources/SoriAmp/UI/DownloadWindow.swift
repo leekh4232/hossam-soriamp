@@ -865,8 +865,9 @@ struct ItemTab: View {
         let sub = many ? "여기서 바꾼 설정이 고른 항목 모두에 들어갑니다"
             : [DownloadText.channelName(it.info?.uploader), (it.info?.duration ?? 0) > 0 ? DownloadText.formatTime(it.info?.duration ?? 0) : "", it.url]
                 .filter { !$0.isEmpty }.joined(separator: "  ·  ")
+        let why = [it.error, it.hint].filter { !$0.isEmpty }.joined(separator: ". ")
         let lock = sel.contains { $0.state == .loading } ? "정보를 가져오는 중이라 아직 바꿀 수 없습니다"
-            : sel.contains { $0.state == .blocked } ? "받을 수 없는 항목입니다" + (it.hint.isEmpty ? "" : ". " + it.hint)
+            : sel.contains { $0.state == .blocked } ? (why.isEmpty ? "받을 수 없는 항목입니다" : why)
             : sel.contains { $0.state == .queued || $0.state == .running } ? "받는 중인 항목은 바꿀 수 없습니다" : ""
         let preview = many ? nil : it.previewNames()
 
