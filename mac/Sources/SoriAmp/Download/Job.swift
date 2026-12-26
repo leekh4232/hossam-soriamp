@@ -172,11 +172,14 @@ final class AlbumBuilder {
     private var after: String?
     private let atEnd: Bool
     private let stage: String
+    /// 앨범에 넣지 못한 새 곡을 둘 저장 폴더
+    private let outdir: String
     private var parts: [Int: [String]] = [:]
     private let sync = NSLock()
     private var fm: FileManager { .default }
 
     init(name: String, outdir: String, folder existingFolder: String? = nil, insertAt pos: Int? = nil) throws {
+        self.outdir = outdir
         if let f = existingFolder {
             folder = f
             // 읽을 수 없는 폴더를 빈 앨범으로 보면 1번부터 다시 매기므로 여기서 멈춤
@@ -214,6 +217,16 @@ final class AlbumBuilder {
         return (name.isEmpty ? (folder as NSString).lastPathComponent : name, tracks)
     }
 
+    struct Failure: LocalizedError {
+        /// 저장 폴더에 따로 남긴 새 곡
+        var kept: [Int: [String]]
+        var reason: String
+        var errorDescription: String? {
+            let n = kept.values.joined().count
+            return n > 0 ? "앨범에 넣지 못해 받은 곡 \(n)개를 저장 폴더에 따로 둠: \(reason)" : "앨범을 마무리하지 못함: \(reason)"
+        }
+    }
+
     /// index번째 항목의 다음 곡 임시 경로
     func nextPath(_ title: String, _ index: Int) -> String {
         sync.lock()
@@ -235,7 +248,7 @@ final class AlbumBuilder {
     }
 
     /// 기존 곡까지 번호를 다시 매기고 앨범·트랙 번호(n/전체)·앨범 가수를 씀. 항목 번호마다 새로 들어간 파일을 돌려줌
-    /// 새 곡이 없으면 기존 앨범을 건드리지 않음. 이름을 바꾸다 실패하면 모두 되돌림
+    /// 새 곡이 없으면 기존 앨범을 건드리지 않음. 이름을 바꾸다 실패하면 모두 되돌리고 새 곡은 저장 폴더에 남김(Failure)
     func finish(log: (String) -> Void) throws -> [Int: [String]] {
         defer { try? fm.removeItem(atPath: stage) }
         let fresh = parts.keys.sorted().flatMap { i in (parts[i] ?? []).filter(fm.fileExists).map { (index: i, path: $0) } }
@@ -277,9 +290,15 @@ final class AlbumBuilder {
             for (h, n) in zip(hidden, news) { try move(h, n.to) }
         } catch {
             moves.undo()
-            hidden.forEach { try? fm.removeItem(atPath: $0) }
+            var kept: [Int: [String]] = [:]
+            for (i, n) in news.enumerated() {
+                // 임시 이름 "_new 000.001 - 제목.mp3"에서 제목만 남김
+                let file = (n.from as NSString).lastPathComponent.components(separatedBy: " - ").dropFirst().joined(separator: " - ")
+                let path = (outdir as NSString).appendingPathComponent(file)
+                if let p = try? Engine.reveal(i < hidden.count ? hidden[i] : n.from, as: path) { kept[n.index, default: []].append(p) }
+            }
             if created { try? fm.removeItem(atPath: folder) }
-            throw error
+            throw Failure(kept: kept, reason: error.localizedDescription)
         }
         // 태그를 못 고친 기존 곡(잠긴 파일 등)이 있어도 곡과 순서는 그대로이므로 알리고 넘어감
         for o in olds {
@@ -457,14 +476,16 @@ final class JobRunner {
         }
         if let album {
             // 중지했어도 끝까지 받은 곡은 앨범에 넣음
+            var files: [Int: [String]] = [:]
             do {
-                let files = try album.finish(log: log)
-                result.saved += files.sorted { $0.key < $1.key }.flatMap(\.value)
+                files = try album.finish(log: log)
                 if !files.isEmpty { result.album = album.folder }
-                for (i, list) in files { items[i].saved = list }
             } catch {
-                fail(items.filter { $0.state == .done }, DownloadError("앨범을 마무리하지 못함: " + error.localizedDescription), result)
+                files = (error as? AlbumBuilder.Failure)?.kept ?? [:]
+                fail(items.filter { $0.state == .done }, error, result)
             }
+            result.saved += files.sorted { $0.key < $1.key }.flatMap(\.value)
+            for (i, list) in files { items[i].saved = list }
         }
         if ctx.isCancelled { result.cancelled = true }
         return result

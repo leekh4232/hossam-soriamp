@@ -414,10 +414,10 @@ final class PlayerController {
                 guard token == self.resolveToken else { return }
                 self.isOpening = false
                 // 여는 동안 목록에서 지웠으면 재생하지 않음
-                guard self.playlist.index(of: track.id) != nil else { self.changed(); return }
+                guard let now = self.playlist.index(of: track.id) else { self.changed(); return }
                 switch result {
                 case .success(let info):
-                    var t = track
+                    var t = self.playlist.tracks[now]  // 여는 동안 읽은 태그를 지우지 않게 지금 정보에 더함
                     if track.source == .youtube, !track.isChapter {
                         t.title = t.title ?? info.title
                         t.artist = t.artist ?? info.artist

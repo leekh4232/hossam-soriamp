@@ -45,17 +45,19 @@ private func tag(_ dir: String, _ name: String) -> TagInfo? { ID3.read(url: URL(
     }
 
     @Test func 도중에_실패하면_이름을_모두_되돌림() throws {
-        let d = try folder()
+        let d = try folder(), out = try folder()
         for n in ["1 - a.mp3", "2 - b.mp3"] { _ = try song(d, n) }
-        let b = try AlbumBuilder(name: "앨범", outdir: "", folder: d)
+        let b = try AlbumBuilder(name: "앨범", outdir: out, folder: d)
         let fresh = b.nextPath("새 곡", 0)
         _ = try song((fresh as NSString).deletingLastPathComponent, (fresh as NSString).lastPathComponent)
         let before = try names(d)
         // 폴더의 2번 곡을 옮길 수 없게 잠금
         try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: d + "/2 - b.mp3")
-        #expect(throws: (any Error).self) { try b.finish { _ in } }
+        let e = #expect(throws: AlbumBuilder.Failure.self) { try b.finish { _ in } }
         try FileManager.default.setAttributes([.immutable: false], ofItemAtPath: d + "/2 - b.mp3")
         #expect(try names(d) == before)
+        // 받은 새 곡은 버리지 않고 저장 폴더에 남김
+        #expect(try names(out) == ["새 곡.mp3"] && e?.kept == [0: [out + "/새 곡.mp3"]])
     }
 
     @Test func 읽을_수_없는_앨범_폴더는_시작하지_않음() throws {

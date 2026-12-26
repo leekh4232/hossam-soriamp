@@ -447,7 +447,7 @@ enum Engine {
     }
 
     /// 들여놓은 파일이나 폴더에 제 이름을 붙임. 이름이 있으면 (2), (3)을 붙임
-    private static func reveal(_ hidden: String, as path: String, isFolder: Bool = false) throws -> String {
+    static func reveal(_ hidden: String, as path: String, isFolder: Bool = false) throws -> String {
         pathLock.lock()
         defer { pathLock.unlock() }
         let target = uniquePath(path, isFolder: isFolder)

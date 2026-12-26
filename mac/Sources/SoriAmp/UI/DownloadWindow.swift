@@ -30,10 +30,10 @@ final class DownloadWindow: PanelController {
         key = "download"
         model.window = w
         model.applyTheme()
-        let host = NSHostingController(rootView: DownloadRoot(model: model))
-        host.sizingOptions = []  // 내용 크기에 맞춰 창이 줄거나 늘지 않게
-        w.contentViewController = host  // 창의 최소 크기를 지우므로 그 뒤에 정함
-        w.contentMinSize = NSSize(width: min(980, area.width - 40), height: min(640, area.height - 60))
+        let host = NSHostingController(rootView: DownloadRoot(model: model)
+            .frame(minWidth: min(1160, area.width - 40), minHeight: min(640, area.height - 60)))
+        host.sizingOptions = [.minSize]  // 창에 정한 최소 크기는 지워지므로 내용의 최소 크기를 따르게 함
+        w.contentViewController = host
         w.setContentSize(NSSize(width: min(1240, area.width - 40), height: min(800, area.height - 60)))
 
         let nc = NotificationCenter.default
@@ -87,6 +87,8 @@ final class DownloadModel: ObservableObject {
     @Published var finalProgress = 0.0
     private var anchor: Int?
     private var shownNotices: [String] = []
+    /// 위쪽 알림으로 알린 라이브 항목
+    private var shownLive: Set<Int> = []
 
     var selected: [DownloadItem] { d.items.filter { selection.contains($0.id) } }
 
@@ -128,6 +130,12 @@ final class DownloadModel: ObservableObject {
                 infoBanner = BannerData(tone: "info", title: "재생목록 주소를 처리했습니다", text: shownNotices.joined(separator: "\n"))
             }
         }
+        // 목록의 칸에서는 글이 잘리므로 위에도 알림
+        let live = Set(d.items.filter { $0.state == .blocked && $0.error == YouTube.liveNotice }.map(\.id))
+        if !live.isSubset(of: shownLive) {
+            infoBanner = BannerData(tone: "warn", title: "받을 수 없는 주소가 있습니다", text: YouTube.liveNotice)
+        }
+        shownLive = live
         touch()
     }
 
