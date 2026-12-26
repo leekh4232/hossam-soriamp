@@ -103,37 +103,26 @@ namespace SoriAmp.Audio
         /// 새 버전을 설치했으면 그 버전, 이미 최신이면 null
         static string Update(Tool tool)
         {
-            var release = Net.Json("https://api.github.com/repos/" + Repo(tool) + "/releases/latest");
-            if (!(release.TryGetValue("tag_name", out object tagObj) && tagObj is string tag) ||
-                !(release.TryGetValue("assets", out object assetsObj) && assetsObj is System.Collections.IEnumerable assetList))
-                throw new AppException("릴리스 정보를 읽을 수 없음");
-            var assets = assetList.OfType<Dictionary<string, object>>().ToList();
+            var page = Net.LatestRelease(Repo(tool)) ?? throw new AppException("최신 버전을 알아낼 수 없음");
+            string tag = page.Tag;
             if (tag == InstalledVersion(tool) && File.Exists(Executable(tool))) return null;
 
-            string Asset(string n)
+            // ARM용이 릴리스에 없으면 x64용을 씀. yt-dlp는 파이썬 없이 혼자 도는 실행 파일
+            var names = tool == Tool.YtDlp
+                ? new[] { "yt-dlp_arm64.exe", "yt-dlp.exe" }
+                : new[] { "deno-aarch64-pc-windows-msvc.zip", "deno-x86_64-pc-windows-msvc.zip" };
+            string name = null, expected = null, problem = null;
+            foreach (string n in names.Skip(RuntimeInformation.OSArchitecture == Architecture.Arm64 ? 0 : 1))
             {
-                var a = assets.FirstOrDefault(x => x.TryGetValue("name", out object v) && (v as string) == n);
-                if (a == null || !(a.TryGetValue("browser_download_url", out object u) && u is string s)) throw new AppException(n + " 파일이 릴리스에 없음");
-                return s;
+                name = n;
+                string sumsName = tool == Tool.YtDlp ? "SHA2-256SUMS" : n + ".sha256sum";
+                var sums = Net.ReleaseFile(page, sumsName);
+                expected = sums == null ? null : Checksum.Expected(Encoding.UTF8.GetString(sums), n);
+                if (expected != null) break;
+                problem = sums == null ? sumsName + " 파일이 릴리스에 없음" : "체크섬을 찾을 수 없음";
             }
-            bool Has(string n) => assets.Any(x => x.TryGetValue("name", out object v) && (v as string) == n);
-
-            string name, sumsName;
-            if (tool == Tool.YtDlp)
-            {
-                // 파이썬 없이 혼자 도는 Windows용 실행 파일
-                name = RuntimeInformation.OSArchitecture == Architecture.Arm64 && Has("yt-dlp_arm64.exe") ? "yt-dlp_arm64.exe" : "yt-dlp.exe";
-                sumsName = "SHA2-256SUMS";
-            }
-            else
-            {
-                name = RuntimeInformation.OSArchitecture == Architecture.Arm64 && Has("deno-aarch64-pc-windows-msvc.zip")
-                    ? "deno-aarch64-pc-windows-msvc.zip" : "deno-x86_64-pc-windows-msvc.zip";
-                sumsName = name + ".sha256sum";
-            }
-            string sums = Encoding.UTF8.GetString(Net.Download(Asset(sumsName)));
-            string expected = Checksum.Expected(sums, name) ?? throw new AppException("체크섬을 찾을 수 없음");
-            byte[] data = Net.Download(Asset(name));
+            if (expected == null) throw new AppException(problem);
+            byte[] data = Net.ReleaseFile(page, name) ?? throw new AppException(name + " 파일이 릴리스에 없음");
             if (Net.Sha256(data) != expected) throw new AppException("체크섬이 맞지 않아 설치하지 않음");
 
             Directory.CreateDirectory(BinDir);
