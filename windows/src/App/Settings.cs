@@ -7,6 +7,7 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Web.Script.Serialization;
+using SoriAmp.Core;
 
 namespace SoriAmp
 {
@@ -17,6 +18,7 @@ namespace SoriAmp
         static readonly object sync = new object();
         static Dictionary<string, object> values;
         static Timer saveTimer;
+        static readonly object saving = new object();
 
         public static string Directory
         {
@@ -37,16 +39,8 @@ namespace SoriAmp
             get
             {
                 if (values != null) return values;
-                values = new Dictionary<string, object>();
-                try
-                {
-                    if (File.Exists(FilePath))
-                    {
-                        var d = Json().DeserializeObject(File.ReadAllText(FilePath, Encoding.UTF8)) as Dictionary<string, object>;
-                        if (d != null) values = d;
-                    }
-                }
-                catch { }
+                values = KeptFile.Read(FilePath, b => Json().DeserializeObject(Encoding.UTF8.GetString(b)) as Dictionary<string, object>)
+                    ?? new Dictionary<string, object>();
                 return values;
             }
         }
@@ -76,16 +70,14 @@ namespace SoriAmp
 
         public static void Save()
         {
-            string text;
-            lock (sync) text = Json().Serialize(Values);
-            try
+            // 타이머와 종료가 함께 저장해도 나중 값이 남게 글로 바꾸는 일부터 차례로 함
+            lock (saving)
             {
-                string tmp = FilePath + ".tmp";
-                File.WriteAllText(tmp, text, new UTF8Encoding(false));
-                if (File.Exists(FilePath)) File.Replace(tmp, FilePath, null);
-                else File.Move(tmp, FilePath);
+                string text;
+                lock (sync) text = Json().Serialize(Values);
+                try { KeptFile.Write(FilePath, new UTF8Encoding(false).GetBytes(text)); }
+                catch { lock (sync) saveTimer?.Change(5000, Timeout.Infinite); }  // 다른 프로그램이 잡고 있으면 잠시 뒤 다시 씀
             }
-            catch { }
         }
 
         public static double ToDouble(object v, double fallback = 0)

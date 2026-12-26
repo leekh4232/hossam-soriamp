@@ -56,7 +56,8 @@ namespace SoriAmp.Audio
         public void Start()
         {
             string ffmpeg = Tools.Find("ffmpeg") ?? throw new AppException("ffmpeg를 찾을 수 없음");
-            var args = new List<string> { "-nostdin", "-hide_banner", "-nostats", "-loglevel", "info" };
+            // 방송 중에 바뀐 곡 제목은 verbose에서만 알려 줌
+            var args = new List<string> { "-nostdin", "-hide_banner", "-nostats", "-loglevel", "verbose" };
             if (StartAt > 0) args.AddRange(new[] { "-ss", StartAt.ToString("0.000", CultureInfo.InvariantCulture) });
             if (!isFile) args.AddRange(new[] { "-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "5" });
             args.AddRange(new[] { "-i", Location, "-vn", "-ac", "2", "-f", "f32le", "-" });
@@ -84,7 +85,7 @@ namespace SoriAmp.Audio
                                 if (title.Length > 0) OnTitle?.Invoke(title);
                             }
                         }
-                        else if (line.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0)
+                        else if (line.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0 && !line.Contains(" decode errors"))  // 끝의 집계 줄은 뺌
                         {
                             lastError = line;
                         }

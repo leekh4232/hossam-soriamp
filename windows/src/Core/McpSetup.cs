@@ -133,6 +133,6 @@ namespace SoriAmp.Core
 
         /// 사용자가 PowerShell에 붙여 넣을 명령
         public static string ShellLine(McpAgent a, string[] args) =>
-            Exe(a) + " " + string.Join(" ", args.Select(s => s.All(c => c < 128 && (char.IsLetterOrDigit(c) || @"-_.:\".IndexOf(c) >= 0)) ? s : "\"" + s + "\""));
+            Exe(a) + " " + string.Join(" ", args.Select(s => s.All(c => c < 128 && (char.IsLetterOrDigit(c) || @"-_.:\".IndexOf(c) >= 0)) ? s : Util.PsQuote(s)));
     }
 }

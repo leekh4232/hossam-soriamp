@@ -72,6 +72,9 @@ namespace SoriAmp.Audio
                     LengthFrames = (long)Math.Round(pv.lVal / 1e7 * SampleRate);
                     PropVariant.PropVariantClear(ref pv);
                 }
+                // 열기에는 성공하고도 풀지는 못하는 파일이 있음. 그대로 재생하면 곧바로 끝난 곡이 되므로 앞부분을 풀어 봄
+                while (!ended && pendingLen == 0) Fill();
+                if (pendingLen == 0 && LengthFrames > 0) throw new IOException("풀 수 없는 파일");
             }
             catch
             {

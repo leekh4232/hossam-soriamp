@@ -1,7 +1,5 @@
 using System;
 using System.Globalization;
-using System.IO;
-using System.Text;
 
 namespace SoriAmp.Audio
 {
@@ -37,22 +35,6 @@ namespace SoriAmp.Audio
         public static string Seconds(DateTime from, DateTime to) =>
             Math.Max(0, (to - from).TotalSeconds).ToString("0.00", CultureInfo.InvariantCulture);
 
-        static readonly object sync = new object();
-
-        public static void Log(string text)
-        {
-            try
-            {
-                string file = Path.Combine(Settings.Directory, "play-timing.log");
-                string line = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + " " + text + "\r\n";
-                lock (sync)
-                {
-                    // 끝없이 커지지 않게 새로 시작함
-                    if (File.Exists(file) && new FileInfo(file).Length > 200000) File.Delete(file);
-                    File.AppendAllText(file, line, new UTF8Encoding(false));
-                }
-            }
-            catch { }
-        }
+        public static void Log(string text) => LogFile.Append("play-timing.log", text);
     }
 }

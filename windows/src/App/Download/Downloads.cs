@@ -32,6 +32,8 @@ namespace SoriAmp.Download
 
         readonly List<string> log = new List<string>();
         readonly SemaphoreSlim fetchSlots = new SemaphoreSlim(3);
+        /// 지금 받는 스레드. 임시 폴더와 반쪽 파일까지 치우고 끝남
+        Thread worker;
 
         /// 마지막으로 넣은 주소에서 재생목록을 어떻게 처리했는지(받기 창 알림 띠와 MCP가 보여 줌)
         public List<string> Notices { get; } = new List<string>();
@@ -155,9 +157,9 @@ namespace SoriAmp.Download
             {
                 MediaInfo info = null;
                 List<string> entries = null;
-                int unavailable = 0;
+                int unavailable = 0, live = 0;
                 string error = null;
-                try { (info, entries, unavailable) = Engine.Fetch(it.Url, new RunContext { Cookies = cookies }); }
+                try { (info, entries, unavailable, live) = Engine.Fetch(it.Url, new RunContext { Cookies = cookies }); }
                 catch (Exception e) { error = e.Message; }
                 finally { fetchSlots.Release(); }
                 UIThread.Post(() =>
@@ -171,7 +173,8 @@ namespace SoriAmp.Download
                         it.Error = s;
                         it.Hint = h;
                         it.Checked = false;
-                        Log($"정보를 가져오지 못했습니다: {it.Url} | {error}");
+                        if (error == YouTube.LiveNotice) AddNotice(error);  // 목록 칸에서는 글이 잘려 창 위에도 알림
+                        else Log($"정보를 가져오지 못했습니다: {it.Url} | {error}");
                     }
                     else if (entries != null)
                     {
@@ -188,8 +191,8 @@ namespace SoriAmp.Download
                             children.Add(child);
                             Fetch(child);
                         }
-                        string notice = $"재생목록에서 {children.Count}개를 넣었습니다" + DownloadText.MixNote(it.Url, entries.Count + unavailable)
-                            + YouTube.UnavailableNote(unavailable);
+                        string notice = $"재생목록에서 {children.Count}개를 넣었습니다" + DownloadText.MixNote(it.Url, entries.Count + unavailable + live)
+                            + YouTube.UnavailableNote(unavailable) + YouTube.LiveNote(live);
                         int repeated = entries.Count - children.Count;
                         if (repeated > 0) notice += $" · 중복 영상 {repeated}개 제외";
                         AddNotice(notice);
@@ -297,18 +300,22 @@ namespace SoriAmp.Download
             Current = run;
             CleanupFolder = null;
             Log($"받기 시작: {targets.Count}개 · 저장 방식 {Options.Save} · {Options.OutDir}");
-            var thread = new Thread(() =>
+            worker = new Thread(() =>
             {
                 JobResult result;
                 try { result = run.Run(); }
                 catch (Exception e)
                 {
                     result = new JobResult();
-                    result.Failed.Add(("전체 작업", e.Message));
+                    foreach (var it in targets.Where(x => x.State != ItemState.Done))
+                    {
+                        it.State = ItemState.Failed;
+                        result.Failed.Add((it.Name, e.Message));
+                    }
                 }
                 UIThread.Post(() => Done(run, result));
             }) { IsBackground = true, Name = "download" };
-            thread.Start();
+            worker.Start();
             Notify();
             return new List<string>();
         }
@@ -329,6 +336,14 @@ namespace SoriAmp.Download
             Log("[중지] 진행 중인 작업을 멈춥니다…");
             Current.Ctx.Cancel();
             Notify();
+        }
+
+        /// 앱을 끝낼 때: 바로 끝내면 yt-dlp·ffmpeg와 임시 폴더가 남으므로 정리가 끝날 때까지 잠깐 기다림
+        public void StopForQuit()
+        {
+            if (!Running) return;
+            Stop();
+            worker.Join(5000);
         }
 
         void Done(JobRunner run, JobResult result)

@@ -81,6 +81,9 @@ namespace SoriAmp.UI
         double? dragValue;   // 끄는 동안의 슬라이더 값
         float marqueeOffset;
         string lastMarqueeText = "";
+        int flashFrames;
+        /// 앨범 아트 모드에서 보여 줄 커버. 커버가 없는 곡은 보통 배치로 그림
+        Image ShownArt => Controller.VisMode == VisMode.Artwork ? Controller.Artwork : null;
         readonly float[] bars = new float[19];
         readonly float[] peaks = new float[19];
         readonly SpectrumAnalyzer analyzer = new SpectrumAnalyzer(1024);
@@ -128,7 +131,7 @@ namespace SoriAmp.UI
             {
                 var r = R(L.Clutter.Left, L.Clutter.Top + 1 + i * 8.2f, 8, 8);
                 bool lit = on[i] || IsPressed("clutter" + i);
-                Text(L.ClutterLetters[i], r, 5.5f, (lit ? t.Accent : t.ButtonText.Mixed(t.Body, 0.4)).C(), Weight.Bold, Align.Center);
+                Text(L.ClutterLetters[i], r, 5.5f, (lit ? t.Accent : t.BodyText.Mixed(t.Body, 0.4)).C(), Weight.Bold, Align.Center);
             }
         }
 
@@ -136,11 +139,12 @@ namespace SoriAmp.UI
         {
             Sunken(L.Lcd, t, t.Display.C());
             // 앨범 아트 모드: 왼쪽에 커버, 오른쪽에 상태·시간·작은 스펙트럼
-            var art = Controller.VisMode == VisMode.Artwork ? Controller.Artwork : null;
+            var art = ShownArt;
             if (art != null) Image(art, L.Art);
             var status = art == null ? L.Status : L.ArtStatus;
             var timeRect = art == null ? L.Time : L.ArtTime;
-            float timeSize = art == null ? 14.5f : 10;
+            // 커버 옆은 좁아서 100분이 넘으면 글자를 줄임
+            float timeSize = art == null ? 14.5f : Controller.Duration >= 6000 ? 8.5f : 10;
             var c = t.DisplayText.C();
             if (Controller.IsResolving)
             {
@@ -228,11 +232,11 @@ namespace SoriAmp.UI
                 Text(kbps, L.Kbps, 6.5f, t.DisplayText.C(), Weight.Medium, Align.Center, true);
                 Text(Controller.Khz > 0 ? Controller.Khz.ToString() : "", L.Khz, 6.5f, t.DisplayText.C(), Weight.Medium, Align.Center, true);
             }
-            Text("kbps", R(L.Kbps.Right + 1.5f, L.Kbps.Top, 20, 10), 5.5f, t.ButtonText.C());
-            Text("kHz", R(L.Khz.Right + 1.5f, L.Khz.Top, 20, 10), 5.5f, t.ButtonText.C());
+            Text("kbps", R(L.Kbps.Right + 1.5f, L.Kbps.Top, 20, 10), 5.5f, t.BodyText.C());
+            Text("kHz", R(L.Khz.Right + 1.5f, L.Khz.Top, 20, 10), 5.5f, t.BodyText.C());
             int ch = has ? Controller.Channels : 0;
-            Text("MONO", L.Mono, 5.5f, (ch == 1 ? t.Accent : t.DisplayDim).C(), Weight.Bold, Align.Center);
-            Text("STEREO", L.Stereo, 5.5f, (ch >= 2 ? t.Accent : t.DisplayDim).C(), Weight.Bold, Align.Center);
+            Text("MONO", L.Mono, 5.5f, (ch == 1 ? t.Accent : t.BodyDim).C(), Weight.Bold, Align.Center);
+            Text("STEREO", L.Stereo, 5.5f, (ch >= 2 ? t.Accent : t.BodyDim).C(), Weight.Bold, Align.Center);
         }
 
         void DrawMarquee(string text, RectangleF r, Theme t)
@@ -244,8 +248,15 @@ namespace SoriAmp.UI
             {
                 lastMarqueeText = text;
                 marqueeOffset = 0;
+                flashFrames = 0;
             }
-            if (w > r.Width && Controller.ScrollTitle && Controller.ActiveFlash == null)
+            if (w > r.Width && Controller.ActiveFlash != null)
+            {
+                // 긴 안내는 1초 멈췄다가 끝까지 한 번 흐름. 시간은 ShowFlash가 글 길이에 맞춰 늘려 둠
+                if (++flashFrames > 30) marqueeOffset = Math.Min(w - r.Width, marqueeOffset + 1.2f);
+                Text(text, R(r.Left - marqueeOffset, r.Top, w + 2, r.Height), size, t.DisplayText.C(), Weight.Medium);
+            }
+            else if (w > r.Width && Controller.ScrollTitle)
             {
                 const float gap = 30;
                 marqueeOffset += 0.6f;
@@ -374,9 +385,11 @@ namespace SoriAmp.UI
                 }
                 for (int i = 0; i < 5; i++) a.Add(("clutter" + i, R(L.Clutter.Left, L.Clutter.Top + 1 + i * 8.2f, 8, 8)));
                 a.AddRange(L.Transport.Select(x => (x.Id, x.Rect)));
+                // 앨범 아트 모드에서는 시간이 오른쪽에 작게 나오고 나머지는 커버와 작은 스펙트럼임
+                bool art = ShownArt != null;
                 a.AddRange(new[]
                 {
-                    ("time", L.Time), ("vis", L.Vis), ("volume", L.Volume), ("balance", L.Balance), ("seek", L.Seek),
+                    ("time", art ? L.ArtTime : L.Time), ("vis", art ? L.Lcd : L.Vis), ("volume", L.Volume), ("balance", L.Balance), ("seek", L.Seek),
                     ("eqbtn", L.EqButton), ("plbtn", L.PlButton), ("shuffle", L.Shuffle), ("repeat", L.Repeat), ("logo", L.Logo),
                 });
                 return a;
@@ -495,23 +508,13 @@ namespace SoriAmp.UI
             }
         }
 
-        // 이전·다음 버튼을 두 번 누르면 앨범을 넘김. 첫 누름은 곧바로 곡을 넘기므로 두 번째 누름만 따로 셈
-        DateTime lastTransportUp = DateTime.MinValue;
-        string lastTransportId;
-
         void Perform(string id, MouseEventArgs e)
         {
             var wm = WindowManager.Shared;
             switch (id)
             {
                 case "prev":
-                case "next":
-                    var now = DateTime.UtcNow;
-                    int clicks = lastTransportId == id && (now - lastTransportUp).TotalMilliseconds <= SystemInformation.DoubleClickTime ? 2 : 1;
-                    lastTransportUp = clicks == 2 ? DateTime.MinValue : now;
-                    lastTransportId = id;
-                    Controller.TransportButton(id == "next", clicks);
-                    break;
+                case "next": Controller.TransportButton(id); break;
                 case "play": Controller.Play(); break;
                 case "pause": Controller.Pause(); break;
                 case "stop": Controller.Stop(); break;

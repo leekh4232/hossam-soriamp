@@ -96,6 +96,29 @@ namespace SoriAmp.Tests
                 ("MCP_등록_명령", MCP_등록_명령),
                 ("MCP_실행파일_찾기와_임시위치", MCP_실행파일_찾기와_임시위치),
                 // 불편한 점 보내기(FeedbackTests.cs)
+                ("상태파일은_깨지면_앞의_것을_읽음", 상태파일은_깨지면_앞의_것을_읽음),
+                ("파일을_옮기다_실패하면_되돌림", 파일을_옮기다_실패하면_되돌림),
+                ("앨범에_끼워_넣기", 앨범에_끼워_넣기),
+                ("앨범에_넣지_못하면_그대로_둠", 앨범에_넣지_못하면_그대로_둠),
+                ("배율을_거듭_바꿔도_붙은_창이_벌어지지_않음", 배율을_거듭_바꿔도_붙은_창이_벌어지지_않음),
+                ("바탕_위의_글자가_읽힘", 바탕_위의_글자가_읽힘),
+                ("앨범에_전혀_넣지_못하면_새_곡을_저장_폴더에_남김", 앨범에_전혀_넣지_못하면_새_곡을_저장_폴더에_남김),
+                ("같은_곡_판정은_좁게", 같은_곡_판정은_좁게),
+                ("태그를_고쳐도_다른_정보가_남음", 태그를_고쳐도_다른_정보가_남음),
+                ("재생하던_곡을_지워도_자리를_지킴", 재생하던_곡을_지워도_자리를_지킴),
+                ("재생목록에_가수와_한줄_제목이_남음", 재생목록에_가수와_한줄_제목이_남음),
+                ("유니코드_파일_읽기", 유니코드_파일_읽기),
+                ("이름과_제목의_특이한_글자", 이름과_제목의_특이한_글자),
+                ("유튜브가_아닌_주소", 유튜브가_아닌_주소),
+                ("명령줄_따옴표", 명령줄_따옴표),
+                ("폴더_훑기", 폴더_훑기),
+                ("잇달아_누른_횟수", 잇달아_누른_횟수),
+                ("받는_동안_앨범_폴더가_바뀜", 받는_동안_앨범_폴더가_바뀜),
+                ("거절된_기록만_버림", 거절된_기록만_버림),
+                ("화면_밖_창을_끌어옴", 화면_밖_창을_끌어옴),
+                ("같은_이름의_테마", 같은_이름의_테마),
+                ("비켜_둔_파일만_지움", 비켜_둔_파일만_지움),
+
                 ("보내기_처음이면_로그인하고_이어서_등록함", 보내기_처음이면_로그인하고_이어서_등록함),
                 ("보내기_로그인이_거절되면_까닭을_알리고_글을_남김", 보내기_로그인이_거절되면_까닭을_알리고_글을_남김),
                 ("보내기_로그인_중_잠깐_끊겨도_이어_감", 보내기_로그인_중_잠깐_끊겨도_이어_감),
@@ -961,6 +984,10 @@ namespace SoriAmp.Tests
             Eq("", DownloadText.MixNote(mix, 49));
             Eq("bestvideo*[height<=1080]+bestaudio/best[height<=1080]", DownloadText.VideoFormat("1080p", 0));
             Eq("요청이 너무 많아 유튜브가 잠시 막았습니다", DownloadText.Friendly("ERROR: HTTP Error 429: Too Many Requests").Short);
+            Eq(("지금 방송 중이라 받을 수 없습니다. 방송이 끝난 뒤 다시 받아 주세요.", ""), DownloadText.Friendly(YouTube.LiveNotice));
+            Eq("아직 시작하지 않은 라이브·최초 공개입니다", DownloadText.Friendly("ERROR: [youtube] x: This live event will begin in 3 hours.").Short);
+            Eq(" · 방송 중 2개 제외", YouTube.LiveNote(2));
+            Eq("", YouTube.LiveNote(0));
             Eq("이상한 일", DownloadText.Friendly("ERROR: [youtube] abcdefghijk: 이상한 일").Short);
         }
 
@@ -1028,7 +1055,7 @@ namespace SoriAmp.Tests
             Seq(new[] { "mcp", "add", "soriamp", "--", App, "mcp" }, McpSetup.AddArgs(McpAgent.Codex, App));
             Seq(new[] { "mcp", "remove", "soriamp", "-s", "user" }, McpSetup.RemoveArgs(McpAgent.Claude));
             Seq(new[] { "mcp", "remove", "soriamp" }, McpSetup.RemoveArgs(McpAgent.Codex));
-            Eq("claude mcp add soriamp -s user -- \"" + App + "\" mcp", McpSetup.ShellLine(McpAgent.Claude, McpSetup.AddArgs(McpAgent.Claude, App)));
+            Eq("claude mcp add soriamp -s user -- '" + App + "' mcp", McpSetup.ShellLine(McpAgent.Claude, McpSetup.AddArgs(McpAgent.Claude, App)));
             Eq(@"codex mcp add soriamp -- D:\SoriAmp.exe mcp", McpSetup.ShellLine(McpAgent.Codex, McpSetup.AddArgs(McpAgent.Codex, @"D:\SoriAmp.exe")));
         }
 

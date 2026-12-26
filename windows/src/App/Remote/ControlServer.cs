@@ -104,7 +104,7 @@ namespace SoriAmp.Remote
                 case "playback": return UIThread.Invoke(() => Playback(Str(a, "action")));
                 case "seek": return UIThread.Invoke(() => Seek(a));
                 case "set": return UIThread.Invoke(() => Set(a));
-                case "open": return UIThread.Invoke(() => Open(a));
+                case "open": return Open(a);
                 case "playlist": return UIThread.Invoke(() => PlaylistReport(Int(a, "offset") ?? 0, Int(a, "limit") ?? 50));
                 case "play_index": return UIThread.Invoke(() => PlayIndex(Int(a, "index") ?? throw new AppException("index가 필요함")));
                 case "show": return UIThread.Invoke(() => Show(Str(a, "window") ?? "main"));
@@ -124,8 +124,11 @@ namespace SoriAmp.Remote
         static double? Num(Dictionary<string, object> a, string k)
         {
             if (!a.TryGetValue(k, out object v) || v == null) return null;
-            try { return Convert.ToDouble(v, CultureInfo.InvariantCulture); }
+            double d;
+            try { d = Convert.ToDouble(v, CultureInfo.InvariantCulture); }
             catch { throw new AppException(k + "는 숫자여야 함"); }
+            if (double.IsNaN(d) || Math.Abs(d) > int.MaxValue) throw new AppException(k + "가 너무 큰 수임");
+            return d;
         }
 
         static int? Int(Dictionary<string, object> a, string k) => Num(a, k) is double d ? (int)Math.Round(d) : (int?)null;
@@ -159,7 +162,7 @@ namespace SoriAmp.Remote
             var cur = C.CurrentTrack;
             var s = new Dictionary<string, object>
             {
-                ["state"] = C.IsPlaying ? "playing" : C.Engine.HasSource ? "paused" : "stopped",
+                ["state"] = C.IsOpening ? "opening" : C.IsPlaying ? "playing" : C.IsPaused ? "paused" : "stopped",
                 ["track"] = TrackInfo(cur, C.Playlist.CurrentIndex ?? -1),
                 ["position"] = Math.Round(C.CurrentTime, 1),
                 ["duration"] = Math.Round(C.Duration, 1),
@@ -184,8 +187,8 @@ namespace SoriAmp.Remote
             switch (action)
             {
                 case "play": C.Play(); break;
-                case "pause": C.Pause(); break;
-                case "toggle": if (C.IsPlaying) C.Pause(); else C.Play(); break;
+                case "pause": if (C.WantsPlaying) C.Pause(); break;  // 멈춘 곡에 pause를 부르면 다시 재생됨
+                case "toggle": C.TogglePlayPause(); break;
                 case "stop": C.Stop(); break;
                 case "next": C.Next(); break;
                 case "previous": C.Previous(); break;
@@ -220,14 +223,30 @@ namespace SoriAmp.Remote
             if (items.Count == 0) throw new AppException("items에 파일·폴더 경로나 주소를 넣어 주세요");
             var missing = items.Where(x => !x.Contains("://") && !File.Exists(x) && !Directory.Exists(x)).ToList();
             if (missing.Count > 0) throw new AppException("찾을 수 없는 경로: " + string.Join(", ", missing));
+            var odd = items.Where(x => x.Contains("://") && !x.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && !x.StartsWith("https://", StringComparison.OrdinalIgnoreCase)).ToList();
+            if (odd.Count > 0) throw new AppException("열 수 없는 주소: " + string.Join(", ", odd));
             bool replace = Bool(a, "replace") ?? false;
-            C.Add(items, replace);
+            // 폴더를 훑어 목록에 넣을 때까지 기다려 실제로 넣은 곡 수를 답함
+            var finished = new ManualResetEventSlim();
+            int added = 0;
+            UIThread.Invoke(() =>
+            {
+                C.Add(items, replace, done: n =>
+                {
+                    added = n;
+                    finished.Set();
+                });
+                return 0;
+            });
+            if (!finished.Wait(120000)) return new Dictionary<string, object> { ["note"] = "폴더를 아직 읽는 중. playlist로 확인" };
+            bool youtube = items.Any(YouTube.IsYouTubeURL);
+            if (added == 0 && !youtube) throw new AppException("재생할 수 있는 파일이 없음");
             return new Dictionary<string, object>
             {
-                ["added"] = items.Count,
+                ["added"] = added,
                 ["replace"] = replace,
-                ["note"] = items.Any(YouTube.IsYouTubeURL) ? "유튜브 주소는 목록을 읽은 뒤 몇 초 안에 들어감" : null,
-                ["playlist_count"] = C.Playlist.Count,
+                ["note"] = youtube ? "유튜브 주소는 목록을 읽은 뒤 몇 초 안에 들어감(added에는 세지 않음)" : null,
+                ["playlist_count"] = UIThread.Invoke(() => C.Playlist.Count),
             };
         }
 
@@ -235,7 +254,7 @@ namespace SoriAmp.Remote
         {
             var p = C.Playlist;
             limit = Math.Max(1, Math.Min(500, limit));
-            offset = Math.Max(0, offset);
+            offset = Math.Min(p.Count, Math.Max(0, offset));
             return new Dictionary<string, object>
             {
                 ["count"] = p.Count,
@@ -266,8 +285,8 @@ namespace SoriAmp.Remote
         {
             var urls = Strs(a, "urls").SelectMany(DownloadText.ExtractUrls).Distinct().ToList();
             if (urls.Count == 0) throw new AppException("urls에 유튜브 영상·재생목록 주소를 넣어 주세요");
+            CheckOptions(a);  // 틀린 값이면 목록에 넣기 전에 알림
             string fmt = Str(a, "format") ?? "mp3";
-            if (fmt != "mp3" && fmt != "mp4") throw new AppException("format은 mp3 또는 mp4");
             bool whole = Bool(a, "whole_playlist") ?? true;
             bool start = Bool(a, "start") ?? true;
             int waitSeconds = Math.Max(10, Math.Min(600, Int(a, "wait_seconds") ?? 180));
@@ -318,6 +337,7 @@ namespace SoriAmp.Remote
                 if (!start || ready.Count == 0)
                 {
                     report["started"] = false;
+                    D.Notify();  // 바꾼 저장 설정이 열려 있는 받기 창에도 보이게
                     return (object)report;
                 }
                 // 이번 항목만 받음: 다른 항목은 체크를 풀어 둠
@@ -331,14 +351,27 @@ namespace SoriAmp.Remote
             });
         }
 
+        static void CheckOptions(Dictionary<string, object> a)
+        {
+            void One(string k, params string[] allowed)
+            {
+                if (Str(a, k) is string v && !allowed.Contains(v)) throw new AppException($"{k}는 {string.Join("·", allowed)} 중 하나");
+            }
+            One("format", "mp3", "mp4");
+            One("quality", DownloadText.VideoQualities.ToArray());
+            One("codec", "best", "compatible");
+            One("chapters", "off", "embed", "split");
+            One("save", "each", "merge", "album");
+            One("cookies_browser", "none", "chrome", "edge", "firefox", "brave", "whale");
+            Int(a, "album_position");
+            Int(a, "jobs");
+            if (Str(a, "chapter_text") is string text) DownloadText.ParseChapters(text, null);
+        }
+
         static void ApplyItemOptions(DownloadItem it, Dictionary<string, object> a, bool single)
         {
             if (Str(a, "format") is string f) it.SetFormat(f);
-            if (Str(a, "quality") is string q)
-            {
-                if (!DownloadText.VideoQualities.Contains(q)) throw new AppException("quality는 " + string.Join("·", DownloadText.VideoQualities) + " 중 하나");
-                it.Quality = q;
-            }
+            if (Str(a, "quality") is string q) it.Quality = q;
             if (Str(a, "codec") is string c) it.Codec = c == "compatible" ? 1 : 0;
             if (Bool(a, "cover") is bool cv) it.Cover = cv;
             if (Bool(a, "accurate_split") is bool ac) it.AccurateSplit = ac;
@@ -361,9 +394,7 @@ namespace SoriAmp.Remote
         {
             var o = D.Options;
             // 저장 방식과 이름은 호출마다 정함: 앞선 호출(또는 창)에서 고른 병합·앨범이 남아 엉뚱하게 묶이지 않게
-            string s = Str(a, "save") ?? "each";
-            if (s != "each" && s != "merge" && s != "album") throw new AppException("save는 each·merge·album 중 하나");
-            o.Save = s;
+            o.Save = Str(a, "save") ?? "each";
             if (Str(a, "outdir") is string dir) o.OutDir = Path.GetFullPath(Environment.ExpandEnvironmentVariables(dir));
             o.MergeName = Str(a, "merge_name") ?? "";
             o.AlbumName = Str(a, "album_name") ?? "";

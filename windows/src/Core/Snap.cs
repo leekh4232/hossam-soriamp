@@ -84,6 +84,64 @@ namespace SoriAmp.Core
             return found;
         }
 
+        // 배율을 바꾼 뒤의 창 자리. anchor의 왼쪽 위는 그대로 두고 서로의 거리를 ratio만큼 늘림
+        // 맞닿아 있던 창은 다시 정확히 맞댐. 반올림으로 1px씩 벌어진 것이 쌓이면 떨어진 창이 되어 함께 움직이지 않음
+        public static List<Rectangle> Scaled(IList<Rectangle> rects, IList<Size> sizes, int anchor, float ratio)
+        {
+            // 끌어 놓을 때 10 안쪽은 달라붙으므로 이만큼 벌어진 것은 일부러 띄운 것이 아님
+            const int tolerance = 5;
+            bool Near(int a, int b) => Math.Abs(a - b) <= tolerance;
+            Rectangle Place(int j, int beside, Rectangle at)
+            {
+                Rectangle a = rects[beside], b = rects[j];
+                var size = sizes[j];
+                int x = Near(b.Left, a.Left) ? at.Left
+                    : Near(b.Left, a.Right) ? at.Right
+                    : Near(b.Right, a.Left) ? at.Left - size.Width
+                    : Near(b.Right, a.Right) ? at.Right - size.Width
+                    : (int)Math.Round(at.Left + (b.Left - a.Left) * ratio);
+                int y = Near(b.Top, a.Bottom) ? at.Bottom
+                    : Near(b.Top, a.Top) ? at.Top
+                    : Near(b.Bottom, a.Top) ? at.Top - size.Height
+                    : Near(b.Bottom, a.Bottom) ? at.Bottom - size.Height
+                    : (int)Math.Round(at.Top + (b.Top - a.Top) * ratio);
+                return new Rectangle(new Point(x, y), size);
+            }
+            var placed = new Dictionary<int, Rectangle> { [anchor] = new Rectangle(rects[anchor].Location, sizes[anchor]) };
+            var queue = new Stack<int>(placed.Keys);
+            while (placed.Count < rects.Count)
+            {
+                bool joined = queue.Count > 0;
+                int i = joined ? queue.Pop() : anchor;
+                var next = Enumerable.Range(0, rects.Count).Where(j => !placed.ContainsKey(j) && (!joined || Touching(rects[i], rects[j], tolerance)));
+                // 이어진 창이 더 없으면 떨어져 있는 창 하나를 anchor에서 잰 자리에 놓고 거기서부터 다시 이음
+                foreach (int j in (joined ? next : next.Take(1)).ToList())
+                {
+                    placed[j] = Place(j, i, placed[i]);
+                    queue.Push(j);
+                }
+            }
+            return Enumerable.Range(0, rects.Count).Select(j => placed[j]).ToList();
+        }
+
+        // 제목줄(위쪽 grip 높이)을 마우스로 잡을 수 있을 만큼 화면에 걸쳐 있는지
+        public static bool Reachable(RectangleF frame, float grip, IEnumerable<RectangleF> screens)
+        {
+            var bar = new RectangleF(frame.X, frame.Y, frame.Width, grip);
+            return screens.Any(s =>
+            {
+                var seen = RectangleF.Intersect(s, bar);
+                return seen.Width >= Math.Min(40, frame.Width) && seen.Height >= grip / 2;
+            });
+        }
+
+        // 사각형을 가장 가까운 화면 안으로 옮기는 거리. 화면보다 크면 왼쪽 위를 맞춤
+        public static SizeF PullIn(RectangleF frame, IEnumerable<RectangleF> screens) => screens
+            .Select(s => new SizeF(
+                Math.Max(s.Left, Math.Min(frame.Left, s.Right - frame.Width)) - frame.Left,
+                Math.Max(s.Top, Math.Min(frame.Top, s.Bottom - frame.Height)) - frame.Top))
+            .OrderBy(d => d.Width * d.Width + d.Height * d.Height).FirstOrDefault();
+
         // 이미 놓인 창들(others)의 아래·위·오른쪽·왼쪽 가운데, 화면 안이면서 아무 창과도 겹치지 않는 첫 자리. 없으면 null
         public static RectangleF? FreeSpot(SizeF size, IList<RectangleF> others, IList<RectangleF> screens)
         {

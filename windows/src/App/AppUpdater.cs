@@ -53,17 +53,32 @@ namespace SoriAmp
             Check(false);
         }
 
+        static bool checking, installing;
+        /// 확인하는 사이에 사용자가 메뉴로 다시 확인하면 그 결과를 알려 줌
+        static bool tellResult;
+
         /// userInitiated면 "최신임"이나 실패도 알려 줌
         public static void Check(bool userInitiated)
         {
+            if (installing)
+            {
+                if (userInitiated) Menus.Alert("업데이트를 설치하는 중입니다", "끝나면 Hossam SoriAmp가 다시 실행됩니다");
+                return;
+            }
+            tellResult |= userInitiated;
+            if (checking) return;
+            checking = true;
             ThreadPool.QueueUserWorkItem(_ =>
             {
                 Release r = null;
                 Exception error = null;
                 try { r = LatestRelease(); } catch (Exception e) { error = e; }
-                Settings.SetDate("app.lastCheck", DateTime.UtcNow);
                 UIThread.Post(() =>
                 {
+                    userInitiated = tellResult;
+                    checking = tellResult = false;
+                    // 확인하지 못했으면 다음에 켤 때 다시 확인함
+                    if (error == null) Settings.SetDate("app.lastCheck", DateTime.UtcNow);
                     if (error != null)
                     {
                         if (userInitiated) Menus.Alert("업데이트를 확인할 수 없음", error.Message);
@@ -109,6 +124,7 @@ namespace SoriAmp
             string notes = r.Notes.Length > 600 ? r.Notes.Substring(0, 600) + "…" : r.Notes;
             string text = $"Hossam SoriAmp 새 버전 {r.Version.TrimStart('v', 'V')}\n지금 쓰는 버전: {CurrentVersion}\n\n{notes}";
             if (!Menus.Confirm("Hossam SoriAmp 업데이트", text, "업데이트 후 다시 실행함")) return;
+            installing = true;
             PlayerController.Shared.ShowFlash("새 버전 내려받는 중…", 120);
             ThreadPool.QueueUserWorkItem(_ =>
             {
@@ -121,6 +137,7 @@ namespace SoriAmp
                         Relaunch();
                         return;
                     }
+                    installing = false;
                     PlayerController.Shared.ShowFlash("업데이트 실패", 3);
                     Menus.Alert("업데이트하지 못함", error.Message);
                 });
@@ -128,6 +145,7 @@ namespace SoriAmp
         }
 
         /// 새 파일을 받아 지금 실행 파일 자리에 넣음. 쓰는 중인 파일은 이름을 .old로 바꿔 비켜 둠(다음 실행 때 지움)
+        /// 도중에 실패하면 옮긴 파일을 모두 되돌려 지금 앱이 그대로 켜지게 함
         static void Install(Release r)
         {
             string sums = System.Text.Encoding.UTF8.GetString(Net.Download(r.Sum, 60));
@@ -137,6 +155,7 @@ namespace SoriAmp
 
             string work = Path.Combine(Path.GetTempPath(), "SoriAmp-update-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(work);
+            var moves = new FileMoves();
             try
             {
                 string zip = Path.Combine(work, "update.zip");
@@ -158,14 +177,15 @@ namespace SoriAmp
                     if (File.Exists(dest))
                     {
                         if (Same(file, dest)) continue;
-                        // 앞선 .old를 AI 프로그램이 켠 mcp 프로세스가 아직 쓰고 있으면 지울 수 없어 이름을 늘 새로 지음
-                        File.Move(dest, $"{dest}.{Guid.NewGuid():N}.old");
+                        moves.Move(dest, SetAside.NameFor(dest));
                     }
-                    File.Copy(file, dest);
+                    moves.Copy(file, dest);
                 }
             }
-            catch (UnauthorizedAccessException)
+            catch (Exception e)
             {
+                moves.Undo();
+                if (!(e is UnauthorizedAccessException)) throw;
                 throw new AppException($"{ExeDir} 폴더에 쓸 수 없음. 쓰기 권한이 있는 폴더로 옮기거나 새 버전을 직접 받아 덮어쓰세요");
             }
             finally
@@ -194,8 +214,10 @@ namespace SoriAmp
         {
             try
             {
-                foreach (string f in Directory.GetFiles(ExeDir, "*.old", SearchOption.AllDirectories))
-                    try { File.Delete(f); } catch { }
+                // 앱을 다른 파일이 있는 폴더에 두었을 수 있어 앱이 만든 것만 지움
+                foreach (string dir in new[] { ExeDir, Path.Combine(ExeDir, "Fonts") }.Where(Directory.Exists))
+                    foreach (string f in Directory.GetFiles(dir, "*.old").Where(SetAside.IsOurs))
+                        try { File.Delete(f); } catch { }
             }
             catch { }
         }

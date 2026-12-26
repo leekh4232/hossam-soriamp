@@ -130,7 +130,7 @@ namespace SoriAmp.Audio
             var info = new StreamInfo
             {
                 Url = url,
-                SampleRate = (int)(Num(json, "asr") ?? 48000),
+                SampleRate = Num(json, "asr") is double asr && asr > 0 ? (int)asr : 48000,
                 Channels = (int)(Num(json, "audio_channels") ?? 2),
                 BitrateKbps = (int)(Num(json, "abr") ?? 0),
                 Duration = Num(json, "duration"),
@@ -204,7 +204,8 @@ namespace SoriAmp.Audio
                 "-show_entries", "stream=sample_rate,channels:format=duration,bit_rate", "-of", "json", path }, 20000);
             var json = r.Status == 0 ? ParseJson(r.Stdout) : null;
             var stream = FirstStream(json);
-            if (!(Num(stream, "sample_rate") is double rate)) throw new AppException("파일 형식을 읽을 수 없음");
+            // 빈 파일이나 깨진 파일은 샘플레이트가 0으로 나옴
+            if (!(Num(stream, "sample_rate") is double rate) || rate <= 0) throw new AppException("열 수 없는 파일: " + Path.GetFileName(path));
             var format = json.TryGetValue("format", out object f) ? f as Dictionary<string, object> : null;
             return new StreamInfo
             {
@@ -231,16 +232,18 @@ namespace SoriAmp.Audio
             if (PlaylistFile.Extensions.Contains(ext))
             {
                 byte[] data = Net.Download(url, 20);
-                string baseDir = url.Substring(0, url.LastIndexOf('/') + 1);
-                var list = PlaylistFile.Parse(TextDecoding.DecodeFile(data), baseDir, PlaylistFormat.FromPath(url));
-                url = list.FirstOrDefault()?.Location ?? throw new AppException("방송 목록이 비어 있음");
+                string text = TextDecoding.DecodeFile(data), baseDir = url.Substring(0, url.LastIndexOf('/') + 1);
+                // 방송 주소 목록이 아니라 HLS 방송 자체이면 그대로 ffmpeg에 맡김(안의 조각을 열면 몇 초 뒤 끝남)
+                if (!text.Contains("#EXT-X-"))
+                    url = PlaylistFile.Parse(text, baseDir, PlaylistFormat.FromPath(url))
+                        .FirstOrDefault()?.Location ?? throw new AppException("방송 목록이 비어 있음");
             }
             string ffprobe = Tools.Find("ffprobe") ?? throw MissingTool("ffmpeg");
             var r = Tools.Run(ffprobe, new[] { "-v", "error", "-select_streams", "a:0",
                 "-show_entries", "stream=sample_rate,channels,bit_rate:format_tags=icy-name,icy-br", "-of", "json", url }, 20000);
             var json = r.Status == 0 ? ParseJson(r.Stdout) : null;
             var stream = FirstStream(json);
-            if (!(Num(stream, "sample_rate") is double rate)) throw new AppException("방송에 연결할 수 없음");
+            if (!(Num(stream, "sample_rate") is double rate) || rate <= 0) throw new AppException("방송에 연결할 수 없음");
             Dictionary<string, object> tags = null;
             if (json.TryGetValue("format", out object f) && f is Dictionary<string, object> fd && fd.TryGetValue("tags", out object t))
                 tags = t as Dictionary<string, object>;
@@ -293,12 +296,10 @@ namespace SoriAmp.Audio
             else
             {
                 var tags = TagReader.Read(t.Location);
-                if (tags != null)
-                {
-                    if (tags.Get("title") is string ti && ti.Length > 0) t.Title = ti;
-                    if (tags.Get("artist") is string ar && ar.Length > 0) t.Artist = ar;
-                    if (tags.Get("album") is string al && al.Length > 0) t.Album = al;
-                }
+                if (tags == null || tags.Text.Count == 0) tags = FfprobeTags(t.Location);
+                if (tags.Get("title") is string ti && ti.Length > 0) t.Title = ti;
+                if (tags.Get("artist") is string ar && ar.Length > 0) t.Artist = ar;
+                if (tags.Get("album") is string al && al.Length > 0) t.Album = al;
             }
             if (!FfmpegOnly.Contains(ext))
             {
@@ -318,6 +319,23 @@ namespace SoriAmp.Audio
             return t;
         }
 
+        /// TagReader가 읽지 못하는 형식(wma·ape·wav 등)의 태그. 형식에 따라 파일 전체나 소리 스트림에 붙어 있음
+        static FileTags FfprobeTags(string path)
+        {
+            var tags = new FileTags();
+            if (!(Tools.Find("ffprobe") is string ffprobe)) return tags;
+            var r = Tools.Run(ffprobe, new[] { "-v", "error", "-show_entries", "format_tags:stream_tags", "-of", "json", path }, 10000);
+            Dictionary<string, object> Dict(object o) => o as Dictionary<string, object> ?? new Dictionary<string, object>();
+            object Get(Dictionary<string, object> d, string key) => d.TryGetValue(key, out object v) ? v : null;
+            Dictionary<string, object> json;
+            try { json = Dict(Settings.Json().DeserializeObject(Encoding.UTF8.GetString(r.Stdout))); }
+            catch (ArgumentException) { return tags; }
+            foreach (var place in new[] { Get(json, "format") }.Concat(Get(json, "streams") as object[] ?? new object[0]))
+                foreach (var kv in Dict(Get(Dict(place), "tags")))
+                    if (kv.Value is string v && v.Length > 0 && !tags.Text.ContainsKey(kv.Key.ToLowerInvariant())) tags.Text[kv.Key.ToLowerInvariant()] = v;
+            return tags;
+        }
+
         /// 폴더는 안쪽까지 훑어 오디오 파일만 이름순으로 모음
         public static List<Track> Expand(IEnumerable<string> items)
         {
@@ -331,16 +349,10 @@ namespace SoriAmp.Audio
                 }
                 if (Directory.Exists(item))
                 {
-                    IEnumerable<string> files;
-                    try
-                    {
-                        files = Directory.EnumerateFiles(item, "*", SearchOption.AllDirectories)
-                            .Where(f => !Path.GetFileName(f).StartsWith(".") && (File.GetAttributes(f) & FileAttributes.Hidden) == 0)
-                            .Where(f => AudioExtensions.Contains(Ext(f)))
-                            .OrderBy(f => f, new Logical())
-                            .ToList();
-                    }
-                    catch { continue; }
+                    var files = Util.FilesUnder(item)
+                        .Where(f => !f.Name.StartsWith(".") && (f.Attributes & FileAttributes.Hidden) == 0 && AudioExtensions.Contains(Ext(f.Name)))
+                        .Select(f => f.FullName)
+                        .OrderBy(f => f, LogicalComparer.Instance);
                     // 폴더로 넣은 곡은 그 곡이 든 폴더를 앨범으로 묶음(하위 폴더마다 따로)
                     result.AddRange(files.Select(f => new Track(f, group: Path.GetDirectoryName(f))));
                 }
@@ -355,15 +367,6 @@ namespace SoriAmp.Audio
                 }
             }
             return result;
-        }
-
-        [System.Runtime.InteropServices.DllImport("shlwapi.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
-        static extern int StrCmpLogicalW(string a, string b);
-
-        /// 탐색기와 같은 이름순(숫자는 크기순)
-        sealed class Logical : IComparer<string>
-        {
-            public int Compare(string a, string b) => StrCmpLogicalW(a ?? "", b ?? "");
         }
 
         static string Ext(string path) => Path.GetExtension(path).TrimStart('.').ToLowerInvariant();

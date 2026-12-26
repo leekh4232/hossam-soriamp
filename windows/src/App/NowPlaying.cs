@@ -61,8 +61,8 @@ namespace SoriAmp
             var c = PlayerController.Shared;
             switch (b)
             {
-                case SystemMediaTransportControlsButton.Play: if (!c.IsPlaying) c.Play(); break;
-                case SystemMediaTransportControlsButton.Pause: if (c.IsPlaying) c.Pause(); break;
+                case SystemMediaTransportControlsButton.Play: if (!c.WantsPlaying) c.Play(); break;
+                case SystemMediaTransportControlsButton.Pause: if (c.WantsPlaying) c.Pause(); break;
                 case SystemMediaTransportControlsButton.Stop: c.Stop(); break;
                 case SystemMediaTransportControlsButton.Next: c.Next(); break;
                 case SystemMediaTransportControlsButton.Previous: c.Previous(); break;
@@ -78,7 +78,7 @@ namespace SoriAmp
             var t = c.CurrentTrack;
             try
             {
-                if (t == null || !c.Engine.HasSource)
+                if (t == null || !(c.Engine.HasSource || c.IsOpening))
                 {
                     if (lastSignature != "none")
                     {
@@ -90,7 +90,7 @@ namespace SoriAmp
                     return;
                 }
                 string title = t.Source == TrackSource.Radio ? (c.StreamTitle ?? t.DisplayTitle) : (t.Title ?? t.FileName);
-                var state = c.IsPlaying ? MediaPlaybackStatus.Playing : c.IsPaused ? MediaPlaybackStatus.Paused : MediaPlaybackStatus.Stopped;
+                var state = c.WantsPlaying ? MediaPlaybackStatus.Playing : c.IsPaused ? MediaPlaybackStatus.Paused : MediaPlaybackStatus.Stopped;
                 string sig = $"{t.Id}|{title}|{t.Artist}|{state}|{c.Duration}|{c.Artwork?.GetHashCode()}";
                 if (!force && sig == lastSignature) return;
                 lastSignature = sig;

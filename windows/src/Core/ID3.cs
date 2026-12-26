@@ -335,10 +335,10 @@ namespace SoriAmp.Core
                 else
                 {
                     id = Encoding.UTF8.GetString(body, pos, 4);
-                    frameSize = major == 4
-                        ? Syncsafe(body[pos + 4], body[pos + 5], body[pos + 6], body[pos + 7])
-                        : BE32(body, pos + 4);
+                    frameSize = major == 4 ? FrameSizeV4(body, pos) : BE32(body, pos + 4);
                     frameFlags = new[] { body[pos + 8], body[pos + 9] };
+                    // 태그 전체에만 적힌 되돌림 표시는 다시 쓸 때 사라지므로 프레임에 옮겨 적음
+                    if (major == 4 && (flags & 0x80) != 0) frameFlags[1] |= 0x02;
                 }
                 int start = pos + headerSize;
                 if (frameSize <= 0 || start + frameSize > body.Length || start + frameSize < 0) break;
@@ -348,7 +348,83 @@ namespace SoriAmp.Core
                 Apply(id, content, info);
                 pos = start + frameSize;
             }
+            var comment = MainComment(frames);
+            if (comment != null) info.Comment = DecodeComment(comment.Content);
             return new V2Tag { Major = major, TotalLength = 10 + size + footer, Frames = frames, Info = info };
+        }
+
+        // 2.4의 프레임 크기는 바이트마다 7비트만 쓰는데, 옛 iTunes는 2.3처럼 8비트로 씀. 다음 프레임이 이어지는 쪽을 고름
+        static int FrameSizeV4(byte[] body, int pos)
+        {
+            int safe = Syncsafe(body[pos + 4], body[pos + 5], body[pos + 6], body[pos + 7]), plain = BE32(body, pos + 4);
+            if (safe == plain) return safe;
+            bool Follows(int size)
+            {
+                long next = (long)pos + 10 + size;
+                if (size < 0 || next > body.Length) return false;
+                if (next + 4 > body.Length || body[next] == 0) return true;
+                for (long i = next; i < next + 4; i++)
+                    if (!(body[i] >= 'A' && body[i] <= 'Z' || body[i] >= '0' && body[i] <= '9')) return false;
+                return true;
+            }
+            bool isSafe = (body[pos + 4] | body[pos + 5] | body[pos + 6] | body[pos + 7]) < 0x80;
+            return isSafe && (Follows(safe) || !Follows(plain)) ? safe : plain;
+        }
+
+        // 사용자가 보는 설명. 다른 프로그램이 이름을 붙여 넣은 것(iTunNORM 등)보다 이름 없는 것을 먼저 고름
+        static RawFrame MainComment(IEnumerable<RawFrame> frames)
+        {
+            var all = frames.Where(f => f.Id == "COMM" || f.Id == "COM").ToList();
+            string Name(RawFrame f) => f.Content.Length > 4
+                ? DecodeUserText(f.Content.Take(1).Concat(f.Content.Skip(4)).ToArray())?.Key ?? "" : "";
+            return all.FirstOrDefault(f => Name(f).Length == 0) ?? all.FirstOrDefault(f => !Name(f).StartsWith("iTun", StringComparison.Ordinal));
+        }
+
+        // 2.2의 세 글자 이름을 2.3 이름으로. 내용은 그림(PIC)만 다르고 나머지는 같음
+        static readonly Dictionary<string, string> V22Names = (
+            "TT1 TIT1 TT2 TIT2 TT3 TIT3 TP1 TPE1 TP2 TPE2 TP3 TPE3 TP4 TPE4 TAL TALB TYE TYER TCO TCON TRK TRCK TPA TPOS TPB TPUB " +
+            "TCM TCOM TEN TENC TCR TCOP TBP TBPM TKE TKEY TLA TLAN TLE TLEN TMT TMED TOA TOPE TOF TOFN TOL TOLY TOR TORY TOT TOAL " +
+            "TRC TSRC TSI TSIZ TSS TSSE TXT TEXT TDA TDAT TIM TIME TCP TCMP TS2 TSO2 TSA TSOA TSC TSOC TSP TSOP TST TSOT TXX TXXX " +
+            "COM COMM ULT USLT PIC APIC UFI UFID IPL IPLS CNT PCNT POP POPM GEO GEOB MCI MCDI " +
+            "WAF WOAF WAR WOAR WAS WOAS WCM WCOM WCP WCOP WPB WPUB WXX WXXX")
+            .Split(' ').Select((name, i) => (name, i)).GroupBy(x => x.i / 2).ToDictionary(g => g.First().name, g => g.Last().name);
+
+        // 다시 쓸 수 있는 모양의 프레임. 2.2 태그는 2.3으로 바꿈
+        static List<RawFrame> Writable(V2Tag tag)
+        {
+            if (tag == null) return new List<RawFrame>();
+            if (tag.Major != 2) return tag.Frames.ToList();
+            return tag.Frames.Where(f => V22Names.ContainsKey(f.Id)).Select(f =>
+            {
+                var content = f.Content;
+                if (f.Id == "PIC" && content.Length > 4)
+                {
+                    string format = Encoding.ASCII.GetString(content, 1, 3);
+                    string mime = format == "JPG" ? "image/jpeg" : format == "PNG" ? "image/png" : format;
+                    content = content.Take(1).Concat(Encoding.ASCII.GetBytes(mime + "\0")).Concat(content.Skip(4)).ToArray();
+                }
+                return new RawFrame(V22Names[f.Id], new byte[] { 0, 0 }, content);
+            }).ToList();
+        }
+
+        // 태그와 그 뒤의 소리를 이은 파일 내용
+        static List<byte> Join(byte major, IEnumerable<RawFrame> frames, IEnumerable<byte> audio)
+        {
+            var body = new List<byte>();
+            foreach (var f in frames)
+            {
+                body.AddRange(Encoding.UTF8.GetBytes(f.Id).Take(4));
+                body.AddRange(major == 4 ? ToSyncsafe(f.Content.Length) : ToBE32(f.Content.Length));
+                body.AddRange(f.Flags.Length == 2 ? f.Flags : new byte[] { 0, 0 });
+                body.AddRange(f.Content);
+            }
+            body.AddRange(new byte[1024]);  // 다음에 고칠 때 쓸 여유 공간
+
+            var output = new List<byte> { 0x49, 0x44, 0x33, major, 0, 0 };
+            output.AddRange(ToSyncsafe(body.Count));
+            output.AddRange(body);
+            output.AddRange(audio);
+            return output;
         }
 
         static void Apply(string id, byte[] content, TagInfo info)
@@ -367,9 +443,6 @@ namespace SoriAmp.Core
                     break;
                 case "TCON": case "TCO": info.Genre = NormalizeGenre(DecodeText(content)); break;
                 case "TRCK": case "TRK": info.Track = DecodeText(content); break;
-                case "COMM": case "COM":
-                    if (info.Comment.Length == 0) info.Comment = DecodeComment(content);
-                    break;
             }
         }
 
@@ -482,10 +555,9 @@ namespace SoriAmp.Core
             var old = ReadV2(data);
             // 2.4 태그였으면 2.4로, 그 밖에는 가장 널리 읽히는 2.3으로 씀
             byte major = old?.Major == 4 ? (byte)4 : (byte)3;
-            var managed = new HashSet<string> { "TIT2", "TPE1", "TALB", "TYER", "TDRC", "TCON", "TRCK", "COMM" };
-            var kept = old != null && (old.Major == 3 || old.Major == 4)
-                ? old.Frames.Where(f => !managed.Contains(f.Id)).ToList()
-                : new List<RawFrame>();
+            var managed = new HashSet<string> { "TIT2", "TPE1", "TALB", "TYER", "TDRC", "TCON", "TRCK" };
+            var kept = Writable(old).Where(f => !managed.Contains(f.Id)).ToList();
+            kept.Remove(MainComment(kept));
 
             var frames = new List<RawFrame>();
             void Text(string id, string value)
@@ -503,19 +575,6 @@ namespace SoriAmp.Core
                 frames.Add(new RawFrame("COMM", new byte[] { 0, 0 }, EncodeComment(info.Comment, major)));
             frames.AddRange(kept);
 
-            var body = new List<byte>();
-            foreach (var f in frames)
-            {
-                body.AddRange(Encoding.UTF8.GetBytes(f.Id).Take(4));
-                body.AddRange(major == 4 ? ToSyncsafe(f.Content.Length) : ToBE32(f.Content.Length));
-                body.AddRange(f.Flags.Length == 2 ? f.Flags : new byte[] { 0, 0 });
-                body.AddRange(f.Content);
-            }
-            body.AddRange(new byte[1024]);  // 다음에 고칠 때 쓸 여유 공간
-
-            var output = new List<byte> { 0x49, 0x44, 0x33, major, 0, 0 };
-            output.AddRange(ToSyncsafe(body.Count));
-            output.AddRange(body);
             int audioStart = Math.Min(old?.TotalLength ?? 0, data.Length);
             var audio = new byte[data.Length - audioStart];
             Array.Copy(data, audioStart, audio, 0, audio.Length);
@@ -528,12 +587,11 @@ namespace SoriAmp.Core
                 var v1 = BuildV1(info, existing);
                 Array.Copy(v1, 0, audio, n - 128, 128);
             }
-            output.AddRange(audio);
-            Util.WriteAtomic(path, output.ToArray());
+            Util.WriteAtomic(path, Join(major, frames, audio).ToArray());
         }
 
         /// 텍스트 프레임 몇 개만 바꿔 씀(예: TALB·TPE2·TRCK). 값이 비면 그 프레임을 뺌. 다른 프레임은 그대로 둠
-        /// 태그가 없거나 2.2 태그면 2.3 태그를 새로 만듦
+        /// 태그가 없으면 2.3 태그를 새로 만들고, 2.2 태그는 2.3으로 바꿈
         public static void SetFrames(string path, IDictionary<string, string> values)
         {
             byte[] data;
@@ -544,30 +602,14 @@ namespace SoriAmp.Core
             }
             var old = ReadV2(data);
             byte major = old?.Major == 4 ? (byte)4 : (byte)3;
-            var frames = old != null && (old.Major == 3 || old.Major == 4)
-                ? old.Frames.Where(f => !values.ContainsKey(f.Id)).ToList()
-                : new List<RawFrame>();
+            var frames = Writable(old).Where(f => !values.ContainsKey(f.Id)).ToList();
             int at = 0;
             foreach (var kv in values)
             {
                 if (string.IsNullOrEmpty(kv.Value)) continue;
                 frames.Insert(at++, new RawFrame(kv.Key, new byte[] { 0, 0 }, EncodeText(kv.Value, major)));
             }
-            var body = new List<byte>();
-            foreach (var f in frames)
-            {
-                body.AddRange(Encoding.UTF8.GetBytes(f.Id).Take(4));
-                body.AddRange(major == 4 ? ToSyncsafe(f.Content.Length) : ToBE32(f.Content.Length));
-                body.AddRange(f.Flags.Length == 2 ? f.Flags : new byte[] { 0, 0 });
-                body.AddRange(f.Content);
-            }
-            body.AddRange(new byte[1024]);
-            var output = new List<byte> { 0x49, 0x44, 0x33, major, 0, 0 };
-            output.AddRange(ToSyncsafe(body.Count));
-            output.AddRange(body);
-            int audioStart = Math.Min(old?.TotalLength ?? 0, data.Length);
-            output.AddRange(data.Skip(audioStart));
-            Util.WriteAtomic(path, output.ToArray());
+            Util.WriteAtomic(path, Join(major, frames, data.Skip(Math.Min(old?.TotalLength ?? 0, data.Length))).ToArray());
         }
 
         /// 프레임 하나의 텍스트(없으면 "")

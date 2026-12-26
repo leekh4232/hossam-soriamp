@@ -15,7 +15,11 @@ namespace SoriAmp.UI
         const float RowH = 11;
         const float FontSize = 7.5f;
         float scrollRow;
-        int? anchor;
+        /// Shift 선택의 기준 곡. 목록이 바뀌어도 어긋나지 않게 번호가 아니라 id로 기억함
+        Guid? anchorID;
+        /// 여러 곡을 고른 채 그중 하나를 누른 곡. 끌지 않고 놓으면 이 곡만 고름
+        Guid? clickedID;
+        Guid? shownCurrentID;
         int? dragRow;
         int dragMoved;
         float? scrollDrag;
@@ -164,7 +168,7 @@ namespace SoriAmp.UI
                             int n = c.Playlist.RemoveDead(t => !t.IsFile || File.Exists(t.Location));
                             c.ShowFlash($"{n}개 정리함");
                         }),
-                        new MenuItem("전체 삭제", () => { c.Engine.Unload(); c.Playlist.RemoveAll(); }),
+                        new MenuItem("전체 삭제", c.ClearPlaylist),
                         new MenuItem("나머지 삭제", c.Playlist.Crop),
                         new MenuItem("선택 삭제", c.Playlist.RemoveSelected),
                     };
@@ -203,13 +207,12 @@ namespace SoriAmp.UI
                     {
                         new MenuItem("목록 불러오기", Menus.LoadPlaylist),
                         new MenuItem("목록 저장", Menus.SavePlaylist),
-                        new MenuItem("새 목록", () => { c.Engine.Unload(); c.Playlist.RemoveAll(); }),
+                        new MenuItem("새 목록", c.ClearPlaylist),
                     };
                 default: return new List<MenuItem>();
             }
         }
 
-        const float MenuItemH = 13;
         const float MenuW = 78;
 
         List<RectangleF> MenuRects(string menu)
@@ -219,7 +222,9 @@ namespace SoriAmp.UI
             var list = Items(menu);
             float x = menu == "LIST" ? btn.Rect.Right - MenuW : btn.Rect.Left;
             float bottom = btn.Rect.Bottom;
-            return Enumerable.Range(0, list.Count).Select(i => R(x, bottom - (list.Count - i) * MenuItemH, MenuW, MenuItemH)).ToList();
+            // 창을 최소 높이로 줄여도 위쪽 항목이 잘리지 않게 줄 높이를 줄임
+            float h = Math.Min(13, bottom / list.Count);
+            return Enumerable.Range(0, list.Count).Select(i => R(x, bottom - (list.Count - i) * h, MenuW, h)).ToList();
         }
 
         // MARK: 그리기
@@ -246,6 +251,11 @@ namespace SoriAmp.UI
         {
             var r = ListRect;
             Sunken(r, t, t.ListBackground.C());
+            if (Playlist.CurrentID != shownCurrentID)
+            {
+                shownCurrentID = Playlist.CurrentID;
+                if (dragRow == null && scrollDrag == null) RevealCurrent();
+            }
             ClampScroll();
             PushClip(r.Inset(1, 1));
             var all = Rows;
@@ -319,7 +329,7 @@ namespace SoriAmp.UI
             string text = $"{TimeFormat.Long(Playlist.SelectedDuration)}/{TimeFormat.Long(Playlist.TotalDuration)}";
             Text(text, info.Inset(2, 0), 6.5f, t.DisplayText.C(), Weight.Regular, Align.Center, true);
             foreach (var (id, icon, r) in MiniTransport)
-                DrawIcon(icon, r.Inset(1.3f, 1.3f), (IsPressed(id) ? t.Accent : t.ButtonText).C());
+                DrawIcon(icon, r.Inset(1.3f, 1.3f), (IsPressed(id) ? t.Accent : t.BodyText).C());
             var timeRect = R(W - 150 + 62, H - 17, 35, 10);
             Sunken(timeRect, t, t.Display.C());
             if (Controller.Engine.HasSource)
@@ -472,7 +482,7 @@ namespace SoriAmp.UI
                     dragRow = hit.Start;
                     dragMoved = 0;
                 }
-                anchor = hit.Start;
+                anchorID = Playlist.Tracks[hit.Start].Id;
                 Controller.OnChanged();
                 return true;
             }
@@ -483,7 +493,7 @@ namespace SoriAmp.UI
                 Controller.PlayIndex(ti);
                 return true;
             }
-            if (Shift && anchor is int a)
+            if (Shift && anchorID is Guid from && Playlist.IndexOf(from) is int a)
             {
                 Playlist.Selection = new HashSet<Guid>(Enumerable.Range(Math.Min(a, ti), Math.Abs(a - ti) + 1)
                     .Where(i => i < Playlist.Count).Select(i => Playlist.Tracks[i].Id));
@@ -491,12 +501,13 @@ namespace SoriAmp.UI
             else if (Ctrl)
             {
                 if (!Playlist.Selection.Remove(id)) Playlist.Selection.Add(id);
-                anchor = ti;
+                anchorID = id;
             }
             else
             {
-                if (!Playlist.Selection.Contains(id)) Playlist.Selection = new HashSet<Guid> { id };
-                anchor = ti;
+                if (Playlist.Selection.Contains(id)) clickedID = id;
+                else Playlist.Selection = new HashSet<Guid> { id };
+                anchorID = id;
                 dragRow = ti;
                 dragMoved = 0;
             }
@@ -519,6 +530,7 @@ namespace SoriAmp.UI
                 int want = target - start - dragMoved;
                 if (want != 0)
                 {
+                    clickedID = null;
                     dragMoved += Playlist.MoveSelected(want);
                     Controller.OnChanged();
                 }
@@ -534,10 +546,6 @@ namespace SoriAmp.UI
             }
         }
 
-        // 이전·다음 버튼 두 번 누름(앨범 넘기기) 판정
-        DateTime lastTransportUp = DateTime.MinValue;
-        string lastTransportId;
-
         protected override void ControlUp(PointF p, MouseEventArgs e)
         {
             string id = pressedID;
@@ -545,6 +553,12 @@ namespace SoriAmp.UI
             pressedID = null;
             dragRow = null;
             scrollDrag = null;
+            if (clickedID is Guid only && Playlist.IndexOf(only) != null)
+            {
+                Playlist.Selection = new HashSet<Guid> { only };
+                Controller.OnChanged();
+            }
+            clickedID = null;
             Invalidate();
             if (id == null || !inside) return;
             var b = PressableButtons.FirstOrDefault(x => x.Id == id);
@@ -554,13 +568,7 @@ namespace SoriAmp.UI
                 case "shade": WindowManager.Shared.ToggleShade(WindowKind.Playlist); break;
                 case "close": WindowManager.Shared.SetVisible(WindowKind.Playlist, false); break;
                 case "prev":
-                case "next":
-                    var now = DateTime.UtcNow;
-                    int clicks = lastTransportId == id && (now - lastTransportUp).TotalMilliseconds <= SystemInformation.DoubleClickTime ? 2 : 1;
-                    lastTransportUp = clicks == 2 ? DateTime.MinValue : now;
-                    lastTransportId = id;
-                    Controller.TransportButton(id == "next", clicks);
-                    break;
+                case "next": Controller.TransportButton(id); break;
                 case "play": Controller.Play(); break;
                 case "pause": Controller.Pause(); break;
                 case "stop": Controller.Stop(); break;
@@ -650,7 +658,7 @@ namespace SoriAmp.UI
                         if (pos < 0) pos = dir > 0 ? -1 : visible.Count;
                         int n = visible[Math.Max(0, Math.Min(visible.Count - 1, pos + dir))];
                         Playlist.Selection = new HashSet<Guid> { Playlist.Tracks[n].Id };
-                        anchor = n;
+                        anchorID = Playlist.Tracks[n].Id;
                         Controller.HintTrack(n, 0.3);
                         int k = DisplayRow(n);
                         if (k < scrollRow) scrollRow = k;
@@ -668,7 +676,7 @@ namespace SoriAmp.UI
         }
 
         /// 현재 곡이 보이게 스크롤
-        public void RevealCurrent()
+        void RevealCurrent()
         {
             if (!(Playlist.CurrentIndex is int c)) return;
             int i = DisplayRow(c);

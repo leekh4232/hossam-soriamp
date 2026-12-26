@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 using Microsoft.Win32;
 
 namespace SoriAmp.Audio
@@ -43,7 +44,7 @@ namespace SoriAmp.Audio
         {
             lock (sync)
             {
-                if (cache.TryGetValue(name, out string p)) return p;
+                if (cache.TryGetValue(name, out string p) && File.Exists(p)) return p;
             }
             string exe = name + ".exe";
             var candidates = new List<string>();
@@ -139,27 +140,102 @@ namespace SoriAmp.Audio
             return psi;
         }
 
+        // MARK: 실행 중인 프로그램
+
+        static readonly HashSet<Process> running = new HashSet<Process>();
+        static volatile bool quitting;
+
+        /// 프로그램을 켜서 끝날 때까지 use를 돌림. temp가 있으면 그 폴더를 임시 폴더로 쓰게 함
+        public static void Use(ProcessStartInfo psi, string temp, Action<Process> use)
+        {
+            // yt-dlp.exe는 임시 폴더에 자신을 풀고 돎. 중간에 끝내면 그것이 남으므로 따로 만든 폴더에 풀어 함께 지움
+            string own = temp == null && Path.GetFileNameWithoutExtension(psi.FileName).StartsWith("yt-dlp", StringComparison.OrdinalIgnoreCase)
+                ? NewWork("soriamp_run_") : null;
+            temp = temp ?? own;
+            if (temp != null) psi.EnvironmentVariables["TEMP"] = psi.EnvironmentVariables["TMP"] = temp;
+            using (var p = new Process { StartInfo = psi })
+            {
+                lock (running) running.Add(p);
+                try
+                {
+                    if (quitting) throw new OperationCanceledException();
+                    p.Start();
+                    if (quitting) KillTree(p);  // 켜는 사이에 앱을 끈 경우
+                    use(p);
+                }
+                finally
+                {
+                    if (own != null) DeleteDir(own);
+                    lock (running)
+                    {
+                        running.Remove(p);
+                        Monitor.PulseAll(running);
+                    }
+                }
+            }
+        }
+
+        /// 앱을 끝낼 때: 실행 중인 프로그램을 끝내고 임시 폴더까지 치워지기를 잠깐 기다림
+        public static void StopAll()
+        {
+            quitting = true;
+            lock (running)
+            {
+                foreach (var p in running) Task.Run(() => KillTree(p));
+                var clock = Stopwatch.StartNew();
+                while (running.Count > 0 && clock.ElapsedMilliseconds < 5000) Monitor.Wait(running, 200);
+            }
+        }
+
+        /// yt-dlp.exe는 한 파일짜리 실행기라 실제 일은 자식 프로세스가 함. 부모만 끝내면 자식이 계속 돌므로 트리째 끝냄
+        public static void KillTree(Process p)
+        {
+            try
+            {
+                if (p.HasExited) return;
+                using (var t = Process.Start(new ProcessStartInfo("taskkill", $"/PID {p.Id} /T /F") { UseShellExecute = false, CreateNoWindow = true }))
+                    t.WaitForExit(5000);
+            }
+            catch { }
+            try { if (!p.HasExited) p.Kill(); } catch { }
+        }
+
+        public static string NewWork(string prefix)
+        {
+            string d = Path.Combine(Path.GetTempPath(), prefix + Guid.NewGuid().ToString("N").Substring(0, 8));
+            Directory.CreateDirectory(d);
+            return d;
+        }
+
+        public static void DeleteDir(string d)
+        {
+            // 막 끝낸 프로그램이 파일을 놓을 때까지 잠깐 못 지울 수 있음
+            for (int i = 0; i < 20 && Directory.Exists(d); i++)
+                try { Directory.Delete(d, true); } catch { Thread.Sleep(100); }
+        }
+
         /// 끝날 때까지 기다림. 화면 스레드에서 부르지 말 것
         public static Result Run(string path, IEnumerable<string> args, int timeoutMs)
         {
             try
             {
-                using (var p = new Process { StartInfo = StartInfo(path, args) })
+                var result = new Result();
+                Use(StartInfo(path, args), null, p =>
                 {
-                    p.Start();
                     p.StandardInput.Close();
                     var outMs = new MemoryStream();
                     var outTask = p.StandardOutput.BaseStream.CopyToAsync(outMs);
                     var errTask = p.StandardError.ReadToEndAsync();
                     if (!p.WaitForExit(timeoutMs))
                     {
-                        try { p.Kill(); } catch { }
+                        KillTree(p);
                         p.WaitForExit(5000);
                     }
                     outTask.Wait(5000);
                     errTask.Wait(5000);
-                    return new Result { Status = p.HasExited ? p.ExitCode : -1, Stdout = outMs.ToArray(), Stderr = errTask.IsCompleted ? errTask.Result : "" };
-                }
+                    result = new Result { Status = p.HasExited ? p.ExitCode : -1, Stdout = outMs.ToArray(), Stderr = errTask.IsCompleted ? errTask.Result : "" };
+                });
+                return result;
             }
             catch (Exception e)
             {

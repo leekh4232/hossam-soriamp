@@ -33,6 +33,12 @@ namespace SoriAmp.Core
         // 0 바탕, 1 점무늬, 2~17 스펙트럼(위→아래), 18~22 오실로스코프, 23 피크
         public RGB[] Vis;
 
+        // 창 바탕 위에 바로 쓰는 글자. 단추 글자색이 바탕에 묻히는 테마에서는 읽히는 다른 색을 씀
+        public RGB BodyText => new[] { ButtonText, TitleText, new RGB(1, 1, 1), new RGB(0, 0, 0) }.First(c => c.Contrast(Body) >= 3);
+
+        // 창 바탕 위의 꺼진 표시등 글자
+        public RGB BodyDim => BodyText.Mixed(Body, 0.75);
+
         public Theme() { Vis = new RGB[0]; }
 
         public Theme(string name, string inspiredBy,
@@ -129,6 +135,19 @@ namespace SoriAmp.Core
         }
 
         static JavaScriptSerializer NewSerializer() => new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+
+        // 가져온 테마의 이름이 이미 있으면 「이름 (2)」로 바꿈. 색까지 같은 테마가 이미 있으면 그 테마를 돌려줌
+        public static Theme Unique(Theme theme, IList<Theme> existing)
+        {
+            var t = theme.Clone();
+            for (int n = 2; existing.FirstOrDefault(x => x.Name.Equals(t.Name, StringComparison.OrdinalIgnoreCase)) is Theme same; n++)
+            {
+                t.Name = same.Name;
+                if (same.ToJson() == t.ToJson()) return same;
+                t.Name = $"{theme.Name} ({n})";
+            }
+            return t;
+        }
 
         public bool Equals(Theme o)
         {

@@ -134,6 +134,7 @@ namespace SoriAmp.UI
         {
             var runs = new List<(string, int)>();
             var sb = new System.Text.StringBuilder();
+            s = Util.FixSurrogates(s);  // 반쪽만 남은 이모지는 글꼴을 고를 때 예외를 냄
             int cur = -1;
             for (int i = 0; i < s.Length; i++)
             {

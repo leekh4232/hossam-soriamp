@@ -262,7 +262,19 @@ namespace SoriAmp.UI
             int bh = bottomRow.GetPreferredSize(new Size(w - TK.Px(30), 0)).Height + TK.Px(24) + 2;
             int bottom = ClientSize.Height - TK.Px(16);
             bottomCard.SetBounds(padX, bottom - bh, w, bh);
-            int midH = Math.Max(TK.Px(200), bottom - bh - gap - y);
+            int midH = bottom - bh - gap - y, lack = TK.Px(200) - midH;
+            if (lack > 0 && WindowState == FormWindowState.Normal && IsHandleCreated)
+            {
+                // 알림이 여러 개 떠서 목록 자리가 모자라면 창을 화면 안에서 키움
+                var area = Area;
+                int height = Math.Min(Height + lack, area.Height);
+                if (height > Height)
+                {
+                    SetBounds(Left, Math.Max(area.Top, Math.Min(Top, area.Bottom - height)), Width, height);
+                    return;
+                }
+            }
+            midH = Math.Max(0, midH);
             int sideW = Math.Max(TK.Px(400), (int)((w - gap) * 0.37));
             listCard.SetBounds(padX, y, w - gap - sideW, midH);
             sideCard.SetBounds(padX + w - sideW, y, sideW, midH);
@@ -586,15 +598,8 @@ namespace SoriAmp.UI
 
         void LoadOptions()
         {
+            ShowOptions();
             binding = true;
-            var o = d.Options;
-            mergeName.Text = o.MergeName;
-            albumName.Text = o.AlbumName;
-            albumTarget.Selected = o.AlbumExisting ? 1 : 0;
-            albumDir.Text = o.AlbumDir;
-            outDir.Text = o.OutDir;
-            jobs.Selected = Math.Max(1, Math.Min(8, o.Jobs)) - 1;
-            cookies.Selected = Math.Max(0, Array.FindIndex(CookieBrowsers, c => c.Key == o.Cookies));
             addToPlaylist.Checked = d.AddToPlaylist;
             agentAuto.Checked = d.AgentAuto;
             var have = AgentCleanup.Installed();
@@ -602,8 +607,29 @@ namespace SoriAmp.UI
             foreach (var a in AgentCleanup.Agents) agent.Items.Add(have.Contains(a.Key) ? a.Name : a.Name + " (설치 안 됨)");
             agent.Selected = Math.Max(0, Array.FindIndex(AgentCleanup.Agents, a => a.Key == d.Agent));
             binding = false;
-            if (o.AlbumExisting && Directory.Exists(o.AlbumDir)) FillAlbumPositions(o.AlbumDir);
             RefreshSaveTab();
+        }
+
+        /// 받기 설정을 칸에 보임. 창이 열려 있는 동안 MCP가 바꾼 것도 보이게 목록이 바뀔 때마다 부름
+        void ShowOptions()
+        {
+            binding = true;
+            var o = d.Options;
+            bool otherAlbum = albumDir.Text != o.AlbumDir;
+            mergeName.Text = o.MergeName;
+            albumName.Text = o.AlbumName;
+            albumDir.Text = o.AlbumDir;
+            outDir.Text = o.OutDir;
+            jobs.Selected = Math.Max(1, Math.Min(8, o.Jobs)) - 1;
+            cookies.Selected = Math.Max(0, Array.FindIndex(CookieBrowsers, c => c.Key == o.Cookies));
+            binding = false;
+            if (otherAlbum) RefreshAlbumPositions();
+        }
+
+        void RefreshAlbumPositions()
+        {
+            var o = d.Options;
+            if (o.AlbumExisting && Directory.Exists(o.AlbumDir)) FillAlbumPositions(o.AlbumDir);
         }
 
         void RefreshSaveTab()
@@ -652,9 +678,17 @@ namespace SoriAmp.UI
 
         void FillAlbumPositions(string folder)
         {
-            var (albumTitle, tracks) = AlbumBuilder.Scan(folder);
             binding = true;
             albumPos.Items.Clear();
+            string albumTitle;
+            List<string> tracks;
+            try { (albumTitle, tracks) = AlbumBuilder.Scan(folder); }
+            catch (Exception e)
+            {
+                binding = false;
+                albumInfo.Text = "폴더를 읽을 수 없습니다: " + e.Message;
+                return;
+            }
             albumPos.Items.Add("맨 뒤 (권장)");
             albumPos.Items.Add("맨 앞");
             for (int i = 0; i < tracks.Count; i++) albumPos.Items.Add($"{i + 1}번 곡 뒤 · {tracks[i]}");
@@ -726,7 +760,14 @@ namespace SoriAmp.UI
             var one = sel[0];
             var m = TK.Menu();
             m.Item("브라우저에서 열기", () => Open(one.Url));
-            m.Item("주소 복사", () => Clipboard.SetText(string.Join("\r\n", sel.Select(x => x.Url))));
+            m.Item("주소 복사", () =>
+            {
+                try { Clipboard.SetText(string.Join("\r\n", sel.Select(x => x.Url))); }
+                catch (System.Runtime.InteropServices.ExternalException)
+                {
+                    MessageBox.Show(this, "다른 프로그램이 클립보드를 쓰고 있어 복사하지 못했습니다. 다시 눌러 주세요", "유튜브 받기");
+                }
+            });
             if (one.Saved.Count > 0)
             {
                 m.Item("저장한 위치 열기", () => Reveal(one.Saved[0]));
@@ -806,6 +847,7 @@ namespace SoriAmp.UI
             if (IsDisposed) return;
             SyncRows();
             RefreshProgress();
+            ShowOptions();
             RefreshSaveTab();
             string notices = string.Join("\n", d.Notices);
             if (notices != shownNotices)
@@ -813,7 +855,7 @@ namespace SoriAmp.UI
                 shownNotices = notices;
                 if (notices.Length > 0)
                 {
-                    infoBanner.Show("info", "재생목록 주소를 처리했습니다", notices);
+                    infoBanner.Show("info", d.Notices.Contains(YouTube.LiveNotice) ? "받을 수 없는 주소가 있습니다" : "재생목록 주소를 처리했습니다", notices);
                     PerformLayout();
                 }
             }
@@ -825,6 +867,7 @@ namespace SoriAmp.UI
         {
             if (IsDisposed) return;
             ShowResult();
+            RefreshAlbumPositions();
             RefreshLog();
             if (WindowState == FormWindowState.Minimized || !ContainsFocus) FlashWindow();
         }

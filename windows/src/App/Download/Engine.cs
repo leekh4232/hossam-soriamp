@@ -8,6 +8,7 @@ using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Threading.Tasks;
 using SoriAmp.Audio;
 using SoriAmp.Core;
 
@@ -28,25 +29,27 @@ namespace SoriAmp.Download
 
         public void Cancel()
         {
-            Cancelled = true;
+            Process[] running;
             lock (procs)
-                foreach (var p in procs) KillTree(p);
-        }
-
-        /// yt-dlp.exe는 한 파일짜리 실행기라 실제 일은 자식 프로세스가 함. 부모만 끝내면 자식이 계속 받으므로 트리째 끝냄
-        static void KillTree(Process p)
-        {
-            try
             {
-                if (p.HasExited) return;
-                using (var t = Process.Start(new ProcessStartInfo("taskkill", $"/PID {p.Id} /T /F") { UseShellExecute = false, CreateNoWindow = true }))
-                    t.WaitForExit(5000);
+                Cancelled = true;
+                running = procs.ToArray();
             }
-            catch { }
-            try { if (!p.HasExited) p.Kill(); } catch { }
+            // taskkill을 기다리므로 화면 스레드를 막지 않게 뒤에서 끝냄
+            foreach (var p in running) Task.Run(() => Tools.KillTree(p));
         }
 
-        public void Track(Process p) { lock (procs) procs.Add(p); }
+        public void Track(Process p)
+        {
+            bool stop;
+            lock (procs)
+            {
+                procs.Add(p);
+                stop = Cancelled;
+            }
+            if (stop) Tools.KillTree(p);  // 시작 직후에 중지를 누른 경우
+        }
+
         public void Untrack(Process p) { lock (procs) procs.Remove(p); }
 
         public void Check()
@@ -61,6 +64,10 @@ namespace SoriAmp.Download
         public static readonly string[] Mp3Encode = { "-c:a", "libmp3lame", "-b:a", "320k", "-compression_level", "0" };
 
         static readonly object pathLock = new object();
+        /// 다른 항목이 아직 쓰는 중인 mp3. 같은 곡을 찾을 때 뺌(pathLock)
+        static readonly HashSet<string> writing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        /// 같은 곡 정리는 한 번에 하나만
+        static readonly object keepLock = new object();
 
         // MARK: 도구
 
@@ -77,15 +84,16 @@ namespace SoriAmp.Download
             return a;
         }
 
-        /// 외부 프로그램을 돌리며 표준 출력·오류의 줄을 넘김. 중지하면 바로 끝냄
-        static (int Status, string Stdout, string Stderr) Run(string exe, IEnumerable<string> args, RunContext ctx, Action<string> onLine = null)
+        /// 외부 프로그램을 돌리며 표준 출력·오류의 줄을 넘김. 중지하면 바로 끝냄. temp가 있으면 그 폴더를 임시 폴더로 쓰게 함
+        static (int Status, string Stdout, string Stderr) Run(string exe, IEnumerable<string> args, RunContext ctx, Action<string> onLine = null, string temp = null)
         {
             ctx?.Check();
             var psi = Tools.StartInfo(exe, args);
             psi.StandardOutputEncoding = Encoding.UTF8;
             var stdout = new StringBuilder();
             var stderr = new StringBuilder();
-            using (var p = new Process { StartInfo = psi })
+            int status = -1;
+            Tools.Use(psi, temp, p =>
             {
                 p.OutputDataReceived += (s, e) =>
                 {
@@ -99,7 +107,6 @@ namespace SoriAmp.Download
                     lock (stderr) stderr.AppendLine(e.Data);
                     onLine?.Invoke(e.Data);
                 };
-                p.Start();
                 ctx?.Track(p);
                 try
                 {
@@ -109,9 +116,10 @@ namespace SoriAmp.Download
                     p.WaitForExit();
                 }
                 finally { ctx?.Untrack(p); }
-                ctx?.Check();
-                return (p.ExitCode, stdout.ToString(), stderr.ToString());
-            }
+                status = p.ExitCode;
+            });
+            ctx?.Check();
+            return (status, stdout.ToString(), stderr.ToString());
         }
 
         /// ffmpeg 실행과 진행률. total이 있으면 '라벨 N%'를 progress로 알림
@@ -193,8 +201,10 @@ namespace SoriAmp.Download
             return info;
         }
 
-        /// 주소 하나의 정보. 재생목록이면 안의 영상 주소 목록과 비공개·삭제로 빠진 수를, 영상이면 정보를 돌려줌
-        public static (MediaInfo Info, List<string> Entries, int Unavailable) Fetch(string url, RunContext ctx)
+        static bool IsLive(Dictionary<string, object> j) => Str(j, "live_status") == "is_live" || Str(j, "is_live") == "True";
+
+        /// 주소 하나의 정보. 재생목록이면 안의 영상 주소 목록과 비공개·삭제로 빠진 수, 방송 중이라 빠진 수를, 영상이면 정보를 돌려줌
+        public static (MediaInfo Info, List<string> Entries, int Unavailable, int Live) Fetch(string url, RunContext ctx)
         {
             var args = YtArgs(ctx);
             args.AddRange(new[] { "-J", "--flat-playlist" });
@@ -208,16 +218,18 @@ namespace SoriAmp.Download
                 var all = j.TryGetValue("entries", out object e) && e is IEnumerable list
                     ? list.OfType<Dictionary<string, object>>().ToList() : new List<Dictionary<string, object>>();
                 var visible = all.Where(x => !YouTube.IsUnavailable(Str(x, "title"))).ToList();
+                int live = visible.RemoveAll(IsLive);
                 var entries = visible
                     .Select(x => Str(x, "url") is string u && u.StartsWith("http") ? u : (Str(x, "id") is string id ? "https://www.youtube.com/watch?v=" + id : null))
                     .Where(u => u != null).ToList();
                 // 믹스에 주소의 영상이 빠져 있으면 맨 앞에 넣음
                 var (video, mix) = DownloadText.VideoAndList(url);
-                if (video != null && DownloadText.IsMix(mix) && !entries.Any(u => DownloadText.UrlKey(u) == "v:" + video))
+                if (video != null && DownloadText.IsMix(mix) && !all.Any(x => Str(x, "id") == video))
                     entries = entries.Take(DownloadText.MixLimit - 1).Prepend(DownloadText.OnlyVideo(url)).ToList();
-                return (null, entries, all.Count - visible.Count);
+                return (null, entries, all.Count - visible.Count - live, live);
             }
-            return (ToInfo(j, url), null, 0);
+            if (IsLive(j)) throw new AppException(YouTube.LiveNotice);
+            return (ToInfo(j, url), null, 0, 0);
         }
 
         static string LastError(string stderr, string fallback)
@@ -250,7 +262,7 @@ namespace SoriAmp.Download
                     double done = ParseD(p.ElementAtOrDefault(1)), total = ParseD(p.ElementAtOrDefault(2));
                     if (total <= 0) total = ParseD(p.ElementAtOrDefault(3));
                     if (total > 0) progress($"다운로드 {Math.Min(100, (int)(done / total * 100))}%");
-                });
+                }, work);
                 string path = r.Stdout.Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.Length > 0 && !l.StartsWith("SADL ") && File.Exists(l));
                 if (r.Status == 0 && path != null)
                 {
@@ -389,24 +401,13 @@ namespace SoriAmp.Download
             return cand;
         }
 
-        static string NewWork(string prefix)
-        {
-            string d = Path.Combine(Path.GetTempPath(), prefix + Guid.NewGuid().ToString("N").Substring(0, 8));
-            Directory.CreateDirectory(d);
-            return d;
-        }
-
-        static void DeleteDir(string d)
-        {
-            try { if (Directory.Exists(d)) Directory.Delete(d, true); } catch { }
-        }
-
         // MARK: 항목 하나
 
         /// 항목 하나를 받아 저장함. album이 있으면 그 앨범의 곡으로(mp3만, 번호·앨범 태그는 album.Finish가 마무리)
         public static List<string> ProcessSingle(DownloadItem item, string outdir, RunContext ctx, Action<string> progress, AlbumBuilder album, int index)
         {
-            string work = NewWork("soriamp_dl_");
+            string work = Tools.NewWork("soriamp_dl_");
+            string reserved = null;
             string current = null;  // 쓰는 중인 결과 파일: 중지·실패하면 반쪽 파일이 남지 않게 지움
             try
             {
@@ -420,9 +421,9 @@ namespace SoriAmp.Download
 
                 if (mode == 2)  // 챕터별 파일로 분할
                 {
-                    string folder = null;
-                    if (album == null)
-                        lock (pathLock) folder = UniqueDir(Path.Combine(outdir, name));
+                    // 모두 나눈 뒤에 옮김: 중간에 실패하거나 중지해도 저장 폴더에 일부만 남지 않음
+                    string stage = Path.Combine(work, "split");
+                    Directory.CreateDirectory(stage);
                     var (split, bare) = DownloadText.SplitBareChapters(chapters);  // 구분 기호 없는 '곡명 가수' → '가수 - 곡명'
                     chapters = split;
                     var order = bare || DownloadText.ChapterArtistFirst(chapters.Select(c => c.Title)) ? TitleOrder.ArtistFirst : TitleOrder.SongFirst;
@@ -432,7 +433,7 @@ namespace SoriAmp.Download
                         double end = c.End ?? duration;
                         string label = $"분할 {i + 1}/{chapters.Count}";
                         string output = album != null ? album.NextPath(c.Title, index)
-                            : Path.Combine(folder, DownloadText.NumberedName(i + 1, chapters.Count, c.Title, item.Fmt));
+                            : Path.Combine(stage, DownloadText.NumberedName(i + 1, chapters.Count, c.Title, item.Fmt));
                         current = output;
                         if (item.Fmt == "mp4" && item.AccurateSplit)
                         {
@@ -461,7 +462,21 @@ namespace SoriAmp.Download
                         results.Add(output);
                         current = null;
                     }
-                    return results;
+                    if (album != null) return results;
+                    string folder;
+                    lock (pathLock) folder = UniqueDir(Path.Combine(outdir, name));
+                    var moves = new FileMoves();
+                    try
+                    {
+                        foreach (var f in results) moves.Move(f, Path.Combine(folder, Path.GetFileName(f)));
+                    }
+                    catch
+                    {
+                        moves.Undo();
+                        try { Directory.Delete(folder); } catch { }
+                        throw;
+                    }
+                    return results.Select(f => Path.Combine(folder, Path.GetFileName(f))).ToList();
                 }
 
                 string target;
@@ -472,8 +487,9 @@ namespace SoriAmp.Download
                         Directory.CreateDirectory(outdir);
                         target = UniquePath(Path.Combine(outdir, name + "." + item.Fmt));
                         File.WriteAllBytes(target, new byte[0]);
+                        writing.Add(target);
                     }
-                current = target;
+                current = reserved = target;
                 if (item.Fmt == "mp4")
                 {
                     if (mode == 1)
@@ -492,7 +508,7 @@ namespace SoriAmp.Download
                     if (album == null)
                     {
                         current = null;
-                        target = KeepBetterMp3(target, ctx);  // 같은 곡이 이미 있으면 음질이 더 좋은 파일만 남김
+                        lock (keepLock) target = KeepBetterMp3(target, ctx);  // 같은 곡이 이미 있으면 음질이 더 좋은 파일만 남김
                     }
                 }
                 current = null;
@@ -503,21 +519,21 @@ namespace SoriAmp.Download
                 if (current != null) try { File.Delete(current); } catch { }
                 throw;
             }
-            finally { DeleteDir(work); }
+            finally
+            {
+                if (reserved != null) lock (pathLock) writing.Remove(reserved);
+                Tools.DeleteDir(work);
+            }
         }
 
         // MARK: 같은 곡 정리
 
-        static (string Stem, string Tag) SongKey(string path)
+        /// 파일 이름에서 ' (2)' 같은 번호를 뺀 것
+        static string Stem(string path) => Regex.Replace(Path.GetFileNameWithoutExtension(path), @" \(\d+\)$", "").ToLowerInvariant();
+
+        static TagInfo TagsOf(string path)
         {
-            string stem = Regex.Replace(Path.GetFileNameWithoutExtension(path), @" \(\d+\)$", "").ToLowerInvariant();
-            try
-            {
-                var t = ID3.Read(path);
-                string title = (t.Title ?? "").Trim().ToLowerInvariant(), artist = (t.Artist ?? "").Trim().ToLowerInvariant();
-                return (stem, title.Length > 0 && artist.Length > 0 ? title + "\u0001" + artist : null);
-            }
-            catch { return (stem, null); }
+            try { return ID3.Read(path); } catch { return new TagInfo(); }
         }
 
         static (double Bitrate, double Rate) Quality(string path)
@@ -535,48 +551,41 @@ namespace SoriAmp.Download
 
         static int Compare((double B, double R) x, (double B, double R) y) => x.B != y.B ? x.B.CompareTo(y.B) : x.R.CompareTo(y.R);
 
-        /// 휴지통으로 옮김(못 하면 지움)
-        public static void ToTrash(string path)
+        /// 휴지통으로 옮김. 휴지통이 없는 곳(네트워크·이동식 드라이브)에서는 곧바로 지워지므로 건드리지 않고 false
+        static bool ToTrash(string path)
         {
             try
             {
+                if (new DriveInfo(Path.GetPathRoot(Path.GetFullPath(path))).DriveType != DriveType.Fixed) return false;
                 Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(path, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,
                     Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+                return true;
             }
-            catch
-            {
-                try { File.Delete(path); } catch { }
-            }
+            catch { return false; }
         }
 
         /// 같은 폴더에 같은 곡 mp3가 이미 있으면 음질이 더 좋은 파일 하나만 남김(같으면 기존 파일). 남은 파일 경로를 돌려줌
-        /// 같은 곡: 파일 이름이 같거나(' (2)' 번호 무시) 태그의 곡명·가수가 같음. 밀려난 파일은 휴지통으로
+        /// 밀려난 기존 파일은 휴지통으로 옮기고, 옮기지 못하면 둘 다 남김
         static string KeepBetterMp3(string fresh, RunContext ctx)
         {
-            string folder = Path.GetDirectoryName(Path.GetFullPath(fresh));
-            var (stem, tag) = SongKey(fresh);
-            var same = new List<string>();
-            foreach (var old in Directory.GetFiles(folder, "*.mp3"))
-            {
-                if (string.Equals(Path.GetFullPath(old), Path.GetFullPath(fresh), StringComparison.OrdinalIgnoreCase)) continue;
-                var (s, t) = SongKey(old);
-                if (s == stem || (tag != null && t == tag)) same.Add(old);
-            }
+            HashSet<string> skip;
+            lock (pathLock) skip = new HashSet<string>(writing, StringComparer.OrdinalIgnoreCase) { fresh };
+            var tags = TagsOf(fresh);
+            double length = ProbeDuration(fresh);
+            var same = Directory.GetFiles(Path.GetDirectoryName(fresh), "*.mp3")
+                .Where(f => !skip.Contains(f) && SameSong.Tags(tags, TagsOf(f)) && SameSong.Length(length, ProbeDuration(f))).ToList();
             if (same.Count == 0) return fresh;
             string bestOld = same.OrderByDescending(Quality, Comparer<(double, double)>.Create(Compare)).First();
-            if (Compare(Quality(fresh), Quality(bestOld)) > 0)
+            if (Compare(Quality(fresh), Quality(bestOld)) <= 0)
             {
-                string target = SongKey(bestOld).Stem == stem ? bestOld : fresh;
-                foreach (var old in same)
-                {
-                    ToTrash(old);
-                    ctx.Log("같은 곡의 더 낮은 음질 파일을 휴지통으로 옮김: " + Path.GetFileName(old));
-                }
-                if (target != fresh) File.Move(fresh, target);
-                return target;
+                File.Delete(fresh);  // 방금 받은 것
+                ctx.Log("같은 곡이 이미 같거나 더 좋은 음질로 있어 기존 파일을 남김: " + Path.GetFileName(bestOld));
+                return bestOld;
             }
-            ToTrash(fresh);
-            ctx.Log("같은 곡이 이미 같거나 더 좋은 음질로 있어 기존 파일을 남김: " + Path.GetFileName(bestOld));
+            foreach (var old in same)
+                ctx.Log((ToTrash(old) ? "같은 곡의 더 낮은 음질 파일을 휴지통으로 옮김: " : "같은 곡이 있지만 휴지통으로 옮길 수 없어 두 파일을 모두 남김: ") + Path.GetFileName(old));
+            if (Stem(bestOld) != Stem(fresh) || File.Exists(bestOld)) return fresh;
+            File.Move(fresh, bestOld);
             return bestOld;
         }
 
@@ -597,7 +606,7 @@ namespace SoriAmp.Download
                                                 Action<int, string, string> onItem, Action<string> mergeProgress)
         {
             string fmt = items[0].Fmt;
-            string work = NewWork("soriamp_merge_");
+            string work = Tools.NewWork("soriamp_merge_");
             string output = null;
             try
             {
@@ -644,7 +653,7 @@ namespace SoriAmp.Download
                 {
                     // 원본 음성을 한 번만 인코딩(mp3를 다시 mp3로 만들지 않음)
                     var flt = new StringBuilder();
-                    for (int i = 0; i < n; i++) flt.Append($"[{i}:a]aresample=48000:resampler=soxr:precision=28,aformat=channel_layouts=stereo[a{i}];");
+                    for (int i = 0; i < n; i++) flt.Append($"[{i}:a]aresample=48000:filter_size=128:cutoff=0.98,aformat=channel_layouts=stereo[a{i}];");
                     for (int i = 0; i < n; i++) flt.Append($"[a{i}]");
                     flt.Append($"concat=n={n}:v=0:a=1[a]");
                     var first = items[0];
@@ -681,7 +690,7 @@ namespace SoriAmp.Download
                 var fl = new StringBuilder();
                 for (int i = 0; i < n; i++)
                     fl.Append($"[{i}:v]scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={fps},format=yuv420p[v{i}];" +
-                              $"[{i}:a]aresample=48000:resampler=soxr:precision=28,aformat=channel_layouts=stereo[a{i}];");
+                              $"[{i}:a]aresample=48000:filter_size=128:cutoff=0.98,aformat=channel_layouts=stereo[a{i}];");
                 for (int i = 0; i < n; i++) fl.Append($"[v{i}][a{i}]");
                 fl.Append($"concat=n={n}:v=1:a=1[v][a]");
                 RunFfmpeg(inputs.Concat(new[] { "-i", meta, "-filter_complex", fl.ToString(), "-map", "[v]", "-map", "[a]", "-map_chapters", n.ToString(),
@@ -694,7 +703,7 @@ namespace SoriAmp.Download
                 if (output != null) try { File.Delete(output); } catch { }  // 반쪽만 만들어진 병합 파일은 지움
                 throw;
             }
-            finally { DeleteDir(work); }
+            finally { Tools.DeleteDir(work); }
         }
 
         static double Fps(string rate)

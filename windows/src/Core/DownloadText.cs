@@ -77,20 +77,20 @@ namespace SoriAmp.Core
         public static string CleanTitle(string text)
         {
             if (string.IsNullOrEmpty(text)) return "";
-            text = text.Normalize(NormalizationForm.FormKC);
+            text = Util.FixSurrogates(text).Normalize(NormalizationForm.FormKC);
             // '𝐏𝐥𝐚𝐲𝐥𝐢𝐬𝐭｜어쿠스틱'처럼 단어 사이에 붙은 구분 막대는 떼어 아래에서 외톨이 부호로 지움
             text = text.Replace("|", " | ");
             var sb = new StringBuilder();
-            for (int i = 0; i < text.Length; i++)
+            for (int i = 0, n; i < text.Length; i += n)
             {
                 bool pair = char.IsSurrogatePair(text, i);
+                n = pair ? 2 : 1;
                 string ch = pair ? text.Substring(i, 2) : text[i].ToString();
                 var cat = CharUnicodeInfo.GetUnicodeCategory(text, i);
-                if (pair) i++;
                 bool ascii = !pair && ch[0] < 128;
                 if (IsSymbol(cat) && !ascii) sb.Append(' ');
                 else if (cat == UnicodeCategory.Format || cat == UnicodeCategory.PrivateUse || cat == UnicodeCategory.Surrogate ||
-                         cat == UnicodeCategory.OtherNotAssigned || cat == UnicodeCategory.NonSpacingMark || cat == UnicodeCategory.EnclosingMark)
+                         cat == UnicodeCategory.OtherNotAssigned || cat == UnicodeCategory.EnclosingMark || IsDecoration(text, i, pair))
                     continue;
                 else if (!pair && char.IsWhiteSpace(ch[0])) sb.Append(' ');
                 else sb.Append(ch);
@@ -99,11 +99,28 @@ namespace SoriAmp.Core
             // '( official video)'처럼 괄호 안쪽의 빈칸을 붙임: 떨어진 '('가 외톨이 부호로 지워져 짝이 깨지지 않게
             text = Regex.Replace(text, @"([(\[{（［【])\s+", "$1");
             text = Regex.Replace(text, @"\s+([)\]}）］】])", "$1");
-            while (Head.IsMatch(text)) text = Head.Replace(text, "", 1);
+            while (Head.IsMatch(text))
+            {
+                string rest = Head.Replace(text, "", 1);
+                if (!HasAlnum(rest) && HasAlnum(text))
+                {
+                    // 말머리뿐인 제목은 괄호만 벗겨 이름을 남김
+                    text = text.Trim(" []【】〔〕「」『』《》〈〉［］".ToCharArray());
+                    break;
+                }
+                text = rest;
+            }
             // 아이콘을 지우고 남은 외톨이 문장부호는 지움. '가수 - 곡명'의 '-'는 남김
             var words = text.Split((char[])null, StringSplitOptions.RemoveEmptyEntries)
                 .Where(w => HasAlnum(w) || w.All(c => KeepSym.IndexOf(c) >= 0));
             return string.Join(" ", words).Trim(' ', '-');
+        }
+
+        /// 글자 위에 덧붙인 장식과 이모지 모양 표시. 힌디어·태국어·아랍어의 모음도 같은 분류이지만 글자의 일부라 남김
+        static bool IsDecoration(string text, int i, bool pair)
+        {
+            int c = pair ? char.ConvertToUtf32(text, i) : text[i];
+            return c >= 0x0300 && c <= 0x036F || c >= 0xFE00 && c <= 0xFE0F || c >= 0xE0100 && c <= 0xE01EF;
         }
 
         static bool IsSymbol(UnicodeCategory c) =>
@@ -129,8 +146,9 @@ namespace SoriAmp.Core
             string noTail = Noise.Replace(name, "").Trim();
             if (noTail.Length > 0) name = noTail;
             string s = Regex.Replace(name, "[\\\\/*?:\"<>|]", "");
-            s = Regex.Replace(s, @"\s+", " ").Trim();
-            if (s.Length > limit) s = s.Substring(0, limit).TrimEnd() + "…";
+            // 점으로 시작하면 macOS에서 숨김 파일이 되므로 두 판의 이름을 같게 맞춤
+            s = Regex.Replace(s, @"\s+", " ").Trim().TrimStart('.', ' ');
+            if (s.Length > limit) s = Util.Cut(s, limit).TrimEnd() + "…";
             // Windows는 이름 끝의 점·빈칸을 지우고, CON·NUL 같은 예약 이름을 쓸 수 없음
             s = s.TrimEnd('.', ' ');
             if (Regex.IsMatch(s, @"^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$", IC)) s = "_" + s;
@@ -404,8 +422,8 @@ namespace SoriAmp.Core
             if (artist.Length == 0) artist = "Unknown Artist";
             return new MusicMeta
             {
-                Title = Cut(t, 100),
-                Artist = Cut(artist, 100),
+                Title = Util.Cut(t, 100),
+                Artist = Util.Cut(artist, 100),
                 Album = NullIfEmpty(CleanTitle(m.Album ?? "")),
                 AlbumArtist = NullIfEmpty(CleanTitle(m.AlbumArtist ?? "")),
                 Year = NullIfEmpty(m.Year),
@@ -413,7 +431,6 @@ namespace SoriAmp.Core
             };
         }
 
-        static string Cut(string s, int n) => s.Length > n ? s.Substring(0, n) : s;
         static string NullIfEmpty(string s) => string.IsNullOrEmpty(s) ? null : s;
 
         // MARK: 앨범 번호
@@ -467,15 +484,15 @@ namespace SoriAmp.Core
             return null;
         }
 
-        /// 주소의 영상 ID와 재생목록 ID
+        /// 주소의 영상 ID와 재생목록 ID. 유튜브 주소가 아니면 둘 다 null
         public static (string Video, string List) VideoAndList(string url)
         {
+            if (!YouTube.IsYouTubeURL(url)) return (null, null);
+            var uri = new Uri(url);
             string v = Query(url, "v");
-            Uri uri = null;
-            try { uri = new Uri(url); } catch { }
-            if (string.IsNullOrEmpty(v) && uri != null && uri.Host.EndsWith("youtu.be", StringComparison.OrdinalIgnoreCase))
+            if (string.IsNullOrEmpty(v) && uri.Host.EndsWith("youtu.be", StringComparison.OrdinalIgnoreCase))
                 v = uri.AbsolutePath.Trim('/').Split('/')[0];
-            if (string.IsNullOrEmpty(v) && uri != null)
+            if (string.IsNullOrEmpty(v))
             {
                 var m = Regex.Match(uri.AbsolutePath, @"^/(?:shorts|live|embed)/([\w-]{11})");
                 if (m.Success) v = m.Groups[1].Value;
@@ -544,7 +561,7 @@ namespace SoriAmp.Core
                 "받기 창의 '로그인 정보'에서 유튜브에 로그인한 브라우저를 고르면 받을 수 있습니다"),
             (new Regex(@"Private video", IC), "비공개 영상입니다", ""),
             (new Regex(@"members.only|Join this channel", IC), "채널 회원 전용 영상입니다", "회원으로 로그인한 브라우저를 고르면 받을 수 있습니다"),
-            (new Regex(@"live event will begin|Premieres in|is_upcoming", IC), "아직 시작하지 않은 라이브·최초 공개입니다", "시작한 뒤에 받아 주세요"),
+            (new Regex(@"live event will begin|Premieres in|is_upcoming", IC), "아직 시작하지 않은 라이브·최초 공개입니다", "방송이 끝난 뒤 받아 주세요"),
             (new Regex(@"Video unavailable|This video is (?:not available|unavailable)|has been removed|account associated", IC),
                 "볼 수 없는 영상입니다", "삭제됐거나 이 지역에서 막힌 영상입니다"),
             (new Regex(@"HTTP Error 429|Too Many Requests", IC), "요청이 너무 많아 유튜브가 잠시 막았습니다", "몇 분 뒤 다시 받거나 동시 작업 수를 줄여 주세요"),
@@ -560,6 +577,12 @@ namespace SoriAmp.Core
                 "Dropbox·백신 등이 잡고 있을 수 있습니다. 잠시 뒤 다시 받아 주세요"),
         };
 
+        static readonly Regex Offline = new Regex(
+            @"No such host is known|Name or service not known|Failed to resolve|getaddrinfo failed|Network is unreachable|No route to host|WinError 1005[01]|WinError 10065", IC);
+
+        /// 영상이 아니라 인터넷 연결 때문에 실패했는지
+        public static bool IsOffline(string message) => Offline.IsMatch(message ?? "");
+
         /// 엔진 오류를 짧은 설명과 도움말로
         public static (string Short, string Hint) Friendly(string message)
         {
@@ -569,7 +592,7 @@ namespace SoriAmp.Core
             var lines = message.Trim().Split('\n');
             string line = lines.Length > 0 ? lines[lines.Length - 1].Trim() : "";
             line = Regex.Replace(line, @"^(ERROR:\s*)?(\[[^\]]+\]\s*)?([\w-]{11}:\s*)?", "");
-            if (line.Length > 160) line = line.Substring(0, 160);
+            line = Util.Cut(line, 160);
             return (line.Length > 0 ? line : "알 수 없는 오류", "");
         }
     }

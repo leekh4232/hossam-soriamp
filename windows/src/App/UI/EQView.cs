@@ -56,10 +56,10 @@ namespace SoriAmp.UI
 
             // 찌그러짐 방지 표시
             Led(R(L.Headroom.Left, L.Headroom.Top - 0.5f, 3, 3), Controller.EqHeadroom, t);
-            Text("클리핑 방지", R(L.Headroom.Left + 4, L.Headroom.Top - 2.5f, 55, 7), 4.8f, t.ButtonText.Mixed(t.Body, 0.25).C());
+            Text("클리핑 방지", R(L.Headroom.Left + 4, L.Headroom.Top - 2.5f, 55, 7), 4.8f, t.BodyText.Mixed(t.Body, 0.25).C());
 
             // dB 눈금
-            var labelColor = t.ButtonText.Mixed(t.Body, 0.2).C();
+            var labelColor = t.BodyText.Mixed(t.Body, 0.2).C();
             Text("+12db", R(42, 37, 30, 8), 5, labelColor);
             Text("+0db", R(42, 65.5f, 30, 8), 5, labelColor);
             Text("-12db", R(42, 94, 30, 8), 5, labelColor);

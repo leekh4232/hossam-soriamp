@@ -39,9 +39,9 @@ namespace SoriAmp.Audio
             }
             catch { }
             // 같은 폴더의 같은 이름 .lrc 파일이 태그 안의 가사보다 먼저임
-            string lrc = Path.ChangeExtension(path, ".lrc");
             try
             {
+                string lrc = Path.ChangeExtension(path, ".lrc");
                 if (File.Exists(lrc))
                 {
                     var l = Lyrics.Parse(TextDecoding.DecodeFile(File.ReadAllBytes(lrc)));

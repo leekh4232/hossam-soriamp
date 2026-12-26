@@ -19,7 +19,7 @@ namespace SoriAmp.Core
         {
             if (double.IsNaN(seconds) || double.IsInfinity(seconds) || seconds < 0) return "00:00";
             long s = (long)seconds;
-            return string.Format(Inv, "{0:00}:{1:00}", System.Math.Min(s / 60, 99), s % 60);
+            return string.Format(Inv, "{0:00}:{1:00}", s / 60, s % 60);
         }
 
         // 재생목록 아래 합계: 한 시간이 넘으면 "1:02:05"

@@ -143,122 +143,6 @@ namespace SoriAmp.Download
         public string Album;
     }
 
-    /// 여러 곡을 한 앨범 폴더로 묶음(mp3만)
-    /// 새 앨범은 폴더를 새로 만들고, 기존 앨범은 그 폴더의 곡 사이에 끼워 넣음
-    /// 변환·분할·태그는 임시 폴더에서 하고 Finish에서 번호를 매겨 완성된 파일만 옮김(동기화 폴더가 쓰는 중인 파일을 잡지 않게)
-    sealed class AlbumBuilder
-    {
-        public string Name;
-        public string Folder;
-        readonly List<string> existing = new List<string>();
-        readonly int insertAt;
-        readonly string stage;
-        readonly SortedDictionary<int, List<string>> parts = new SortedDictionary<int, List<string>>();
-        readonly object sync = new object();
-
-        public AlbumBuilder(string name, string outdir, string folder = null, int? insertAt = null)
-        {
-            if (folder != null)
-            {
-                Folder = folder;
-                var info = Scan(folder);
-                existing = info.Tracks.Select(f => Path.Combine(folder, f)).ToList();
-                Name = string.IsNullOrEmpty(name) ? info.Name : name;
-                int n = existing.Count;
-                this.insertAt = insertAt is int p && p >= 0 ? Math.Min(p, n) : n;
-            }
-            else
-            {
-                Name = name;
-                string bas = Path.Combine(outdir, DownloadText.Sanitize(name));
-                Folder = bas;
-                for (int n = 2; Directory.Exists(Folder) || File.Exists(Folder); n++) Folder = $"{bas} ({n})";
-                this.insertAt = 0;  // 폴더는 Finish에서 만듦(모두 실패하면 빈 폴더를 남기지 않게)
-            }
-            stage = Path.Combine(Path.GetTempPath(), "soriamp_album_" + Guid.NewGuid().ToString("N").Substring(0, 8));
-            Directory.CreateDirectory(stage);
-        }
-
-        /// 기존 앨범 폴더의 곡(파일 이름순)과 앨범 이름(첫 곡의 앨범 태그, 없으면 폴더 이름)
-        public static (string Name, List<string> Tracks) Scan(string folder)
-        {
-            var tracks = Directory.GetFiles(folder, "*.mp3").Select(Path.GetFileName).Where(f => !f.StartsWith("."))
-                .OrderBy(f => f, StringComparer.Ordinal).ToList();
-            string name = "";
-            foreach (var f in tracks)
-            {
-                try { name = ID3.Read(Path.Combine(folder, f)).Album?.Trim() ?? ""; } catch { }
-                if (name.Length > 0) break;
-            }
-            return (name.Length > 0 ? name : Path.GetFileName(folder.TrimEnd('\\', '/')), tracks);
-        }
-
-        /// index번째 항목의 다음 곡 임시 경로
-        public string NextPath(string title, int index)
-        {
-            lock (sync)
-            {
-                if (!parts.TryGetValue(index, out var list)) parts[index] = list = new List<string>();
-                string path = Path.Combine(stage, $"_new {index:000}.{list.Count + 1:000} - {DownloadText.Sanitize(title)}.mp3");
-                list.Add(path);
-                return path;
-            }
-        }
-
-        /// 실패한 항목이 실패 전에 만든 곡을 지우고 앨범에서 뺌
-        public void Discard(int index)
-        {
-            lock (sync)
-            {
-                if (!parts.TryGetValue(index, out var list)) return;
-                foreach (var f in list) try { File.Delete(f); } catch { }
-                parts.Remove(index);
-            }
-        }
-
-        /// 기존 곡까지 번호를 다시 매기고 앨범·트랙 번호(n/전체)·앨범 가수를 씀
-        public List<string> Finish()
-        {
-            var fresh = parts.Values.SelectMany(l => l).Where(File.Exists).ToList();
-            var old = existing.Where(File.Exists).ToList();
-            int k = Math.Min(insertAt, old.Count);
-            var files = old.Take(k).Concat(fresh).Concat(old.Skip(k)).ToList();
-            var artists = new HashSet<string>(files.Select(f => { try { return ID3.Read(f).Artist?.Trim() ?? ""; } catch { return ""; } }).Where(a => a.Length > 0));
-            string albumArtist = artists.Count == 1 ? artists.First() : "Various Artists";
-            var targets = files.Select((f, i) => Path.Combine(Folder, DownloadText.Renumber(Path.GetFileName(f), i + 1, files.Count))).ToList();
-            if (fresh.Count > 0) Directory.CreateDirectory(Folder);
-            // 이름이 바뀌는 기존 곡은 다른 곡 이름과 겹치지 않게 임시 이름을 거쳐 바꿈
-            var moving = new Dictionary<string, string>();
-            for (int i = 0; i < files.Count; i++)
-                if (old.Contains(files[i]) && !string.Equals(files[i], targets[i], StringComparison.OrdinalIgnoreCase))
-                {
-                    string tmp = Path.Combine(Folder, $".renumber_{moving.Count:00000}.mp3");
-                    File.Move(files[i], tmp);
-                    moving[files[i]] = tmp;
-                }
-            var done = new List<string>();
-            string album = DownloadText.CleanTitle(Name);
-            for (int i = 0; i < files.Count; i++)
-            {
-                string f = files[i], t = targets[i];
-                var tags = new Dictionary<string, string> { ["TALB"] = album, ["TPE2"] = albumArtist, ["TRCK"] = $"{i + 1}/{files.Count}" };
-                if (old.Contains(f))
-                {
-                    if (moving.TryGetValue(f, out string tmp)) File.Move(tmp, t);
-                    ID3.SetFrames(t, tags);
-                }
-                else
-                {
-                    ID3.SetFrames(f, tags);
-                    File.Move(f, t);
-                }
-                done.Add(t);
-            }
-            try { Directory.Delete(stage, true); } catch { }
-            return done;
-        }
-    }
-
     /// 작업 하나를 끝까지 돌림. 항목 진행률은 다운로드 0~50%, 변환·분할 50~100%(병합은 다운로드 0~100%, 병합 단계는 따로)
     sealed class JobRunner
     {
@@ -405,10 +289,29 @@ namespace SoriAmp.Download
             if (album != null)
             {
                 // 중지했어도 끝까지 받은 곡은 앨범에 넣음
-                var files = album.Finish();
-                result.Saved.AddRange(files);
-                result.Album = album.Folder;
-                foreach (var it in Items.Where(x => x.State == ItemState.Done)) it.Saved = files;
+                var received = Items.Where(x => x.State == ItemState.Done).ToList();
+                try
+                {
+                    var made = album.Finish(log);
+                    result.Saved.AddRange(made.Values.SelectMany(f => f));
+                    if (made.Count > 0) result.Album = album.Folder;
+                    foreach (var p in made) Items[p.Key].Saved = p.Value;
+                }
+                catch (Exception e)
+                {
+                    var kept = album.KeepIn(Options.OutDir);
+                    int n = kept.Values.Sum(f => f.Count);
+                    string error = n > 0 ? $"앨범에 넣지 못해 받은 곡 {n}개를 저장 폴더에 따로 둠: {e.Message}"
+                        : $"앨범을 마무리하지 못함. 받은 곡은 {album.Stage}에 있음: {e.Message}";
+                    log(error);
+                    result.Saved.AddRange(kept.Values.SelectMany(f => f));
+                    foreach (var p in kept) Items[p.Key].Saved = p.Value;
+                    foreach (var it in received)
+                    {
+                        it.State = ItemState.Failed;
+                        result.Failed.Add((it.Name, error));
+                    }
+                }
             }
             result.Cancelled |= Ctx.Cancelled;
             return result;
@@ -471,8 +374,6 @@ namespace SoriAmp.Download
 
         public static string NameOf(string key) => Agents.FirstOrDefault(a => a.Key == key).Name ?? key;
 
-        static string PsQuote(string s) => "'" + s.Replace("'", "''") + "'";
-
         /// folder를 현재 폴더로 새 PowerShell 창을 열어 에이전트에 프롬프트를 넘김. 못 열면 AppException
         public static void Launch(string key, string folder)
         {
@@ -487,10 +388,10 @@ namespace SoriAmp.Download
             string script = Path.Combine(work, "run.ps1");
             var lines = new[]
             {
-                "$Host.UI.RawUI.WindowTitle = " + PsQuote("SoriAmp 앨범 정리 - " + a.Name),
-                "Set-Location -LiteralPath " + PsQuote(folder),
-                "$p = Get-Content -Raw -Encoding UTF8 -LiteralPath " + PsQuote(promptFile),
-                "& " + PsQuote(exe) + " " + string.Join(" ", a.Pre.Concat(new[] { "$p" })),
+                "$Host.UI.RawUI.WindowTitle = " + Util.PsQuote("SoriAmp 앨범 정리 - " + a.Name),
+                "Set-Location -LiteralPath " + Util.PsQuote(folder),
+                "$p = Get-Content -Raw -Encoding UTF8 -LiteralPath " + Util.PsQuote(promptFile),
+                "& " + Util.PsQuote(exe) + " " + string.Join(" ", a.Pre.Concat(new[] { "$p" })),
             };
             // BOM: PowerShell 5.1이 한글 경로를 올바로 읽게
             File.WriteAllText(script, string.Join("\r\n", lines) + "\r\n", new UTF8Encoding(true));
