@@ -101,16 +101,16 @@ enum ToolUpdater {
 
     /// 새 버전을 설치했으면 그 버전, 이미 최신이면 nil
     private static func update(_ tool: Tool) throws -> String? {
-        let release = try json(URL(string: "https://api.github.com/repos/\(tool.repo)/releases/latest")!)
-        guard let tag = release["tag_name"] as? String,
-              let assets = release["assets"] as? [[String: Any]] else { throw Failure("릴리스 정보를 읽을 수 없음") }
+        guard let page = try latestPage(tool.repo) else { throw Failure("최신 버전을 알아낼 수 없음") }
         let fm = FileManager.default
-        if tag == installedVersion(tool), fm.isExecutableFile(atPath: tool.executable.path) { return nil }
+        if page.tag == installedVersion(tool), fm.isExecutableFile(atPath: tool.executable.path) { return nil }
 
-        func asset(_ name: String) throws -> URL {
-            guard let s = assets.first(where: { $0["name"] as? String == name })?["browser_download_url"] as? String,
-                  let u = URL(string: s) else { throw Failure("\(name) 파일이 릴리스에 없음") }
-            return u
+        func asset(_ name: String) throws -> Data {
+            do {
+                return try download(page.file(name))
+            } catch let e as Failure where e.status == 404 {
+                throw Failure("\(name) 파일이 릴리스에 없음")
+            }
         }
         let name: String
         let sumsName: String
@@ -127,9 +127,9 @@ enum ToolUpdater {
             #endif
             sumsName = name + ".sha256sum"
         }
-        let sums = String(decoding: try download(asset(sumsName)), as: UTF8.self)
+        let sums = String(decoding: try asset(sumsName), as: UTF8.self)
         guard let expected = Checksum.expected(in: sums, for: name) else { throw Failure("체크섬을 찾을 수 없음") }
-        let data = try download(asset(name))
+        let data = try asset(name)
         let actual = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
         guard actual == expected else { throw Failure("체크섬이 맞지 않아 설치하지 않음") }
 
@@ -157,16 +157,29 @@ enum ToolUpdater {
         } else {
             try fm.moveItem(at: fresh, to: tool.executable)
         }
-        defaults.set(tag, forKey: "tools.\(tool.rawValue).version")
-        return tag
+        defaults.set(page.tag, forKey: "tools.\(tool.rawValue).version")
+        return page.tag
     }
 
     // MARK: 네트워크
 
-    static func download(_ url: URL) throws -> Data {
-        var req = URLRequest(url: url, timeoutInterval: 300)
+    /// 저장소의 최신 릴리스. 올린 릴리스가 없으면 nil
+    static func latestPage(_ repo: String) throws -> ReleasePage? {
+        var req = URLRequest(url: URL(string: "https://github.com/\(repo)/releases/latest")!, timeoutInterval: 60)
+        req.httpMethod = "HEAD"
+        let end = try fetch(req).url
+        if let page = ReleasePage(end) { return page }
+        guard ReleasePage.isEmptyList(end) else { throw Failure("최신 버전을 알아낼 수 없음") }
+        return nil
+    }
+
+    static func download(_ url: URL) throws -> Data { try fetch(URLRequest(url: url, timeoutInterval: 300)).data }
+
+    /// 받은 내용과, 넘겨주기를 모두 따라간 끝 주소
+    private static func fetch(_ request: URLRequest) throws -> (data: Data, url: URL) {
+        var req = request
         req.setValue("SoriAmp/1.0", forHTTPHeaderField: "User-Agent")
-        var result: Result<Data, Error> = .failure(Failure("내려받기 실패"))
+        var result: Result<(data: Data, url: URL), Error> = .failure(Failure("내려받기 실패"))
         let sem = DispatchSemaphore(value: 0)
         URLSession.shared.dataTask(with: req) { data, response, error in
             if let error {
@@ -174,8 +187,8 @@ enum ToolUpdater {
             } else if let http = response as? HTTPURLResponse, http.statusCode != 200 {
                 let text = GitHubRefusal.text(status: http.statusCode) { http.value(forHTTPHeaderField: $0) }
                 result = .failure(Failure(text, status: http.statusCode))
-            } else if let data {
-                result = .success(data)
+            } else if let data, let url = response?.url {
+                result = .success((data, url))
             }
             sem.signal()
         }.resume()

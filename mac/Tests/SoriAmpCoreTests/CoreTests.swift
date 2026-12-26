@@ -340,6 +340,25 @@ private func tracks(_ n: Int) -> [Track] {
     }
 }
 
+@Suite struct ReleasePageTests {
+    @Test func 넘겨준_주소에서_태그와_파일_주소를_읽음() throws {
+        // 저장소 이름이 바뀌면 끝 주소에는 새 이름이 들어 있음
+        let p = try #require(ReleasePage(URL(string: "https://github.com/new/name/releases/tag/v0.5.5")!))
+        #expect(p.tag == "v0.5.5")
+        #expect(p.file("a-0.5.5.zip.sha256").absoluteString == "https://github.com/new/name/releases/download/v0.5.5/a-0.5.5.zip.sha256")
+        #expect(ReleasePage(URL(string: "https://github.com/a/b/releases/tag/v1%2B2")!)?.tag == "v1+2")
+    }
+
+    @Test func 태그_주소가_아니면_최신으로_보지_않음() throws {
+        let list = URL(string: "https://github.com/a/b/releases")!
+        #expect(ReleasePage(list) == nil && ReleasePage.isEmptyList(list))
+        for s in ["https://github.com/a/b/releases/latest", "https://github.com/login", "https://github.com/a/b/releases/tag", "http://wifi.example/"] {
+            let u = URL(string: s)!
+            #expect(ReleasePage(u) == nil && !ReleasePage.isEmptyList(u))
+        }
+    }
+}
+
 @Suite struct ChecksumTests {
     @Test func picksHashForNamedFile() {
         let a = String(repeating: "a", count: 64), b = String(repeating: "B", count: 64)

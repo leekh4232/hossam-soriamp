@@ -28,7 +28,7 @@ enum AppUpdater {
         var version: String
         var notes: String
         var zip: URL
-        var sum: URL
+        var sums: String
     }
 
     /// 앱을 켤 때: 하루 한 번만 확인함. 새 버전이 없으면 아무것도 안 띄움
@@ -53,7 +53,7 @@ enum AppUpdater {
         guard !checking else { return }
         checking = true
         DispatchQueue.global(qos: .utility).async {
-            let result = Result { try latestRelease() }
+            let result = Result { try newerRelease() }
             DispatchQueue.main.async {
                 let userInitiated = tellResult
                 checking = false
@@ -62,7 +62,7 @@ enum AppUpdater {
                 if case .success = result { defaults.set(Date(), forKey: "app.lastCheck") }
                 Menus.afterMainQueue {
                     switch result {
-                    case .success(let r?) where AppVersion.isNewer(r.version, than: currentVersion):
+                    case .success(let r?):
                         offer(r)
                     case .success:
                         if userInitiated { Menus.alert("최신 버전입니다", "Hossam SoriAmp \(currentVersion)") }
@@ -74,29 +74,28 @@ enum AppUpdater {
         }
     }
 
-    private static func latestRelease() throws -> Release? {
-        let j: [String: Any]
+    /// 지금보다 새 버전. 없으면 nil
+    private static func newerRelease() throws -> Release? {
+        guard let page = try ToolUpdater.latestPage(repo), AppVersion.isNewer(page.tag, than: currentVersion) else { return nil }
+        let zip = page.file("Hossam-SoriAmp-\(number(page.tag)).zip")
+        let sums: Data
         do {
-            j = try ToolUpdater.json(URL(string: "https://api.github.com/repos/\(repo)/releases/latest")!)
+            sums = try ToolUpdater.download(zip.appendingPathExtension("sha256"))
         } catch let e as ToolUpdater.Failure where e.status == 404 {
-            return nil  // 아직 올린 릴리스가 없음
+            return nil  // Windows판이 먼저 올라가고 Mac판은 아직 올리는 중임
         }
-        guard let tag = j["tag_name"] as? String, let assets = j["assets"] as? [[String: Any]] else { return nil }
-        // 같은 릴리스에 Windows판(Hossam-SoriAmp-Windows-<버전>.zip)도 올라가므로 그것은 건너뜀
-        func url(_ suffix: String) -> URL? {
-            (assets.first {
-                guard let name = $0["name"] as? String else { return false }
-                return name.hasSuffix(suffix) && !name.contains("Windows")
-            }?["browser_download_url"] as? String)
-                .flatMap(URL.init(string:))
-        }
-        guard let zip = url(".zip"), let sum = url(".zip.sha256") else { return nil }
-        return Release(version: tag, notes: j["body"] as? String ?? "", zip: zip, sum: sum)
+        // 바뀐 점은 API로만 읽을 수 있음. 조회 한도에 막혀도 업데이트는 그대로 할 수 있게 함
+        let api = URL(string: "https://api.github.com/repos/\(repo)/releases/tags/")!.appendingPathComponent(page.tag)
+        var notes = (try? ToolUpdater.json(api))?["body"] as? String ?? ""
+        if notes.isEmpty { notes = "바뀐 점은 아래 주소에서 볼 수 있습니다\n\(page.url.absoluteString)" }
+        return Release(version: page.tag, notes: notes, zip: zip, sums: String(decoding: sums, as: UTF8.self))
     }
+
+    private static func number(_ tag: String) -> String { tag.trimmingCharacters(in: CharacterSet(charactersIn: "vV")) }
 
     private static func offer(_ r: Release) {
         let a = NSAlert()
-        a.messageText = "Hossam SoriAmp 새 버전 \(r.version.trimmingCharacters(in: CharacterSet(charactersIn: "vV")))"
+        a.messageText = "Hossam SoriAmp 새 버전 \(number(r.version))"
         let notes = r.notes.count > 600 ? String(r.notes.prefix(600)) + "…" : r.notes
         a.informativeText = "지금 쓰는 버전: \(currentVersion)\n\n\(notes)"
         a.addButton(withTitle: "업데이트 후 다시 실행")
@@ -127,8 +126,7 @@ enum AppUpdater {
             throw ToolUpdater.Failure("Hossam SoriAmp를 응용 프로그램 폴더로 옮긴 뒤 다시 켜서 업데이트하세요")
         }
         let fm = FileManager.default
-        let sums = String(decoding: try ToolUpdater.download(r.sum), as: UTF8.self)
-        guard let expected = Checksum.expected(in: sums, for: r.zip.lastPathComponent) else {
+        guard let expected = Checksum.expected(in: r.sums, for: r.zip.lastPathComponent) else {
             throw ToolUpdater.Failure("체크섬을 찾을 수 없음")
         }
         let data = try ToolUpdater.download(r.zip)
