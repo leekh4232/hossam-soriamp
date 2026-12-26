@@ -286,7 +286,7 @@ final class PlaylistView: BaseView {
         let text = "\(TimeFormat.long(sel))/\(TimeFormat.long(total))"
         Draw.text(text, in: info.insetBy(dx: 2, dy: 0), size: 6.5, color: t.displayText.ns, align: .center, mono: true)
         for (id, icon, r) in miniTransport {
-            Draw.icon(icon, in: r.insetBy(dx: 1.3, dy: 1.3), (isPressed(id) ? t.accent : t.buttonText).ns)
+            Draw.icon(icon, in: r.insetBy(dx: 1.3, dy: 1.3), (isPressed(id) ? t.accent : t.bodyText).ns)
         }
         let timeRect = CGRect(x: w - 150 + 62, y: h - 17, width: 35, height: 10)
         Draw.sunken(timeRect, t, fill: t.display.ns)

@@ -32,6 +32,16 @@ public struct RGB: Equatable, Codable {
         RGB(r + (other.r - r) * t, g + (other.g - g) * t, b + (other.b - b) * t)
     }
 
+    /// 두 색의 명암비(WCAG). 1이면 구분되지 않고 21이 가장 큼
+    public func contrast(with other: RGB) -> Double {
+        func luminance(_ c: RGB) -> Double {
+            func linear(_ v: Double) -> Double { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+            return 0.2126 * linear(c.r) + 0.7152 * linear(c.g) + 0.0722 * linear(c.b)
+        }
+        let a = luminance(self), b = luminance(other)
+        return (max(a, b) + 0.05) / (min(a, b) + 0.05)
+    }
+
     public init(from decoder: Decoder) throws {
         let s = try decoder.singleValueContainer().decode(String.self)
         guard let v = RGB(hex: s) else {

@@ -111,7 +111,7 @@ final class MainView: BaseView {
         for (i, ch) in L.clutterLetters.enumerated() {
             let r = CGRect(x: L.clutter.minX, y: L.clutter.minY + 1 + CGFloat(i) * 8.2, width: 8, height: 8)
             let lit = on[i] || isPressed("clutter\(i)")
-            Draw.text(ch, in: r, size: 5.5, color: (lit ? t.accent : t.buttonText.mixed(with: t.body, 0.4)).ns,
+            Draw.text(ch, in: r, size: 5.5, color: (lit ? t.accent : t.bodyText.mixed(with: t.body, 0.4)).ns,
                       weight: .bold, align: .center)
         }
     }
@@ -219,12 +219,12 @@ final class MainView: BaseView {
                       weight: .medium, align: .center, mono: true)
         }
         Draw.text("kbps", in: CGRect(x: L.kbps.maxX + 1.5, y: L.kbps.minY, width: 20, height: 10), size: 5.5,
-                  color: t.buttonText.ns)
+                  color: t.bodyText.ns)
         Draw.text("kHz", in: CGRect(x: L.khz.maxX + 1.5, y: L.khz.minY, width: 20, height: 10), size: 5.5,
-                  color: t.buttonText.ns)
+                  color: t.bodyText.ns)
         let ch = has ? controller.channels : 0
-        Draw.text("MONO", in: L.mono, size: 5.5, color: (ch == 1 ? t.accent : t.displayDim).ns, weight: .bold, align: .center)
-        Draw.text("STEREO", in: L.stereo, size: 5.5, color: (ch >= 2 ? t.accent : t.displayDim).ns, weight: .bold, align: .center)
+        Draw.text("MONO", in: L.mono, size: 5.5, color: (ch == 1 ? t.accent : t.bodyDim).ns, weight: .bold, align: .center)
+        Draw.text("STEREO", in: L.stereo, size: 5.5, color: (ch >= 2 ? t.accent : t.bodyDim).ns, weight: .bold, align: .center)
     }
 
     private func drawMarquee(_ text: String, in r: CGRect, _ t: Theme) {

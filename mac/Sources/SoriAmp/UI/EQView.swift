@@ -47,10 +47,10 @@ final class EQView: BaseView {
         let hr = controller.eqHeadroom
         Draw.led(CGRect(x: L.headroom.minX, y: L.headroom.minY - 0.5, width: 3, height: 3), on: hr, t)
         Draw.text("클리핑 방지", in: CGRect(x: L.headroom.minX + 4, y: L.headroom.minY - 2.5, width: 55, height: 7), size: 4.8,
-                  color: t.buttonText.mixed(with: t.body, 0.25).ns)
+                  color: t.bodyText.mixed(with: t.body, 0.25).ns)
 
         // dB 눈금
-        let labelColor = t.buttonText.mixed(with: t.body, 0.2).ns
+        let labelColor = t.bodyText.mixed(with: t.body, 0.2).ns
         Draw.text("+12db", in: CGRect(x: 42, y: 37, width: 30, height: 8), size: 5, color: labelColor)
         Draw.text("+0db", in: CGRect(x: 42, y: 65.5, width: 30, height: 8), size: 5, color: labelColor)
         Draw.text("-12db", in: CGRect(x: 42, y: 94, width: 30, height: 8), size: 5, color: labelColor)

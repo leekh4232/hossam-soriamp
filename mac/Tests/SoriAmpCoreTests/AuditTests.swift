@@ -141,3 +141,15 @@ import Testing
         #expect(twice[1].minX == 1800 && twice[0].maxY == 1000 && twice[2].minX == -1000)
     }
 }
+
+@Suite struct ThemeContrastTests {
+    @Test(arguments: Theme.builtIns) func 바탕_위의_글자가_읽힘(_ t: Theme) {
+        #expect(t.bodyText.contrast(with: t.body) >= 3)
+        #expect(t.bodyDim.contrast(with: t.body) < t.bodyText.contrast(with: t.body))
+    }
+
+    @Test func 단추_글자가_읽히는_테마는_그_색을_그대로_씀() {
+        #expect(Theme.builtIns[0].bodyText == Theme.builtIns[0].buttonText)
+        #expect(Theme.microchip.bodyText == Theme.microchip.titleText)
+    }
+}

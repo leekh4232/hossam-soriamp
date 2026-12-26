@@ -28,6 +28,14 @@ public struct Theme: Codable, Equatable {
 }
 
 extension Theme {
+    /// 창 바탕 위에 바로 쓰는 글자. 단추 글자색이 바탕에 묻히는 테마에서는 읽히는 다른 색을 씀
+    public var bodyText: RGB {
+        [buttonText, titleText, RGB(1, 1, 1)].first { $0.contrast(with: body) >= 3 } ?? RGB(0, 0, 0)
+    }
+
+    /// 창 바탕 위의 꺼진 표시등 글자
+    public var bodyDim: RGB { bodyText.mixed(with: body, 0.75) }
+
     /// 가져온 테마의 이름이 이미 있으면 「이름 (2)」로 바꿈. 색까지 같은 테마가 이미 있으면 그 테마를 돌려줌
     public static func unique(_ theme: Theme, among existing: [Theme]) -> Theme {
         var t = theme
