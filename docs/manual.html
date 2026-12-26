@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hossam SoriAmp 사용법</title>
+<meta name="description" content="Hossam SoriAmp를 처음 쓰는 사람을 위한 그림 매뉴얼입니다. 설치부터 재생목록, 이퀄라이저, 가사, 유튜브, AI 연결까지 예제 파일로 따라 합니다.">
+<meta name="theme-color" content="#090b16">
+<link rel="canonical" href="https://soriamp.hossam.kr/manual.html">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Hossam SoriAmp">
+<meta property="og:locale" content="ko_KR">
+<meta property="og:url" content="https://soriamp.hossam.kr/manual.html">
+<meta property="og:title" content="Hossam SoriAmp 사용법">
+<meta property="og:description" content="설치부터 주요 기능까지 그림을 보며 예제 파일로 따라 합니다.">
+<meta property="og:image" content="https://soriamp.hossam.kr/og.png">
+<link rel="stylesheet" href="site.css">
+<link rel="stylesheet" href="manual.css">
+</head>
+<body class="manual">
+<a class="skip" href="#install">본문으로 건너뛰기</a>
+<header class="wrap">
+  <nav aria-label="사이트"><a href="./">Hossam SoriAmp</a><a href="./#download">받기</a><a href="https://github.com/leekh4232/hossam-soriamp">GitHub</a></nav>
+  <h1>사용법</h1>
+  <p class="lead">설치부터 주요 기능까지 그림을 보며 따라 하는 매뉴얼입니다.</p>
+  <p class="dim">macOS판 0.5.0 화면 기준이며, 그림 속 빨간 번호는 눌러야 할 곳이나 설명할 곳입니다.</p>
+  <p class="acts"><a class="btn main" href="manual/soriamp-example.zip" download>예제 파일 받기</a><a class="btn" href="#p1">바로 따라 하기</a></p>
+</header>
+<div class="wrap page">
+<nav class="toc" aria-label="차례"><ul><li><a href="#install">준비물과 설치</a><ul><li><a href="#need">준비물</a></li><li><a href="#mac">macOS에 설치</a></li><li><a href="#windows">Windows에 설치</a></li><li><a href="#ffmpeg">ffmpeg 설치</a></li></ul></li><li><a href="#tour">화면 둘러보기</a><ul><li><a href="#tour-main">메인 창</a></li><li><a href="#tour-eq">이퀄라이저 창</a></li><li><a href="#tour-pl">재생목록 창</a></li><li><a href="#tour-menu">메뉴</a></li></ul></li><li><a href="#practice">따라 하기</a><ul><li><a href="#p1">실습 1. 폴더를 열어 음악 듣기</a></li><li><a href="#p2">실습 2. 재생 단추 익히기</a></li><li><a href="#p3">실습 3. 재생목록 고치고 저장하기</a></li><li><a href="#p4">실습 4. 이퀄라이저로 소리 바꾸기</a></li><li><a href="#p5">실습 5. 곡 정보(태그) 채우기</a></li><li><a href="#p6">실습 6. 가사 보며 듣기</a></li></ul></li><li><a href="#features">기능별 사용법</a><ul><li><a href="#f-list">재생목록 단추</a></li><li><a href="#f-jump">곡 찾아 이동</a></li><li><a href="#f-play">재생 방식과 취침 타이머</a></li><li><a href="#f-look">테마, 크기, 시각화</a></li><li><a href="#f-url">유튜브 주소로 듣기</a></li><li><a href="#f-radio">인터넷 라디오 듣기</a></li><li><a href="#f-download">유튜브 받기</a></li><li><a href="#f-ai">AI 연결</a></li><li><a href="#f-pref">환경설정</a></li><li><a href="#f-tray">창을 닫고 계속 듣기</a></li><li><a href="#f-feedback">불편한 점 보내기</a></li></ul></li><li><a href="#help">막힐 때</a><ul><li><a href="#trouble">문제와 해결</a></li><li><a href="#keys">단축키</a></li></ul></li></ul></nav>
+<main>
+<section id="install">
+<h2>준비물과 설치</h2>
+<p>자기 컴퓨터의 운영체제에 맞는 순서만 따라 하면 됩니다. 이 매뉴얼의 그림은 모두 macOS판 0.5.0에서 찍었습니다. Windows판도 기능은 같고, 다른 점은 글로 적었습니다.</p>
+<h3 id="need">준비물</h3>
+<ul class="plain"><li>macOS 14 이상의 맥, 또는 Windows 10·11 컴퓨터</li><li>인터넷 연결</li><li><a href="manual/soriamp-example.zip" download>연습용 예제 파일 받기</a> (zip, 3.5MB)</li></ul>
+<p>예제 파일에는 이 매뉴얼을 위해 직접 만든 짧은 곡 7개와 앨범 그림, 가사가 들어 있습니다. 받은 zip을 풀면 <code>SoriAmp-예제</code> 폴더가 나옵니다. 이 폴더를 음악 폴더로 옮겨 두십시오.</p>
+<h3 id="mac">macOS에 설치</h3>
+<ol class="steps">
+  <li><p><a href="https://github.com/leekh4232/hossam-soriamp/releases/latest">릴리스 페이지</a>에서 <code>Hossam-SoriAmp-&lt;버전&gt;.zip</code> 내려받기</p></li>
+  <li><p>받은 zip 파일을 두 번 눌러 압축 풀기</p></li>
+  <li><p>풀린 <code>Hossam SoriAmp.app</code>을 응용 프로그램 폴더로 옮기기</p></li>
+  <li><p>응용 프로그램 폴더의 <code>Hossam SoriAmp</code> 두 번 누르기</p></li>
+  <li><p>경고 창에서 「완료」 누르기</p><figure><img src="manual/install-warning.webp" width="301" height="345" loading="lazy" alt="Hossam SoriAmp.app을 열지 않음 경고 창. 아래쪽 완료 단추에 1번 표시"><figcaption>파란 「휴지통으로 이동」을 누르면 앱이 지워지니 누르지 마십시오.</figcaption></figure></li>
+  <li><p>시스템 설정을 열고 「개인정보 보호 및 보안」 고르기</p></li>
+  <li><p>아래로 내려가 「보안」의 「그래도 열기」 누르기</p><figure><img src="manual/install-open-anyway.webp" width="485" height="185" loading="lazy" alt="시스템 설정의 보안 항목. Hossam SoriAmp.app을 차단했다는 글 오른쪽의 그래도 열기 단추에 1번 표시"></figure></li>
+  <li><p>한 번 더 묻는 창이 나오면 「그래도 열기」를 누르고 맥 암호 입력</p></li>
+  <li><p>SoriAmp 창 세 개가 뜬 것 확인</p><figure><img src="manual/first.webp" width="481" height="761" loading="lazy" alt="처음 켠 Hossam SoriAmp. 위에서부터 메인 창, 이퀄라이저 창, 빈 재생목록 창"><figcaption>처음 켠 모습입니다.</figcaption></figure></li>
+</ol>
+<p class="note">경고가 나오는 까닭은 SoriAmp가 Apple 개발자 인증서 없이 배포되기 때문입니다. 처음 한 번만 넘기면 다음부터는 바로 열립니다.</p>
+<h3 id="windows">Windows에 설치</h3>
+<ol class="steps">
+  <li><p><a href="https://github.com/leekh4232/hossam-soriamp/releases/latest">릴리스 페이지</a>에서 <code>Hossam-SoriAmp-Windows-&lt;버전&gt;.zip</code> 내려받기</p></li>
+  <li><p>받은 zip 파일의 압축 풀기</p></li>
+  <li><p>풀린 <code>SoriAmp</code> 폴더를 문서 폴더처럼 쓰기 쉬운 곳으로 옮기기</p></li>
+  <li><p>폴더 안의 <code>Hossam SoriAmp.exe</code> 두 번 누르기</p></li>
+  <li><p>「Windows의 PC 보호」 창이 나오면 「추가 정보」 누르기</p></li>
+  <li><p>이어서 나오는 「실행」 누르기</p></li>
+</ol>
+<p class="note"><code>Hossam SoriAmp.exe</code>와 <code>Fonts</code> 폴더는 늘 같은 폴더에 있어야 합니다. <code>C:\Program Files</code>에 두면 자동 업데이트가 되지 않을 수 있습니다.</p>
+<h3 id="ffmpeg">ffmpeg 설치</h3>
+<p>ffmpeg는 소리와 영상 파일을 바꿔 주는 무료 프로그램입니다. 유튜브와 라디오를 듣거나 ogg·opus 파일을 열 때 필요합니다. mp3만 듣는다면 건너뛰어도 됩니다.</p>
+<h4>macOS</h4>
+<p><a href="https://brew.sh/">Homebrew</a>(맥용 프로그램 설치 도구)를 먼저 설치한 뒤, 터미널에 아래 명령을 넣습니다.</p>
+<div class="cmd"><span>터미널</span><code>brew install ffmpeg</code><button type="button" data-copy aria-label="brew install ffmpeg 복사">복사</button></div>
+<h4>Windows</h4>
+<p>PowerShell에 아래 명령을 넣고, 끝나면 SoriAmp를 다시 켭니다.</p>
+<div class="cmd"><span>PowerShell</span><code>winget install Gyan.FFmpeg</code><button type="button" data-copy aria-label="winget install Gyan.FFmpeg 복사">복사</button></div>
+</section>
+<section id="tour">
+<h2>화면 둘러보기</h2>
+<p>SoriAmp는 창 세 개로 되어 있습니다. 창의 제목 줄을 끌면 자리를 옮길 수 있습니다.</p>
+<figure><img src="manual/tour.webp" width="481" height="761" loading="lazy" alt="창 세 개가 위아래로 붙은 전체 화면. 1번 메인 창, 2번 이퀄라이저 창, 3번 재생목록 창"></figure>
+<ol class="nums"><li><b>메인 창</b><span>재생, 볼륨, 다른 창 열기</span></li><li><b>이퀄라이저 창</b><span>낮은 소리부터 높은 소리까지 크기 조절</span></li><li><b>재생목록 창</b><span>들을 곡의 순서</span></li></ol>
+<h3 id="tour-main">메인 창</h3>
+<figure class=wide><a href="manual/tour-main.webp"><img src="manual/tour-main.webp" width="481" height="220" loading="lazy" alt="메인 창의 단추와 표시에 1번부터 20번까지 번호를 단 그림"></a><figcaption>그림을 누르면 크게 보입니다.</figcaption></figure>
+<ol class="nums"><li><b>메뉴 (☰)</b><span>모든 기능이 모인 메뉴</span></li><li><b>최소화</b><span>창을 잠시 내리기</span></li><li><b>접기</b><span>창을 한 줄로 줄이기</span></li><li><b>닫기</b><span>창만 숨기고 재생은 계속</span></li><li><b>O A I D V</b><span>메뉴, 항상 위에, 파일 정보, 두 배 크기, 시각화 메뉴</span></li><li><b>시각화와 시간</b><span>왼쪽 그림을 누르면 모양 전환, 시간을 누르면 남은 시간 표시</span></li><li><b>곡 제목</b><span>지금 곡의 번호, 가수, 제목, 길이</span></li><li><b>음질</b><span>초당 데이터 양(kbps)과 샘플레이트(kHz)</span></li><li><b>볼륨</b><span>소리 크기</span></li><li><b>밸런스</b><span>왼쪽과 오른쪽 소리의 균형</span></li><li><b>EQ</b><span>이퀄라이저 창 여닫기</span></li><li><b>PL</b><span>재생목록 창 여닫기</span></li><li><b>탐색 막대</b><span>곡 안에서 듣는 위치 옮기기</span></li><li><b>재생 단추</b><span>이전 곡, 재생, 일시정지, 정지, 다음 곡</span></li><li><b>파일 열기</b><span>음악 파일 고르기</span></li><li><b>유튜브 받기</b><span>받기 창 열기</span></li><li><b>AI 연결</b><span>AI 프로그램에 등록하는 창 열기</span></li><li><b>SHUFFLE</b><span>순서를 섞어 재생</span></li><li><b>REP</b><span>목록 끝까지 가면 처음부터 다시 재생</span></li><li><b>크기 조절</b><span>모서리를 끌어 화면 배율 바꾸기</span></li></ol>
+<h3 id="tour-eq">이퀄라이저 창</h3>
+<figure class=wide><a href="manual/tour-eq.webp"><img src="manual/tour-eq.webp" width="481" height="203" loading="lazy" alt="이퀄라이저 창의 단추와 막대에 1번부터 7번까지 번호를 단 그림"></a><figcaption>그림을 누르면 크게 보입니다.</figcaption></figure>
+<ol class="nums"><li><b>ON</b><span>이퀄라이저 켜고 끄기</span></li><li><b>AUTO</b><span>곡마다 저장해 둔 설정을 저절로 불러오기</span></li><li><b>곡선</b><span>지금 설정의 모양</span></li><li><b>프리셋</b><span>미리 만들어 둔 설정 고르기와 저장</span></li><li><b>클리핑 방지</b><span>소리를 키워도 찢어지지 않게 전체 크기를 낮추는 기능</span></li><li><b>PREAMP</b><span>모든 소리의 크기를 한꺼번에 조절</span></li><li><b>음역 막대 10개</b><span>60Hz부터 16kHz까지 위아래 12dB 조절</span></li></ol>
+<h3 id="tour-pl">재생목록 창</h3>
+<figure class=wide><a href="manual/tour-pl.webp"><img src="manual/tour-pl.webp" width="481" height="355" loading="lazy" alt="재생목록 창의 앨범 줄과 단추에 1번부터 9번까지 번호를 단 그림"></a><figcaption>그림을 누르면 크게 보입니다.</figcaption></figure>
+<ol class="nums"><li><b>앨범 줄</b><span>앨범 이름, 곡 수, 전체 길이</span></li><li><b>재생 중인 앨범과 곡</b><span>흰 글씨로 표시</span></li><li><b>선택한 곡</b><span>파란 줄로 표시</span></li><li><b>ADD</b><span>곡 추가</span></li><li><b>REM</b><span>곡 삭제</span></li><li><b>SEL</b><span>여러 곡 선택</span></li><li><b>MISC</b><span>파일 정보와 정렬</span></li><li><b>LIST</b><span>목록 저장과 불러오기</span></li><li><b>시간과 작은 재생 단추</b><span>고른 곡과 전체 목록의 길이</span></li></ol>
+<h3 id="tour-menu">메뉴</h3>
+<p>메인 창 왼쪽 위의 ☰ 단추를 누르면 메뉴가 나옵니다. 창을 오른쪽 클릭해도 됩니다.</p>
+<figure class=wide><a href="manual/menu.webp"><img src="manual/menu.webp" width="546" height="820" loading="lazy" alt="☰ 단추를 눌러 연 메뉴. 파일 열기부터 종료까지 항목이 세로로 나열됨"></a><figcaption>그림을 누르면 크게 보입니다.</figcaption></figure>
+<p class="note"><b>Windows</b> 맥처럼 화면 맨 위에 메뉴 막대가 나오지는 않습니다. 대신 ☰ 단추나 창 오른쪽 클릭으로 같은 이름의 메뉴를 고릅니다.</p>
+</section>
+<section id="practice">
+<h2>따라 하기</h2>
+<p>쉬운 것부터 차례로 익히는 실습 여섯 가지입니다. 앞의 실습에서 만든 상태를 이어서 쓰니 처음에는 순서대로 하십시오.</p>
+<h3 id="p1">실습 1. 폴더를 열어 음악 듣기</h3>
+<dl class="goal"><div><dt>목표</dt><dd>예제 폴더의 곡 7개를 재생목록에 넣고 재생</dd></div><div><dt>준비</dt><dd>음악 폴더에 둔 <code>SoriAmp-예제</code> 폴더</dd></div><div><dt>걸리는 시간</dt><dd>약 3분</dd></div></dl>
+<ol class="steps">
+  <li><p>메인 창 왼쪽 위의 ☰ 단추 누르기</p></li>
+  <li><p>「폴더 열기…」 누르기</p><figure><img src="manual/p1-menu.webp" width="496" height="305" loading="lazy" alt="☰ 단추에 1번, 폴더 열기 메뉴에 2번 표시"></figure></li>
+  <li><p>음악(Music) 폴더로 이동</p></li>
+  <li><p><code>SoriAmp-예제</code> 폴더를 한 번 눌러 고르기</p></li>
+  <li><p>「Open」 누르기</p><figure><img src="manual/p1-open.webp" width="732" height="448" loading="lazy" alt="폴더 고르기 창. SoriAmp-예제 폴더에 1번, Open 단추에 2번 표시"><figcaption>맥을 한국어로 써도 이 창의 단추는 영어로 나옵니다. Open은 열기, Cancel은 취소입니다.</figcaption></figure></li>
+</ol>
+<h4>끝났을 때 화면</h4>
+<figure><img src="manual/p1-done.webp" width="481" height="761" loading="lazy" alt="앨범 세 개와 곡 7개가 재생목록에 들어가고 1번 곡 첫 별이 재생되는 화면"><figcaption>앨범 3개, 곡 7개가 들어오고 첫 곡이 바로 재생됩니다.</figcaption></figure>
+<p class="note">파일이나 폴더를 창으로 끌어다 놓아도 됩니다. 메인 창에 놓으면 목록을 새로 바꾸고, 재생목록 창에 놓으면 뒤에 더합니다.</p>
+<h3 id="p2">실습 2. 재생 단추 익히기</h3>
+<dl class="goal"><div><dt>목표</dt><dd>재생, 일시정지, 위치 이동, 볼륨, 앨범 재생 익히기</dd></div><div><dt>준비</dt><dd>실습 1을 마친 재생목록</dd></div><div><dt>걸리는 시간</dt><dd>약 5분</dd></div></dl>
+<ol class="steps">
+  <li><p>「재생」 단추 누르기</p><figure><img src="manual/p2-play.webp" width="481" height="203" loading="lazy" alt="재생 단추에 1번, 흐르는 시간에 2번 표시"><figcaption>시간이 흐르고 막대그래프가 움직입니다.</figcaption></figure></li>
+  <li><p>「일시정지」 단추 누르기</p><figure><img src="manual/p2-pause.webp" width="481" height="203" loading="lazy" alt="일시정지 단추에 1번 표시. 화면에 일시정지 표시가 켜짐"><figcaption>0.5.0에서는 멈춘 동안 시간과 탐색 막대가 처음으로 돌아간 것처럼 보입니다. 다시 재생하면 멈춘 자리부터 이어집니다.</figcaption></figure></li>
+  <li><p>「재생」 단추를 다시 눌러 이어 듣기</p></li>
+  <li><p>탐색 막대의 가운데 누르기</p><figure><img src="manual/p2-seek.webp" width="481" height="203" loading="lazy" alt="탐색 막대에 1번 표시. 제목 자리에 탐색 00:15/00:28 (53%) 표시"><figcaption>제목 자리에 옮긴 위치가 잠시 나옵니다.</figcaption></figure></li>
+  <li><p>「다음 곡」 단추 누르기</p><figure><img src="manual/p2-next.webp" width="481" height="203" loading="lazy" alt="다음 곡 단추에 1번 표시. 2번 곡 구름 사이 달 재생 중"></figure></li>
+  <li><p>볼륨 막대를 좌우로 끌기</p><figure><img src="manual/p2-vol.webp" width="481" height="203" loading="lazy" alt="볼륨 막대에 1번 표시. 제목 자리에 볼륨 75% 표시"></figure></li>
+  <li><p>재생목록에서 「밤하늘」 앨범 왼쪽의 세모 누르기</p><figure><img src="manual/p2-fold.webp" width="481" height="355" loading="lazy" alt="밤하늘 앨범 줄의 세모에 1번 표시. 앨범의 곡들이 접혀 보이지 않음"><figcaption>앨범의 곡이 한 줄로 접힙니다.</figcaption></figure></li>
+  <li><p>같은 세모를 한 번 더 눌러 펴기</p></li>
+  <li><p>「아침 산책」 앨범 줄 두 번 누르기</p><figure><img src="manual/p2-album.webp" width="481" height="558" loading="lazy" alt="아침 산책 앨범 줄에 1번 표시. 앨범의 첫 곡 해 뜨는 길 재생 중"><figcaption>그 앨범의 첫 곡부터 재생됩니다.</figcaption></figure></li>
+  <li><p>「SHUFFLE」 눌러 순서 섞기 켜기</p></li>
+  <li><p>「REP」 눌러 반복 켜기</p></li>
+</ol>
+<h4>끝났을 때 화면</h4>
+<figure><img src="manual/p2-shuffle.webp" width="481" height="203" loading="lazy" alt="SHUFFLE 단추에 1번, REP 단추에 2번 표시. 두 단추에 초록 불이 켜짐"><figcaption>켜진 단추에는 초록 불이 들어옵니다. 다음 실습 전에 둘 다 한 번 더 눌러 끄십시오.</figcaption></figure>
+<h3 id="p3">실습 3. 재생목록 고치고 저장하기</h3>
+<dl class="goal"><div><dt>목표</dt><dd>순서를 바꾸고 한 곡을 뺀 목록을 파일로 저장한 뒤 다시 불러오기</dd></div><div><dt>준비</dt><dd>실습 1의 재생목록</dd></div><div><dt>걸리는 시간</dt><dd>약 7분</dd></div></dl>
+<ol class="steps">
+  <li><p>재생목록의 빈 검은 곳을 눌러 선택 풀기</p></li>
+  <li><p>3번 「은하수 기차」 한 번 누르기</p><figure><img src="manual/p3-select.webp" width="481" height="355" loading="lazy" alt="3번 곡 은하수 기차가 파란 줄로 선택됨"></figure></li>
+  <li><p><kbd>⌥ option</kbd> <kbd>↑</kbd> 두 번 누르기</p><figure><img src="manual/p3-move.webp" width="481" height="355" loading="lazy" alt="은하수 기차가 1번으로 올라간 재생목록"><figcaption>곡을 위로 끌어도 됩니다.</figcaption></figure></li>
+  <li><p>7번 「track01」 한 번 누르기</p></li>
+  <li><p>「REM」 단추 누르기</p></li>
+  <li><p>「선택 삭제」 누르기</p><figure><img src="manual/p3-remove.webp" width="481" height="355" loading="lazy" alt="REM 메뉴의 선택 삭제에 1번 표시"></figure></li>
+  <li><p>목록에 6곡이 남은 것 확인</p><figure><img src="manual/p3-removed.webp" width="481" height="355" loading="lazy" alt="track01이 빠지고 6곡이 남은 재생목록"><figcaption>목록에서만 빠지고 컴퓨터의 파일은 그대로 있습니다.</figcaption></figure></li>
+  <li><p>「LIST」 단추 누르기</p></li>
+  <li><p>「목록 저장」 누르기</p><figure><img src="manual/p3-list.webp" width="481" height="355" loading="lazy" alt="LIST 메뉴의 목록 저장에 1번 표시"></figure></li>
+  <li><p>이름을 확인하고 「Save」 누르기</p><figure><img src="manual/p3-save.webp" width="370" height="232" loading="lazy" alt="저장 창. 이름 칸에 1번, Save 단추에 2번 표시"><figcaption>Where(저장할 곳)를 음악(Music) 폴더로 고르면 찾기 쉽습니다.</figcaption></figure></li>
+  <li><p>「LIST」를 누르고 「새 목록」 누르기</p><figure><img src="manual/p3-new.webp" width="481" height="355" loading="lazy" alt="곡이 모두 빠진 빈 재생목록"><figcaption>목록이 비워집니다.</figcaption></figure></li>
+  <li><p>「LIST」를 누르고 「목록 불러오기」 누르기</p></li>
+  <li><p>저장한 <code>재생목록.m3u8</code>을 고르고 「Open」 누르기</p><figure><img src="manual/p3-load.webp" width="732" height="448" loading="lazy" alt="파일 고르기 창. 재생목록.m3u8에 1번, Open 단추에 2번 표시"></figure></li>
+</ol>
+<h4>끝났을 때 화면</h4>
+<figure><img src="manual/p3-done.webp" width="481" height="355" loading="lazy" alt="은하수 기차가 맨 위에 있는 6곡짜리 재생목록이 되살아난 화면"><figcaption>바꾼 순서 그대로 6곡이 돌아옵니다.</figcaption></figure>
+<p class="note"><b>Windows</b> 순서를 옮길 때는 <kbd>Alt</kbd> <kbd>↑</kbd>를 누릅니다. 한국어 Windows에서는 저장 창과 열기 창의 단추가 한국어로 나옵니다.</p>
+<h3 id="p4">실습 4. 이퀄라이저로 소리 바꾸기</h3>
+<dl class="goal"><div><dt>목표</dt><dd>Rock 프리셋을 고르고 내 설정으로 고쳐 저장</dd></div><div><dt>준비</dt><dd>곡이 들어 있는 재생목록</dd></div><div><dt>걸리는 시간</dt><dd>약 5분</dd></div></dl>
+<p>이퀄라이저는 낮은 소리와 높은 소리의 크기를 따로 조절하는 기능입니다. 곡을 재생해 놓고 하면 차이를 바로 들을 수 있습니다.</p>
+<ol class="steps">
+  <li><p>이퀄라이저 창의 「프리셋」 누르기</p><figure><img src="manual/p4-menu.webp" width="620" height="237" loading="lazy" alt="프리셋 단추에 1번 표시. 아래로 메뉴가 열림"></figure></li>
+  <li><p>「불러오기」에서 「Rock」 고르기</p><figure><img src="manual/p4-rock.webp" width="884" height="477" loading="lazy" alt="불러오기 메뉴에 1번, Rock에 2번 표시"></figure></li>
+  <li><p>곡선과 막대가 바뀐 것 확인</p><figure><img src="manual/p4-rock-done.webp" width="481" height="203" loading="lazy" alt="Rock 프리셋을 적용해 가운데가 내려가고 양쪽이 올라간 이퀄라이저"></figure></li>
+  <li><p>「1K」 막대를 위로 끌기</p><figure><img src="manual/p4-drag.webp" width="481" height="406" loading="lazy" alt="1K 막대에 1번, 메인 창 제목 자리에 2번 표시"><figcaption>메인 창의 제목 자리(2번)에 조절한 값이 나옵니다.</figcaption></figure></li>
+  <li><p>「프리셋」을 누르고 「현재 설정을 프리셋으로 저장…」 누르기</p></li>
+  <li><p>이름을 쓰고 「확인」 누르기</p><figure><img src="manual/p4-save.webp" width="481" height="297" loading="lazy" alt="프리셋 이름을 넣는 창에 내 프리셋이라고 쓴 화면"><figcaption>다음부터는 「프리셋」 → 「불러오기」에 이 이름이 함께 나옵니다.</figcaption></figure></li>
+  <li><p>「프리셋」을 누르고 「평탄하게」 누르기</p></li>
+</ol>
+<h4>끝났을 때 화면</h4>
+<figure><img src="manual/p4-flat.webp" width="481" height="203" loading="lazy" alt="모든 막대가 0dB로 돌아온 이퀄라이저"><figcaption>모든 막대가 가운데로 돌아와 원래 소리가 납니다.</figcaption></figure>
+<h3 id="p5">실습 5. 곡 정보(태그) 채우기</h3>
+<dl class="goal"><div><dt>목표</dt><dd>제목이 없는 파일에 제목, 가수, 앨범을 적어 저장</dd></div><div><dt>준비</dt><dd>예제의 <code>태그 연습</code> 폴더에 있는 <code>track01.mp3</code></dd></div><div><dt>걸리는 시간</dt><dd>약 3분</dd></div></dl>
+<p>태그는 음악 파일 안에 든 제목, 가수, 앨범 같은 정보입니다. 실습 3에서 이 곡을 목록에서 뺐으므로 실습 1처럼 예제 폴더를 다시 연 뒤 시작하십시오.</p>
+<ol class="steps">
+  <li><p>재생목록에서 7번 「track01」 누르기</p></li>
+  <li><p>「MISC」 단추 누르기</p></li>
+  <li><p>「파일 정보」 누르기</p><figure><img src="manual/p5-menu.webp" width="481" height="355" loading="lazy" alt="track01 곡에 1번, MISC 메뉴의 파일 정보에 2번 표시"></figure></li>
+  <li><p>제목, 아티스트, 앨범이 비어 있는 것 확인</p><figure><img src="manual/p5-before.webp" width="520" height="458" loading="lazy" alt="파일 정보 창. 제목과 아티스트, 앨범 칸이 비어 있음"></figure></li>
+  <li><p>제목에 <code>나의 첫 노래</code> 쓰기</p></li>
+  <li><p>아티스트에 <code>소리 연습단</code> 쓰기</p></li>
+  <li><p>앨범에 <code>태그 연습</code> 쓰기</p></li>
+  <li><p>「태그 저장」 누르기</p><figure><img src="manual/p5-edit.webp" width="520" height="458" loading="lazy" alt="세 칸을 채운 곳에 1번, 태그 저장 단추에 2번 표시"></figure></li>
+</ol>
+<h4>끝났을 때 화면</h4>
+<figure><img src="manual/p5-done.webp" width="481" height="355" loading="lazy" alt="재생목록의 7번 곡 이름이 소리 연습단 - 나의 첫 노래로 바뀐 화면"><figcaption>재생목록의 곡 이름이 바로 바뀝니다.</figcaption></figure>
+<p class="note">태그 저장은 음악 파일 자체를 고칩니다. 자기 파일로 할 때는 중요한 파일을 먼저 복사해 두십시오.</p>
+<h3 id="p6">실습 6. 가사 보며 듣기</h3>
+<dl class="goal"><div><dt>목표</dt><dd>노래에 맞춰 움직이는 가사 보기</dd></div><div><dt>준비</dt><dd>예제의 <code>01 해 뜨는 길.mp3</code>와 <code>01 해 뜨는 길.lrc</code></dd></div><div><dt>걸리는 시간</dt><dd>약 2분</dd></div></dl>
+<ol class="steps">
+  <li><p>재생목록에서 「해 뜨는 길」 두 번 누르기</p></li>
+  <li><p>메인 창의 ☰ 단추 누르기</p></li>
+  <li><p>「가사」 누르기</p></li>
+</ol>
+<h4>끝났을 때 화면</h4>
+<figure><img src="manual/p6-lyrics.webp" width="420" height="548" loading="lazy" alt="가사 창. 지금 나오는 둘째 줄 풀잎마다 이슬이 반짝여요가 굵게 표시됨"><figcaption>지금 나오는 줄이 굵게 바뀌며 따라갑니다.</figcaption></figure>
+<p>가사 파일은 음악 파일과 이름이 같고 끝이 <code>.lrc</code>인 글 파일입니다. 같은 폴더에 두면 SoriAmp가 알아서 찾습니다.</p>
+</section>
+<section id="features">
+<h2>기능별 사용법</h2>
+<h3 id="f-list">재생목록 단추</h3>
+<p>재생목록 창 아래의 단추를 누르면 메뉴가 위로 펼쳐집니다.</p>
+<h4>ADD, 곡 추가</h4>
+<figure><img src="manual/pl-add.webp" width="481" height="235" loading="lazy" alt="ADD 메뉴. 라디오 찾기, 주소, 폴더, 파일"></figure>
+<ul class="plain"><li>파일이나 폴더 추가</li><li>유튜브·라디오 주소 추가</li><li>라디오 방송 찾기</li></ul>
+<h4>REM, 곡 삭제</h4>
+<figure><img src="manual/pl-rem.webp" width="481" height="235" loading="lazy" alt="REM 메뉴. 없는 파일 정리, 전체 삭제, 나머지 삭제, 선택 삭제"></figure>
+<ul class="plain"><li>선택 삭제: 고른 곡만 목록에서 빼기</li><li>나머지 삭제: 고른 곡만 남기기</li><li>없는 파일 정리: 지워졌거나 옮겨진 파일 빼기</li></ul>
+<h4>SEL, 여러 곡 선택</h4>
+<figure><img src="manual/pl-sel.webp" width="481" height="235" loading="lazy" alt="SEL 메뉴. 선택 반전, 선택 해제, 전체 선택"></figure>
+<h4>MISC, 정보와 정렬</h4>
+<figure><img src="manual/pl-misc.webp" width="481" height="235" loading="lazy" alt="MISC 메뉴. 파일 정보, 선택한 유튜브 곡 받기, 앨범 모두 펼치기와 접기, 섞기, 뒤집기, 정렬 세 가지"></figure>
+<h4>LIST, 목록 저장</h4>
+<figure><img src="manual/pl-list.webp" width="481" height="235" loading="lazy" alt="LIST 메뉴. 목록 불러오기, 목록 저장, 새 목록"></figure>
+<h3 id="f-jump">곡 찾아 이동</h3>
+<ol class="steps">
+  <li><p>영문 입력 상태에서 <kbd>J</kbd> 누르기</p></li>
+  <li><p>제목의 일부 쓰기</p><figure><img src="manual/jump.webp" width="480" height="448" loading="lazy" alt="곡으로 이동 창. 검색 칸에 1번, 재생 단추에 2번 표시. 달을 써서 구름 사이 달 한 곡이 나옴"></figure></li>
+  <li><p>곡을 고르고 「재생」 누르기</p></li>
+</ol>
+<h3 id="f-play">재생 방식과 취침 타이머</h3>
+<p>☰ 메뉴의 「재생」에 모여 있습니다.</p>
+<figure><img src="manual/menu-play.webp" width="440" height="480" loading="lazy" alt="재생 메뉴. 이전 곡부터 셔플, 반복, 갭리스 재생, 음량 평준화, 취침 타이머까지"></figure>
+<ul class="plain"><li>갭리스 재생: 이어지는 곡 사이를 끊김 없이 재생</li><li>음량 평준화: 곡마다 다른 소리 크기 맞추기</li><li>취침 타이머: 정한 시간 뒤나 이 곡이 끝나면 정지</li></ul>
+<figure><img src="manual/menu-sleep.webp" width="550" height="580" loading="lazy" alt="취침 타이머 메뉴. 끄기, 15분, 30분, 45분, 60분, 90분 뒤, 이 곡이 끝나면"></figure>
+<h3 id="f-look">테마, 크기, 시각화</h3>
+<p>☰ 메뉴의 「테마」에서 색을 고릅니다. 내장 테마는 10가지입니다.</p>
+<figure class=wide><a href="manual/themes.webp"><img src="manual/themes.webp" width="962" height="1015" loading="lazy" alt="같은 메인 창에 테마 10가지를 입힌 모음"></a><figcaption>왼쪽 위부터 오른쪽으로 베이스 2.91, 벤토, 뉴클레오, 윈앰프3, 다크앰프, 젤다앰프, 데우스 엑스, 마이크로칩, 뉴클레오 실버, 아쿠아입니다. 그림을 누르면 크게 보입니다.</figcaption></figure>
+<p>「크기」에서 창을 100%부터 400%까지 키웁니다.</p>
+<figure><img src="manual/menu-size.webp" width="340" height="350" loading="lazy" alt="크기 메뉴. 100%부터 400%까지와 크게, 작게. 175%에 체크 표시"></figure>
+<p>메인 창의 시각화 칸을 누를 때마다 모양이 바뀝니다.</p>
+<figure><img src="manual/vis.webp" width="635" height="82" loading="lazy" alt="시각화 네 가지. 1번 스펙트럼, 2번 오실로스코프, 3번 앨범 아트, 4번 끄기"></figure>
+<ol class="nums"><li><b>스펙트럼</b><span>음역별 소리 크기</span></li><li><b>오실로스코프</b><span>소리의 물결 모양</span></li><li><b>앨범 아트</b><span>앨범 그림과 스펙트럼</span></li><li><b>끄기</b><span>시간만 표시</span></li></ol>
+<p>제목 줄의 접기 단추를 누르면 창이 한 줄로 줄어듭니다. 다시 누르면 펴집니다.</p>
+<figure><img src="manual/shade.webp" width="481" height="75" loading="lazy" alt="메인 창, 이퀄라이저 창, 재생목록 창을 모두 한 줄로 접은 모습"></figure>
+<h3 id="f-url">유튜브 주소로 듣기</h3>
+<p>영상 없이 소리만 재생합니다. ffmpeg가 필요합니다.</p>
+<ol class="steps">
+  <li><p>☰ 메뉴에서 「주소 열기 (유튜브·라디오)…」 누르기</p></li>
+  <li><p>유튜브 주소 붙여 넣기</p><figure><img src="manual/url.webp" width="560" height="198" loading="lazy" alt="주소 열기 창. 주소 칸에 1번, 지금 목록을 바꾸고 바로 재생에 2번, 추가 단추에 3번 표시"><figcaption>2번을 켜면 지금 목록을 비우고 바로 재생합니다.</figcaption></figure></li>
+  <li><p>「추가」 누르기</p></li>
+  <li><p>재생목록에 들어온 곡 두 번 누르기</p><figure><img src="manual/youtube-play.webp" width="481" height="761" loading="lazy" alt="재생목록 9번에 유튜브 곡이 들어와 재생되고, 시각화 칸에 영상 그림이 보이는 화면"><figcaption>유튜브 곡에는 제목 앞에 세모 표시가 붙습니다.</figcaption></figure></li>
+</ol>
+<h3 id="f-radio">인터넷 라디오 듣기</h3>
+<ol class="steps">
+  <li><p>☰ 메뉴에서 「라디오 찾기…」 누르기</p></li>
+  <li><p>방송 이름이나 장르를 쓰고 return 누르기</p><figure class=wide><a href="manual/radio.webp"><img src="manual/radio.webp" width="720" height="508" loading="lazy" alt="라디오 찾기 창. 검색 칸에 1번, 한국 방송만에 2번, 재생목록에 추가에 3번, 바로 재생에 4번 표시"></a><figcaption>한국 방송만 보려면 2번을 켭니다. 그림을 누르면 크게 보입니다.</figcaption></figure></li>
+  <li><p>목록에서 방송 한 번 누르기</p></li>
+  <li><p>「재생목록에 추가」 누르기</p><figure><img src="manual/radio-list.webp" width="481" height="355" loading="lazy" alt="재생목록 8번에 SomaFM: Groove Salad 방송이 들어온 화면"><figcaption>방송은 끝이 없어서 길이가 ∞로 나옵니다. 「바로 재생」을 누르면 곧바로 듣습니다.</figcaption></figure></li>
+</ol>
+<h3 id="f-download">유튜브 받기</h3>
+<p class="rights">본인이 올린 영상이거나 내려받기가 허용된 영상만 받으십시오. 그림에는 누구나 쓸 수 있게 공개된(CC BY) Blender의 <a href="https://www.youtube.com/watch?v=SkVqJ1SGeL0">Caminandes 3: Llamigos</a> 영상을 썼습니다.</p>
+<ol class="steps">
+  <li><p>메인 창의 아래쪽 화살표 모양 「유튜브 받기」 단추 누르기</p></li>
+  <li><p>유튜브 주소 붙여 넣기</p></li>
+  <li><p>음원은 mp3, 영상은 mp4 고르기</p></li>
+  <li><p>「목록에 추가」 누르기</p><figure class=wide><a href="manual/dl-address.webp"><img src="manual/dl-address.webp" width="1240" height="828" loading="lazy" alt="유튜브 받기 창. 주소 칸에 1번, mp3와 mp4에 2번, 목록에 추가에 3번 표시"></a><figcaption>그림을 누르면 크게 보입니다.</figcaption></figure></li>
+  <li><p>목록의 영상을 누르고 「항목 설정」 확인</p><figure class=wide><a href="manual/dl-item.webp"><img src="manual/dl-item.webp" width="1240" height="828" loading="lazy" alt="목록의 영상에 1번, 항목 설정 탭에 2번 표시"></a><figcaption>그림을 누르면 크게 보입니다.</figcaption></figure></li>
+  <li><p>「저장」 탭에서 저장 방식과 폴더 확인</p><figure><img src="manual/dl-save.webp" width="470" height="590" loading="lazy" alt="저장 탭에 1번, 저장 방식 세 가지에 2번, 저장 폴더에 3번 표시"><figcaption>처음에는 내려받기 폴더에 저장됩니다.</figcaption></figure></li>
+  <li><p>「받기 시작」 누르기</p><figure class=wide><a href="manual/dl-run.webp"><img src="manual/dl-run.webp" width="1240" height="828" loading="lazy" alt="받는 중 화면. 진행률에 1번, 중지 단추에 2번 표시"></a><figcaption>그림을 누르면 크게 보입니다.</figcaption></figure></li>
+  <li><p>다 받으면 「폴더 열기」 눌러 파일 확인</p><figure class=wide><a href="manual/dl-done.webp"><img src="manual/dl-done.webp" width="1240" height="828" loading="lazy" alt="다 받았습니다 알림에 1번, 폴더 열기 단추에 2번 표시"></a><figcaption>그림을 누르면 크게 보입니다.</figcaption></figure></li>
+</ol>
+<h4>영상 하나를 여러 곡으로 나누기</h4>
+<p>챕터는 영상을 나눈 구간입니다. 유튜브에 챕터가 있으면 저절로 채워지고, 없으면 직접 쓸 수 있습니다.</p>
+<ol class="steps">
+  <li><p>목록의 영상 한 번 누르기</p></li>
+  <li><p>「항목 설정」 탭의 「챕터」에서 「챕터별 파일로 분할」 고르기</p></li>
+  <li><p>챕터 목록에 한 줄에 하나씩 <code>00:50 둘째 구간</code>처럼 시간과 제목 쓰기</p></li>
+  <li><p>「받기 시작」 누르기</p><figure><img src="manual/dl-chapter.webp" width="470" height="668" loading="lazy" alt="챕터 방식에 1번, 챕터 목록에 2번, 받기 시작 단추에 3번 표시"><figcaption>그림처럼 하면 mp3 파일 3개가 한 폴더에 저장됩니다.</figcaption></figure></li>
+</ol>
+<h3 id="f-ai">AI 연결</h3>
+<p>Claude Code나 Codex 같은 AI 프로그램에 말로 부탁해 SoriAmp를 조작하는 기능입니다. AI 프로그램이 먼저 설치되어 있어야 합니다.</p>
+<ol class="steps">
+  <li><p>메인 창의 플러그 모양 「AI 연결」 단추 누르기</p></li>
+  <li><p>쓰는 AI 프로그램 옆의 「등록」 누르기</p><figure><img src="manual/ai.webp" width="560" height="289" loading="lazy" alt="AI 연결 창. Claude Code의 등록 단추에 1번 표시"></figure></li>
+  <li><p>「등록됨」으로 바뀐 것 확인</p><figure><img src="manual/ai-done.webp" width="560" height="289" loading="lazy" alt="Claude Code 옆에 초록색으로 등록됨이 표시된 창"><figcaption>흐리게 가린 줄에는 앱이 설치된 위치가 나옵니다.</figcaption></figure></li>
+  <li><p>AI 프로그램에서 새 대화 열기</p></li>
+  <li><p><code>이 폴더의 음악을 재생목록에 넣고 볼륨을 40으로 맞춰 줘</code>처럼 부탁하기</p></li>
+</ol>
+<p>앱이 응용 프로그램 폴더가 아닌 임시 위치에 있으면 등록할 수 없습니다. 그만 쓰려면 같은 창에서 「해제」를 누릅니다.</p>
+<h3 id="f-pref">환경설정</h3>
+<p>☰ 메뉴의 「환경설정…」을 누릅니다. 이름 뒤에 「권장」이 붙은 항목은 그대로 두는 것이 좋습니다.</p>
+<h4>음질</h4>
+<figure><img src="manual/pref-sound.webp" width="600" height="330" loading="lazy" alt="환경설정의 음질 탭. 출력 장치, 독점 모드, 샘플레이트 맞춤, EQ 클리핑 방지"><figcaption>소리가 나갈 스피커나 이어폰을 고릅니다. 독점 모드를 켜면 다른 앱의 소리가 그 장치로 나오지 않습니다.</figcaption></figure>
+<h4>재생</h4>
+<figure><img src="manual/pref-play.webp" width="600" height="200" loading="lazy" alt="환경설정의 재생 탭. 갭리스 재생과 음량 평준화"></figure>
+<h4>화면</h4>
+<figure><img src="manual/pref-view.webp" width="600" height="200" loading="lazy" alt="환경설정의 화면 탭. 곡 제목 흐르게 하기, 시각화 피크 표시, 남은 시간으로 표시, 시각화 떨어지는 속도"></figure>
+<h4>Last.fm</h4>
+<figure><img src="manual/pref-lastfm.webp" width="600" height="300" loading="lazy" alt="환경설정의 Last.fm 탭. 기록 켜기, API 키와 비밀값 칸, 연결 단추"><figcaption>Last.fm은 들은 곡을 기록해 주는 웹 서비스입니다. 쓰지 않으면 그대로 두면 됩니다.</figcaption></figure>
+<h4>업데이트</h4>
+<figure><img src="manual/pref-update.webp" width="600" height="255" loading="lazy" alt="환경설정의 업데이트 탭. 새 버전 자동 확인과 yt-dlp·deno 자동 업데이트"><figcaption>새 버전이 나오면 SoriAmp가 설치할지 묻습니다. yt-dlp와 deno는 유튜브 재생에 쓰는 도구입니다.</figcaption></figure>
+<h3 id="f-tray">창을 닫고 계속 듣기</h3>
+<p>메인 창의 닫기 단추를 누르면 창만 숨고 재생은 이어집니다.</p>
+<figure><img src="manual/tray.webp" width="300" height="290" loading="lazy" alt="Hossam SoriAmp는 메뉴 막대에서 계속 실행 중이라는 안내 창"><figcaption>처음 닫을 때 한 번 나오는 안내입니다.</figcaption></figure>
+<ul class="plain"><li>창 다시 열기: 메뉴 막대의 음표 아이콘 누르기</li><li>완전히 끝내기: 아이콘을 오른쪽 클릭하고 「종료」 누르기</li></ul>
+<p class="note"><b>Windows</b> 메뉴 막대 대신 화면 오른쪽 아래의 알림 영역(트레이)에 아이콘이 남습니다.</p>
+<h3 id="f-feedback">불편한 점 보내기</h3>
+<ol class="steps">
+  <li><p>☰ 메뉴에서 「불편한 점 보내기…」 누르기</p></li>
+  <li><p>제목 쓰기</p></li>
+  <li><p>무엇을 하다가 어떤 점이 불편했는지 내용 쓰기</p></li>
+  <li><p>「전송」 누르기</p><figure><img src="manual/feedback.webp" width="560" height="508" loading="lazy" alt="불편한 점 보내기 창. 제목에 1번, 내용에 2번, 전송 단추에 3번 표시"></figure></li>
+  <li><p>처음 보낼 때 GitHub 로그인</p></li>
+</ol>
+<p class="note">쓴 글과 GitHub 계정은 누구나 볼 수 있습니다. 비밀번호나 개인 정보는 적지 마십시오.</p>
+</section>
+<section id="help">
+<h2>막힐 때</h2>
+<h3 id="trouble">문제와 해결</h3>
+<table class="keys"><thead><tr><th scope="col">문제</th><th scope="col">해결</th></tr></thead><tbody><tr><th scope="row">앱을 열 수 없다는 경고가 나옴</th><td data-label="해결"><a href="#mac">macOS에 설치</a>의 5번부터 다시 따라 합니다. Windows는 「추가 정보」 → 「실행」을 누릅니다.</td></tr><tr><th scope="row">글자 단축키(Z, X, S 등)가 듣지 않음</th><td data-label="해결">맥에서 한글 입력 상태이면 듣지 않습니다. 영문 입력으로 바꾼 뒤 누릅니다. Space와 화살표 키는 한글 상태에서도 됩니다.</td></tr><tr><th scope="row">소리가 나지 않음</th><td data-label="해결">메인 창의 볼륨과 컴퓨터의 볼륨을 올립니다. 그래도 안 되면 환경설정 「음질」의 출력 장치를 확인합니다.</td></tr><tr><th scope="row">유튜브나 라디오가 재생되지 않음</th><td data-label="해결"><a href="#ffmpeg">ffmpeg</a>를 설치하고 SoriAmp를 다시 켭니다. 설치되어 있으면 환경설정 「업데이트」에서 「지금 확인」을 누릅니다.</td></tr><tr><th scope="row">일시정지하면 시간이 0으로 보임</th><td data-label="해결">0.5.0의 표시 문제입니다. 다시 재생하면 멈춘 자리부터 이어집니다.</td></tr><tr><th scope="row">순서를 바꾸려는데 앨범이 통째로 움직임</th><td data-label="해결">빈 검은 곳을 눌러 선택을 푼 뒤 곡 하나만 다시 누릅니다.</td></tr><tr><th scope="row">창이 한 줄로 줄어듦</th><td data-label="해결">오른쪽 위의 네모 단추를 눌러 폅니다.</td></tr><tr><th scope="row">이퀄라이저나 재생목록 창이 사라짐</th><td data-label="해결">메인 창의 「EQ」나 「PL」을 누릅니다.</td></tr><tr><th scope="row">메인 창이 사라짐</th><td data-label="해결">메뉴 막대의 음표 아이콘(Windows는 알림 영역의 아이콘)을 누릅니다.</td></tr><tr><th scope="row">업데이트 확인에서 「서버 응답 403」이 나옴</th><td data-label="해결">같은 인터넷을 쓰는 곳에서 GitHub에 너무 자주 물어본 경우입니다. 한 시간쯤 뒤에 다시 확인합니다.</td></tr></tbody></table>
+<h3 id="keys">단축키</h3>
+<table class="keys"><thead><tr><th scope="col">동작</th><th scope="col">macOS</th><th scope="col">Windows</th></tr></thead><tbody><tr><th scope="row">이전 곡, 재생, 일시정지, 정지, 다음 곡</th><td data-label="macOS"><kbd>Z</kbd> <kbd>X</kbd> <kbd>C</kbd> <kbd>V</kbd> <kbd>B</kbd></td><td data-label="Windows"><kbd>Z</kbd> <kbd>X</kbd> <kbd>C</kbd> <kbd>V</kbd> <kbd>B</kbd></td></tr><tr><th scope="row">재생과 일시정지</th><td data-label="macOS"><kbd>Space</kbd></td><td data-label="Windows"><kbd>Space</kbd></td></tr><tr><th scope="row">이전 앨범, 다음 앨범</th><td data-label="macOS"><kbd>⇧Z</kbd> <kbd>⇧B</kbd></td><td data-label="Windows"><kbd>Shift+Z</kbd> <kbd>Shift+B</kbd></td></tr><tr><th scope="row">5초 뒤로, 앞으로</th><td data-label="macOS"><kbd>←</kbd> <kbd>→</kbd></td><td data-label="Windows"><kbd>←</kbd> <kbd>→</kbd></td></tr><tr><th scope="row">볼륨 올리기, 내리기</th><td data-label="macOS"><kbd>↑</kbd> <kbd>↓</kbd></td><td data-label="Windows"><kbd>↑</kbd> <kbd>↓</kbd></td></tr><tr><th scope="row">셔플, 반복</th><td data-label="macOS"><kbd>S</kbd> <kbd>R</kbd></td><td data-label="Windows"><kbd>S</kbd> <kbd>R</kbd></td></tr><tr><th scope="row">곡 찾아 이동</th><td data-label="macOS"><kbd>J</kbd></td><td data-label="Windows"><kbd>J</kbd></td></tr><tr><th scope="row">파일 열기</th><td data-label="macOS"><kbd>⌘O</kbd></td><td data-label="Windows"><kbd>Ctrl+O</kbd></td></tr><tr><th scope="row">폴더 열기</th><td data-label="macOS"><kbd>⌘⇧O</kbd></td><td data-label="Windows"><kbd>Ctrl+Shift+O</kbd></td></tr><tr><th scope="row">파일 추가</th><td data-label="macOS"><kbd>⌘L</kbd></td><td data-label="Windows"><kbd>Ctrl+L</kbd></td></tr><tr><th scope="row">주소 열기</th><td data-label="macOS"><kbd>⌘U</kbd></td><td data-label="Windows"><kbd>Ctrl+U</kbd></td></tr><tr><th scope="row">라디오 찾기</th><td data-label="macOS"><kbd>⌘⇧R</kbd></td><td data-label="Windows"><kbd>Ctrl+Shift+R</kbd></td></tr><tr><th scope="row">유튜브 받기</th><td data-label="macOS"><kbd>⌘D</kbd></td><td data-label="Windows"><kbd>Ctrl+D</kbd></td></tr><tr><th scope="row">재생목록 저장</th><td data-label="macOS"><kbd>⌘S</kbd></td><td data-label="Windows"><kbd>Ctrl+S</kbd></td></tr><tr><th scope="row">파일 정보</th><td data-label="macOS"><kbd>⌘I</kbd></td><td data-label="Windows"><kbd>Ctrl+I</kbd></td></tr><tr><th scope="row">이퀄라이저, 재생목록, 가사 창</th><td data-label="macOS"><kbd>⌘⌥E</kbd> <kbd>⌘⌥P</kbd> <kbd>⌘⌥L</kbd></td><td data-label="Windows"><kbd>Ctrl+Alt+E</kbd> <kbd>Ctrl+Alt+P</kbd> <kbd>Ctrl+Alt+L</kbd></td></tr><tr><th scope="row">크게, 작게, 기본 크기</th><td data-label="macOS"><kbd>⌘=</kbd> <kbd>⌘-</kbd> <kbd>⌘0</kbd></td><td data-label="Windows"><kbd>Ctrl+=</kbd> <kbd>Ctrl+-</kbd> <kbd>Ctrl+0</kbd></td></tr><tr><th scope="row">메인 창 접기</th><td data-label="macOS"><kbd>⌃W</kbd></td><td data-label="Windows"><kbd>Ctrl+W</kbd></td></tr><tr><th scope="row">항상 위에</th><td data-label="macOS"><kbd>⌃A</kbd></td><td data-label="Windows"><kbd>Ctrl+A</kbd></td></tr><tr><th scope="row">환경설정</th><td data-label="macOS"><kbd>⌘,</kbd></td><td data-label="Windows"><kbd>Ctrl+,</kbd></td></tr></tbody></table>
+<p>⌘는 command, ⌥는 option, ⌃는 control, ⇧는 shift 키입니다.</p>
+<h4>재생목록 창에서</h4>
+<table class="keys"><thead><tr><th scope="col">동작</th><th scope="col">macOS</th><th scope="col">Windows</th></tr></thead><tbody><tr><th scope="row">고른 곡 재생</th><td data-label="macOS"><kbd>return</kbd></td><td data-label="Windows"><kbd>Enter</kbd></td></tr><tr><th scope="row">고른 곡을 목록에서 빼기</th><td data-label="macOS"><kbd>delete</kbd></td><td data-label="Windows"><kbd>Delete</kbd></td></tr><tr><th scope="row">선택 옮기기</th><td data-label="macOS"><kbd>↑</kbd> <kbd>↓</kbd></td><td data-label="Windows"><kbd>↑</kbd> <kbd>↓</kbd></td></tr><tr><th scope="row">곡 순서 옮기기</th><td data-label="macOS"><kbd>⌥↑</kbd> <kbd>⌥↓</kbd></td><td data-label="Windows"><kbd>Alt+↑</kbd> <kbd>Alt+↓</kbd></td></tr><tr><th scope="row">모두 선택</th><td data-label="macOS"><kbd>⌘A</kbd></td><td data-label="Windows"><kbd>Ctrl+A</kbd></td></tr></tbody></table>
+</section>
+</main>
+</div>
+<footer>
+  <div class="wrap">
+    <ul>
+      <li>예제 곡과 가사, 앨범 그림은 이 매뉴얼을 위해 직접 만들었습니다.</li>
+      <li>유튜브 그림의 영상은 Blender Foundation의 <a href="https://www.youtube.com/watch?v=SkVqJ1SGeL0">Caminandes 3: Llamigos</a>이며 <a href="https://creativecommons.org/licenses/by/3.0/">크리에이티브 커먼즈 저작자 표시(CC BY)</a>로 공개되었습니다.</li>
+      <li>Hossam SoriAmp는 개인이 만든 프로그램이며 Winamp와 관계가 없습니다. Winamp는 Winamp SA의 상표입니다.</li>
+    </ul>
+  </div>
+</footer>
+<script>
+document.querySelectorAll('[data-copy]').forEach((b) => {
+  b.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(b.parentElement.querySelector('code').textContent);
+      b.textContent = '복사함';
+    } catch { b.textContent = '복사하지 못함'; }
+    setTimeout(() => { b.textContent = '복사'; }, 1500);
+  };
+});
+</script>
+</body>
+</html>

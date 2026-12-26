@@ -4,6 +4,8 @@ Hossam SoriAmp는 Winamp 2.x의 화면과 사용법을 다시 만든 음악 플�
 
 소개 페이지: https://soriamp.hossam.kr
 
+사용법 매뉴얼: https://soriamp.hossam.kr/manual.html (예제 파일로 따라 하는 그림 설명)
+
 <img src="docs/screenshot.png" width="481" alt="Hossam SoriAmp 메인 창">
 
 ## AI로 쓰기
