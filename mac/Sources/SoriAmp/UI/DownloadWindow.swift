@@ -31,7 +31,7 @@ final class DownloadWindow: PanelController {
         model.window = w
         model.applyTheme()
         let host = NSHostingController(rootView: DownloadRoot(model: model)
-            .frame(minWidth: min(1160, area.width - 40), minHeight: min(640, area.height - 60)))
+            .frame(minWidth: min(980, area.width - 40), minHeight: min(640, area.height - 60)))
         host.sizingOptions = [.minSize]  // 창에 정한 최소 크기는 지워지므로 내용의 최소 크기를 따르게 함
         w.contentViewController = host
         w.setContentSize(NSSize(width: min(1240, area.width - 40), height: min(800, area.height - 60)))
@@ -488,8 +488,9 @@ struct DownloadView: View {
             urlCard
             GeometryReader { g in
                 let sideW = max(400, (g.size.width - 12) * 0.37)
+                let listW = max(200, g.size.width - 12 - sideW)
                 HStack(spacing: 12) {
-                    listCard.frame(width: max(200, g.size.width - 12 - sideW))
+                    listCard(listW).frame(width: listW)
                     sideCard.frame(width: sideW)
                 }
             }
@@ -574,7 +575,7 @@ struct DownloadView: View {
         return parts.joined(separator: " · ")
     }
 
-    private var listCard: some View {
+    private func listCard(_ width: CGFloat) -> some View {
         Card(padding: EdgeInsets(top: 8, leading: 6, bottom: 6, trailing: 6)) {
             VStack(spacing: 0) {
                 HStack(spacing: 4) {
@@ -588,7 +589,7 @@ struct DownloadView: View {
                 .padding(.trailing, 4)
                 .padding(.bottom, 4)
                 .frame(height: 38)
-                ItemTable(model: model)
+                ItemTable(model: model, col: Col(listWidth: width))
             }
             .frame(maxHeight: .infinity)
         }
@@ -639,16 +640,24 @@ struct DownloadView: View {
 
 // MARK: - 받기 목록 표
 
-private enum Col {
-    static let check: CGFloat = 36
-    static let length: CGFloat = 70
-    static let format: CGFloat = 58
-    static let chapters: CGFloat = 104
-    static let status: CGFloat = 220
+private struct Col {
+    let check: CGFloat = 36
+    let length: CGFloat = 70
+    let format: CGFloat = 58
+    var chapters: CGFloat = 104
+    var status: CGFloat = 220
+
+    /// 좁으면 제목 칸을 220만큼 남기고 상태 칸을 먼저 줄임. 그래도 모자라면 챕터 칸을 뺌(고르면 오른쪽에 나옴)
+    init(listWidth: CGFloat) {
+        let rest = listWidth - 230 - check - length - format
+        if rest < chapters + 130 { chapters = 0 }
+        status = max(130, min(status, rest - chapters))
+    }
 }
 
-struct ItemTable: View {
+private struct ItemTable: View {
     @ObservedObject var model: DownloadModel
+    let col: Col
     @Environment(\.tube) private var P
 
     var body: some View {
@@ -693,12 +702,12 @@ struct ItemTable: View {
 
     private var head: some View {
         HStack(spacing: 0) {
-            Color.clear.frame(width: Col.check)
+            Color.clear.frame(width: col.check)
             headText("제목").padding(.leading, 8).frame(maxWidth: .infinity, alignment: .leading)
-            headText("길이").padding(.leading, 6).frame(width: Col.length, alignment: .leading)
-            headText("형식").padding(.leading, 6).frame(width: Col.format, alignment: .leading)
-            headText("챕터").padding(.leading, 6).frame(width: Col.chapters, alignment: .leading)
-            headText("상태").padding(.leading, 6).frame(width: Col.status, alignment: .leading)
+            headText("길이").padding(.leading, 6).frame(width: col.length, alignment: .leading)
+            headText("형식").padding(.leading, 6).frame(width: col.format, alignment: .leading)
+            if col.chapters > 0 { headText("챕터").padding(.leading, 6).frame(width: col.chapters, alignment: .leading) }
+            headText("상태").padding(.leading, 6).frame(width: col.status, alignment: .leading)
         }
         .frame(height: 36)
         .overlay(alignment: .bottom) { Rectangle().fill(P.border).frame(height: 1) }
@@ -743,7 +752,7 @@ struct ItemTable: View {
         return HStack(spacing: 0) {
             CheckMark(on: it.checked && !blocked, enabled: !blocked)
                 .padding(.leading, 4)
-                .frame(width: Col.check, height: 54)
+                .frame(width: col.check, height: 54)
                 .contentShape(Rectangle())
                 .onTapGesture { model.toggleCheck(it) }
             VStack(alignment: .leading, spacing: 3) {
@@ -761,13 +770,13 @@ struct ItemTable: View {
             }
             .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            cell(dur > 0 ? DownloadText.formatTime(dur) : "-", Col.length)
-            cell(state == .loading ? "" : it.fmt, Col.format)
-            cell(state == .loading || blocked ? "" : n > 0 ? "\(n)개 · \(mode)" : "없음", Col.chapters)
+            cell(dur > 0 ? DownloadText.formatTime(dur) : "-", col.length)
+            cell(state == .loading ? "" : it.fmt, col.format)
+            if col.chapters > 0 { cell(state == .loading || blocked ? "" : n > 0 ? "\(n)개 · \(mode)" : "없음", col.chapters) }
             statusCell(state, shown, pct)
                 .padding(.leading, 8)
                 .padding(.trailing, 12)
-                .frame(width: Col.status, alignment: .leading)
+                .frame(width: col.status, alignment: .leading)
         }
         .frame(height: 54)
         .background(selected ? P.sel : Color.clear)
