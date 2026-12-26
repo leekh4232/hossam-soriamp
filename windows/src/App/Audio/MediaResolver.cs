@@ -295,12 +295,10 @@ namespace SoriAmp.Audio
             else
             {
                 var tags = TagReader.Read(t.Location);
-                if (tags != null)
-                {
-                    if (tags.Get("title") is string ti && ti.Length > 0) t.Title = ti;
-                    if (tags.Get("artist") is string ar && ar.Length > 0) t.Artist = ar;
-                    if (tags.Get("album") is string al && al.Length > 0) t.Album = al;
-                }
+                if (tags == null || tags.Text.Count == 0) tags = FfprobeTags(t.Location);
+                if (tags.Get("title") is string ti && ti.Length > 0) t.Title = ti;
+                if (tags.Get("artist") is string ar && ar.Length > 0) t.Artist = ar;
+                if (tags.Get("album") is string al && al.Length > 0) t.Album = al;
             }
             if (!FfmpegOnly.Contains(ext))
             {
@@ -318,6 +316,23 @@ namespace SoriAmp.Audio
                     t.Duration = d;
             }
             return t;
+        }
+
+        /// TagReader가 읽지 못하는 형식(wma·ape·wav 등)의 태그. 형식에 따라 파일 전체나 소리 스트림에 붙어 있음
+        static FileTags FfprobeTags(string path)
+        {
+            var tags = new FileTags();
+            if (!(Tools.Find("ffprobe") is string ffprobe)) return tags;
+            var r = Tools.Run(ffprobe, new[] { "-v", "error", "-show_entries", "format_tags:stream_tags", "-of", "json", path }, 10000);
+            Dictionary<string, object> Dict(object o) => o as Dictionary<string, object> ?? new Dictionary<string, object>();
+            object Get(Dictionary<string, object> d, string key) => d.TryGetValue(key, out object v) ? v : null;
+            Dictionary<string, object> json;
+            try { json = Dict(Settings.Json().DeserializeObject(Encoding.UTF8.GetString(r.Stdout))); }
+            catch (ArgumentException) { return tags; }
+            foreach (var place in new[] { Get(json, "format") }.Concat(Get(json, "streams") as object[] ?? new object[0]))
+                foreach (var kv in Dict(Get(Dict(place), "tags")))
+                    if (kv.Value is string v && v.Length > 0 && !tags.Text.ContainsKey(kv.Key.ToLowerInvariant())) tags.Text[kv.Key.ToLowerInvariant()] = v;
+            return tags;
         }
 
         /// 폴더는 안쪽까지 훑어 오디오 파일만 이름순으로 모음

@@ -485,6 +485,8 @@ namespace SoriAmp
         {
             if (i < 0 || i >= Playlist.Count) return;
             var track = Playlist.Tracks[i];
+            // 사용자가 고른 곡이면 앞서 이어진 실패를 세지 않음
+            if (kind != "자동" && kind != "다시") failureCount = 0;
             Playlist.CurrentIndex = i;
             StreamTitle = null;
             resolveToken++;
@@ -547,14 +549,14 @@ namespace SoriAmp
                     if (token != resolveToken) return;
                     IsOpening = false;
                     // 여는 동안 목록에서 지웠으면 재생하지 않음
-                    if (Playlist.IndexOf(track.Id) == null)
+                    if (!(Playlist.IndexOf(track.Id) is int at))
                     {
                         OnChanged();
                         return;
                     }
                     if (info != null)
                     {
-                        var t = track.Clone();
+                        var t = Playlist.Tracks[at].Clone();  // 여는 동안 태그에서 읽은 제목과 가수를 잃지 않게 지금 것에서 이음
                         if (track.Source == TrackSource.YouTube && !track.IsChapter)
                         {
                             t.Title = t.Title ?? info.Title;

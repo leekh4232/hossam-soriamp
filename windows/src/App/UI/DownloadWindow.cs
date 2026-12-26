@@ -855,7 +855,7 @@ namespace SoriAmp.UI
                 shownNotices = notices;
                 if (notices.Length > 0)
                 {
-                    infoBanner.Show("info", "재생목록 주소를 처리했습니다", notices);
+                    infoBanner.Show("info", d.Notices.Contains(YouTube.LiveNotice) ? "받을 수 없는 주소가 있습니다" : "재생목록 주소를 처리했습니다", notices);
                     PerformLayout();
                 }
             }

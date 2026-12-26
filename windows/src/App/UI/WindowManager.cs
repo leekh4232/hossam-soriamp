@@ -353,10 +353,7 @@ namespace SoriAmp.UI
             Save();
             InTray = true;
             trayHidden.Clear();
-            // 최소화하면 딸린 창도 안 보이는 것으로 나오므로 최소화하기 전에 저장한 값을 봄
-            bool minimized = Main.WindowState == FormWindowState.Minimized;
-            trayHidden.AddRange(new[] { WindowKind.EQ, WindowKind.Playlist }
-                .Where(k => minimized ? Settings.GetBool("visible." + Key(k), true) : IsVisible(k)));
+            trayHidden.AddRange(new[] { WindowKind.EQ, WindowKind.Playlist }.Where(IsVisible));
             foreach (var k in trayHidden) Windows[k].Hide();
             Main.Hide();
             TrayIcon.ShowHintOnce();
@@ -367,7 +364,6 @@ namespace SoriAmp.UI
             if (!InTray) return;
             InTray = false;
             Main.Show();
-            if (Main.WindowState == FormWindowState.Minimized) Main.WindowState = FormWindowState.Normal;
             foreach (var k in trayHidden) Windows[k].Show();
             trayHidden.Clear();
         }

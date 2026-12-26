@@ -94,6 +94,7 @@ namespace SoriAmp.Core
                 return new Dictionary<int, List<string>>();
             }
             // 받는 동안 폴더가 바뀌었을 수 있어 다시 읽음
+            bool created = !Directory.Exists(Folder);
             Directory.CreateDirectory(Folder);
             var names = Scan(Folder).Tracks;
             int k = atEnd ? names.Count : after == null ? 0 : names.IndexOf(after) is int at && at >= 0 ? at + 1 : names.Count;
@@ -122,6 +123,12 @@ namespace SoriAmp.Core
                 files = old.Concat(fresh).ToList();
                 targets = old.Concat(Targets().Skip(old.Count)).ToList();
                 Place();
+            }
+            catch when (created)
+            {
+                // 새 앨범에 하나도 넣지 못하면 빈 폴더를 남기지 않음
+                try { Directory.Delete(Folder); } catch { }
+                throw;
             }
             for (int i = 0; i < files.Count; i++)
             {

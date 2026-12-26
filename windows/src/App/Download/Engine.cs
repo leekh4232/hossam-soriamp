@@ -201,8 +201,10 @@ namespace SoriAmp.Download
             return info;
         }
 
-        /// 주소 하나의 정보. 재생목록이면 안의 영상 주소 목록과 비공개·삭제로 빠진 수를, 영상이면 정보를 돌려줌
-        public static (MediaInfo Info, List<string> Entries, int Unavailable) Fetch(string url, RunContext ctx)
+        static bool IsLive(Dictionary<string, object> j) => Str(j, "live_status") == "is_live" || Str(j, "is_live") == "True";
+
+        /// 주소 하나의 정보. 재생목록이면 안의 영상 주소 목록과 비공개·삭제로 빠진 수, 방송 중이라 빠진 수를, 영상이면 정보를 돌려줌
+        public static (MediaInfo Info, List<string> Entries, int Unavailable, int Live) Fetch(string url, RunContext ctx)
         {
             var args = YtArgs(ctx);
             args.AddRange(new[] { "-J", "--flat-playlist" });
@@ -216,16 +218,18 @@ namespace SoriAmp.Download
                 var all = j.TryGetValue("entries", out object e) && e is IEnumerable list
                     ? list.OfType<Dictionary<string, object>>().ToList() : new List<Dictionary<string, object>>();
                 var visible = all.Where(x => !YouTube.IsUnavailable(Str(x, "title"))).ToList();
+                int live = visible.RemoveAll(IsLive);
                 var entries = visible
                     .Select(x => Str(x, "url") is string u && u.StartsWith("http") ? u : (Str(x, "id") is string id ? "https://www.youtube.com/watch?v=" + id : null))
                     .Where(u => u != null).ToList();
                 // 믹스에 주소의 영상이 빠져 있으면 맨 앞에 넣음
                 var (video, mix) = DownloadText.VideoAndList(url);
-                if (video != null && DownloadText.IsMix(mix) && !entries.Any(u => DownloadText.UrlKey(u) == "v:" + video))
+                if (video != null && DownloadText.IsMix(mix) && !all.Any(x => Str(x, "id") == video))
                     entries = entries.Take(DownloadText.MixLimit - 1).Prepend(DownloadText.OnlyVideo(url)).ToList();
-                return (null, entries, all.Count - visible.Count);
+                return (null, entries, all.Count - visible.Count - live, live);
             }
-            return (ToInfo(j, url), null, 0);
+            if (IsLive(j)) throw new AppException(YouTube.LiveNotice);
+            return (ToInfo(j, url), null, 0, 0);
         }
 
         static string LastError(string stderr, string fallback)

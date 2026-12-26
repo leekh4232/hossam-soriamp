@@ -561,7 +561,7 @@ namespace SoriAmp.Core
                 "받기 창의 '로그인 정보'에서 유튜브에 로그인한 브라우저를 고르면 받을 수 있습니다"),
             (new Regex(@"Private video", IC), "비공개 영상입니다", ""),
             (new Regex(@"members.only|Join this channel", IC), "채널 회원 전용 영상입니다", "회원으로 로그인한 브라우저를 고르면 받을 수 있습니다"),
-            (new Regex(@"live event will begin|Premieres in|is_upcoming", IC), "아직 시작하지 않은 라이브·최초 공개입니다", "시작한 뒤에 받아 주세요"),
+            (new Regex(@"live event will begin|Premieres in|is_upcoming", IC), "아직 시작하지 않은 라이브·최초 공개입니다", "방송이 끝난 뒤 받아 주세요"),
             (new Regex(@"Video unavailable|This video is (?:not available|unavailable)|has been removed|account associated", IC),
                 "볼 수 없는 영상입니다", "삭제됐거나 이 지역에서 막힌 영상입니다"),
             (new Regex(@"HTTP Error 429|Too Many Requests", IC), "요청이 너무 많아 유튜브가 잠시 막았습니다", "몇 분 뒤 다시 받거나 동시 작업 수를 줄여 주세요"),

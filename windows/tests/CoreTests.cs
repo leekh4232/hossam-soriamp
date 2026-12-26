@@ -981,6 +981,10 @@ namespace SoriAmp.Tests
             Eq("", DownloadText.MixNote(mix, 49));
             Eq("bestvideo*[height<=1080]+bestaudio/best[height<=1080]", DownloadText.VideoFormat("1080p", 0));
             Eq("요청이 너무 많아 유튜브가 잠시 막았습니다", DownloadText.Friendly("ERROR: HTTP Error 429: Too Many Requests").Short);
+            Eq(("지금 방송 중이라 받을 수 없습니다. 방송이 끝난 뒤 다시 받아 주세요.", ""), DownloadText.Friendly(YouTube.LiveNotice));
+            Eq("아직 시작하지 않은 라이브·최초 공개입니다", DownloadText.Friendly("ERROR: [youtube] x: This live event will begin in 3 hours.").Short);
+            Eq(" · 방송 중 2개 제외", YouTube.LiveNote(2));
+            Eq("", YouTube.LiveNote(0));
             Eq("이상한 일", DownloadText.Friendly("ERROR: [youtube] abcdefghijk: 이상한 일").Short);
         }
 
