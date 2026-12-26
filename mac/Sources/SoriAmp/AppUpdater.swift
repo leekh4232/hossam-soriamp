@@ -38,12 +38,28 @@ enum AppUpdater {
         check(userInitiated: false)
     }
 
+    private static var checking = false
+    private static var installing = false
+    /// 확인하는 사이에 사용자가 메뉴로 다시 확인하면 그 결과를 알려 줌
+    private static var tellResult = false
+
     /// userInitiated면 "최신임"이나 실패도 알려 줌
     static func check(userInitiated: Bool) {
+        if installing {
+            if userInitiated { Menus.alert("업데이트를 설치하는 중입니다", "끝나면 Hossam SoriAmp가 다시 실행됩니다") }
+            return
+        }
+        tellResult = tellResult || userInitiated
+        guard !checking else { return }
+        checking = true
         DispatchQueue.global(qos: .utility).async {
             let result = Result { try latestRelease() }
-            defaults.set(Date(), forKey: "app.lastCheck")
             DispatchQueue.main.async {
+                let userInitiated = tellResult
+                checking = false
+                tellResult = false
+                // 확인하지 못했으면 다음에 켤 때 다시 확인함
+                if case .success = result { defaults.set(Date(), forKey: "app.lastCheck") }
                 switch result {
                 case .success(let r?) where AppVersion.isNewer(r.version, than: currentVersion):
                     offer(r)
@@ -85,10 +101,12 @@ enum AppUpdater {
         a.addButton(withTitle: "나중에")
         NSApp.activate(ignoringOtherApps: true)
         guard a.runModal() == .alertFirstButtonReturn else { return }
+        installing = true
         PlayerController.shared.showFlash("새 버전 내려받는 중…", seconds: 120)
         DispatchQueue.global(qos: .userInitiated).async {
             let result = Result { try install(r) }
             DispatchQueue.main.async {
+                installing = false
                 switch result {
                 case .success(let app): relaunch(app)
                 case .failure(let e):
@@ -102,6 +120,10 @@ enum AppUpdater {
     /// 새 앱을 받아 지금 앱이 있던 폴더에 받은 앱의 이름으로 넣음(옛 SoriAmp.app은 Hossam SoriAmp.app이 됨). 원래 앱은 휴지통으로 보냄
     private static func install(_ r: Release) throws -> URL {
         guard let current = bundleURL else { throw ToolUpdater.Failure("앱 묶음으로 실행 중이 아님") }
+        // 내려받은 자리에서 바로 켜면 macOS가 읽기 전용 자리에서 실행하므로 바꿀 수 없음
+        guard !current.path.contains("/AppTranslocation/") else {
+            throw ToolUpdater.Failure("Hossam SoriAmp를 응용 프로그램 폴더로 옮긴 뒤 다시 켜서 업데이트하세요")
+        }
         let fm = FileManager.default
         let sums = String(decoding: try ToolUpdater.download(r.sum), as: UTF8.self)
         guard let expected = Checksum.expected(in: sums, for: r.zip.lastPathComponent) else {
@@ -123,15 +145,11 @@ enum AppUpdater {
         guard Bundle(url: fresh)?.bundleIdentifier == Bundle.main.bundleIdentifier else {
             throw ToolUpdater.Failure("받은 파일이 SoriAmp가 아님")
         }
-        let target = current.deletingLastPathComponent().appendingPathComponent(fresh.lastPathComponent)
-        try fm.trashItem(at: current, resultingItemURL: nil)
-        if fm.fileExists(atPath: target.path) { try fm.trashItem(at: target, resultingItemURL: nil) }
         do {
-            try fm.moveItem(at: fresh, to: target)
+            return try AppSwap.install(fresh, replacing: current)
         } catch {
-            throw ToolUpdater.Failure("앱을 바꾸지 못함(원래 앱은 휴지통에 있음): \(error.localizedDescription)")
+            throw ToolUpdater.Failure("앱을 바꾸지 못함(지금 앱은 그대로 있음): \(error.localizedDescription)")
         }
-        return target
     }
 
     /// 지금 앱이 끝나기를 기다렸다가 새 앱을 띄우는 작은 셸을 남기고 종료함

@@ -47,8 +47,8 @@ final class ThemeStore {
                           userInfo: [NSLocalizedDescriptionKey: "스킨에 색 정보(pledit.txt, viscolor.txt)가 없음"])
         }
         let name = url.deletingPathExtension().lastPathComponent
-        let theme = WinampSkinColors.theme(named: name, base: base, pledit: pledit, viscolor: vis)
-        let out = directory.appendingPathComponent(name + ".json")
+        let theme = Theme.unique(WinampSkinColors.theme(named: name, base: base, pledit: pledit, viscolor: vis), among: all)
+        let out = directory.appendingPathComponent(theme.name + ".json")
         let enc = JSONEncoder()
         enc.outputFormatting = [.prettyPrinted, .sortedKeys]
         try enc.encode(theme).write(to: out, options: .atomic)

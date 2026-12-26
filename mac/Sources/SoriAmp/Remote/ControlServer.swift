@@ -55,7 +55,10 @@ enum ControlServer {
 
     private static func serve(_ c: Int32) {
         defer { close(c) }
-        guard let line = Socket.readLine(c) else { return }
+        // 요청을 끝까지 보내지 않는 상대가 스레드를 붙잡고 있지 않게 함
+        var wait = timeval(tv_sec: 10, tv_usec: 0)
+        setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &wait, socklen_t(MemoryLayout<timeval>.size))
+        guard let line = Socket.readLine(c, limit: 4 << 20) else { return }
         var reply: [String: Any]
         do {
             guard let req = Json.parse(line) as? [String: Any] else { throw DownloadError("요청을 읽을 수 없음") }
@@ -121,8 +124,8 @@ enum Socket {
         return fd
     }
 
-    /// 줄바꿈까지 읽음(줄바꿈 없이 닫히면 거기까지)
-    static func readLine(_ fd: Int32) -> String? {
+    /// 줄바꿈까지 읽음(줄바꿈 없이 닫히면 거기까지). limit바이트를 넘으면 nil
+    static func readLine(_ fd: Int32, limit: Int = .max) -> String? {
         var data = Data()
         let size = 65536
         var buf = [UInt8](repeating: 0, count: size)
@@ -131,6 +134,7 @@ enum Socket {
             if n < 0 && errno == EINTR { continue }
             if n <= 0 { break }
             data.append(contentsOf: buf[0..<n])
+            if data.count > limit { return nil }
             if let i = data.firstIndex(of: 0x0A) { return String(decoding: data[data.startIndex..<i], as: UTF8.self) }
         }
         return data.isEmpty ? nil : String(decoding: data, as: UTF8.self)
@@ -181,7 +185,7 @@ enum Commands {
         case "playback": return try onMain { try playback(str(a, "action")) }
         case "seek": return try onMain { try seek(a) }
         case "set": return try onMain { try set(a) }
-        case "open": return try onMain { try open(a) }
+        case "open": return try open(a)
         case "playlist": return try onMain { try playlistReport(int(a, "offset") ?? 0, int(a, "limit") ?? 50) }
         case "play_index":
             guard let i = try int(a, "index") else { throw DownloadError("index가 필요함") }
@@ -219,13 +223,14 @@ enum Commands {
 
     private static func num(_ a: [String: Any], _ k: String) throws -> Double? {
         guard let v = a[k], !(v is NSNull) else { return nil }
-        if let n = v as? NSNumber { return n.doubleValue }
-        if let s = v as? String, let x = Double(s) { return x }
+        if let x = (v as? NSNumber)?.doubleValue ?? (v as? String).flatMap(Double.init), x.isFinite { return x }
         throw DownloadError(k + "는 숫자여야 함")
     }
 
     private static func int(_ a: [String: Any], _ k: String) throws -> Int? {
-        try num(a, k).map { Int($0.rounded()) }
+        guard let x = try num(a, k) else { return nil }
+        guard let i = Int(exactly: x.rounded()) else { throw DownloadError(k + "가 너무 큰 수임") }
+        return i
     }
 
     /// JSON의 true·false만 받음(숫자 1·0은 아님)
@@ -274,7 +279,7 @@ enum Commands {
 
     private static func status() -> Any {
         var s: [String: Any] = [
-            "state": c.isPlaying ? "playing" : c.engine.hasSource ? "paused" : "stopped",
+            "state": c.isOpening ? "opening" : c.isPlaying ? "playing" : c.engine.state == .paused ? "paused" : "stopped",
             "track": trackInfo(c.currentTrack, c.playlist.currentIndex ?? -1),
             "position": round1(c.currentTime),
             "duration": round1(c.duration),
@@ -301,8 +306,8 @@ enum Commands {
     private static func playback(_ action: String?) throws -> Any {
         switch action {
         case "play": c.play()
-        case "pause": c.pause()
-        case "toggle": if c.isPlaying { c.pause() } else { c.play() }
+        case "pause": if c.wantsPlaying { c.pause() }  // 멈춘 곡에 pause를 부르면 다시 재생됨
+        case "toggle": c.togglePlayPause()
         case "stop": c.stop()
         case "next": c.next()
         case "previous": c.previous()
@@ -340,20 +345,39 @@ enum Commands {
         let missing = items.filter { !$0.contains("://") && !fm.fileExists(atPath: fullPath($0)) }
         if !missing.isEmpty { throw DownloadError("찾을 수 없는 경로: " + missing.joined(separator: ", ")) }
         let replace = bool(a, "replace") ?? false
-        let urls = items.compactMap { $0.contains("://") ? URL(string: $0) : URL(fileURLWithPath: fullPath($0)) }
-        c.add(urls, replace: replace)
-        return [
-            "added": items.count,
-            "replace": replace,
-            "note": urls.contains(where: YouTube.isYouTubeURL) ? "유튜브 주소는 목록을 읽은 뒤 몇 초 안에 들어감" as Any : NSNull(),
-            "playlist_count": c.playlist.count,
-        ] as [String: Any]
+        let urls = try items.map { item -> URL in
+            guard item.contains("://") else { return URL(fileURLWithPath: fullPath(item)) }
+            guard let u = URL(string: item), ["http", "https", "file"].contains(u.scheme?.lowercased()) else {
+                throw DownloadError("열 수 없는 주소: " + item)
+            }
+            return u
+        }
+        // 폴더를 훑어 목록에 넣을 때까지 기다려 실제로 넣은 곡 수를 답함
+        let finished = DispatchSemaphore(value: 0)
+        var added = 0
+        onMain {
+            c.add(urls, replace: replace) { n in
+                added = n
+                finished.signal()
+            }
+        }
+        guard finished.wait(timeout: .now() + 120) == .success else { return ["note": "폴더를 아직 읽는 중. playlist로 확인"] }
+        let youtube = urls.contains(where: YouTube.isYouTubeURL)
+        if added == 0 && !youtube { throw DownloadError("재생할 수 있는 파일이 없음") }
+        return onMain {
+            [
+                "added": added,
+                "replace": replace,
+                "note": youtube ? "유튜브 주소는 목록을 읽은 뒤 몇 초 안에 들어감(added에는 세지 않음)" as Any : NSNull(),
+                "playlist_count": c.playlist.count,
+            ] as [String: Any]
+        }
     }
 
     private static func playlistReport(_ offset: Int, _ limit: Int) throws -> Any {
         let p = c.playlist
         let lim = max(1, min(500, limit))
-        let off = max(0, offset)
+        let off = min(p.count, max(0, offset))
         let end = min(p.count, off + lim)
         return [
             "count": p.count,
@@ -396,6 +420,8 @@ enum Commands {
         let whole = bool(a, "whole_playlist") ?? true
         let start = bool(a, "start") ?? true
         let waitSeconds = try max(10, min(600, int(a, "wait_seconds") ?? 180))
+
+        try checkOptions(a)  // 틀린 값이면 목록에 넣기 전에 알림
 
         // 목록에 넣고 창을 띄움(사용자가 진행을 볼 수 있게)
         let waiting = Waiting()
@@ -445,12 +471,23 @@ enum Commands {
         }
     }
 
+    private static func checkOptions(_ a: [String: Any]) throws {
+        func one(_ k: String, of allowed: [String]) throws {
+            if let v = str(a, k), !allowed.contains(v) { throw DownloadError("\(k)는 " + allowed.joined(separator: "·") + " 중 하나") }
+        }
+        try one("quality", of: DownloadText.videoQualities)
+        try one("codec", of: ["best", "compatible"])
+        try one("chapters", of: ["off", "embed", "split"])
+        try one("save", of: ["each", "merge", "album"])
+        try one("cookies_browser", of: ["none", "chrome", "safari", "edge", "firefox", "brave", "whale"])
+        _ = try int(a, "album_position")
+        _ = try int(a, "jobs")
+        if let text = str(a, "chapter_text") { _ = try DownloadText.parseChapters(text, duration: nil) }
+    }
+
     private static func applyItemOptions(_ it: DownloadItem, _ a: [String: Any], single: Bool) throws {
         if let f = str(a, "format") { it.setFormat(f) }
         if let q = str(a, "quality") {
-            guard DownloadText.videoQualities.contains(q) else {
-                throw DownloadError("quality는 " + DownloadText.videoQualities.joined(separator: "·") + " 중 하나")
-            }
             it.quality = q
         }
         if let cd = str(a, "codec") { it.codec = cd == "compatible" ? 1 : 0 }
@@ -473,7 +510,6 @@ enum Commands {
     private static func applyJobOptions(_ a: [String: Any]) throws {
         // 저장 방식과 이름은 호출마다 정함: 앞선 호출(또는 창)에서 고른 병합·앨범이 남아 엉뚱하게 묶이지 않게
         let s = str(a, "save") ?? "each"
-        guard ["each", "merge", "album"].contains(s) else { throw DownloadError("save는 each·merge·album 중 하나") }
         d.options.save = s
         if let dir = str(a, "outdir") { d.options.outDir = fullPath(dir) }
         d.options.mergeName = str(a, "merge_name") ?? ""

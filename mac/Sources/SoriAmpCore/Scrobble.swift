@@ -14,6 +14,29 @@ public enum Scrobble {
         return played >= t
     }
 
+    /// 기록 전송이 거절됐을 때 할 일
+    public enum Refusal: Equatable {
+        case reconnect  // 로그인이나 API 키가 막힘: 기록은 두고 다시 연결하게 함
+        case drop       // 내용이 잘못돼 다시 보내도 거절됨: 그 기록만 버림
+        case retry      // 잠깐의 문제: 다음에 다시 보냄
+    }
+
+    /// Last.fm 오류 번호로 나눔(https://www.last.fm/api/errorcodes)
+    public static func refusal(_ code: Int) -> Refusal {
+        switch code {
+        case 4, 9, 10, 13, 14, 26: return .reconnect
+        case 5, 6, 7: return .drop
+        default: return .retry
+        }
+    }
+
+    /// 보내는 동안 바뀌었을 수 있는 목록에서 보낸 기록만 뺌
+    public static func remove(_ sent: [[String: String]], from queue: [[String: String]]) -> [[String: String]] {
+        var left = queue
+        for item in sent { if let i = left.firstIndex(of: item) { left.remove(at: i) } }
+        return left
+    }
+
     /// api_sig: 이름순으로 이름과 값을 이어 붙이고 비밀값을 더한 MD5. format·callback은 빼야 함
     public static func signature(_ params: [String: String], secret: String) -> String {
         let joined = params.filter { $0.key != "format" && $0.key != "callback" }

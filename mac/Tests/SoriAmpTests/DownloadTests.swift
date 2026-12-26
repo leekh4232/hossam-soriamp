@@ -1,0 +1,91 @@
+import Foundation
+import Testing
+@testable import SoriAmp
+import SoriAmpCore
+
+private func folder() throws -> String {
+    let d = FileManager.default.temporaryDirectory.appendingPathComponent("soriamp_test_" + UUID().uuidString).path
+    try FileManager.default.createDirectory(atPath: d, withIntermediateDirectories: true)
+    return d
+}
+
+private func song(_ dir: String, _ name: String, artist: String = "가수") throws -> String {
+    let p = dir + "/" + name
+    try Data(repeating: 0x55, count: 64).write(to: URL(fileURLWithPath: p))
+    try ID3.setFrames(["TIT2": name, "TPE1": artist], to: URL(fileURLWithPath: p))
+    return p
+}
+
+private func names(_ dir: String) throws -> [String] {
+    try FileManager.default.contentsOfDirectory(atPath: dir).sorted()
+}
+
+private func tag(_ dir: String, _ name: String) -> TagInfo? { ID3.read(url: URL(fileURLWithPath: dir + "/" + name)) }
+
+@Suite struct AlbumTests {
+    @Test func 기존_앨범의_숫자_순서를_지키며_사이에_넣음() throws {
+        let d = try folder()
+        for n in ["1 - a.mp3", "2 - b.mp3", "10 - c.mp3"] { _ = try song(d, n) }
+        let b = try AlbumBuilder(name: "앨범", outdir: "", folder: d, insertAt: 2)
+        _ = try song((b.nextPath("새 곡", 0) as NSString).deletingLastPathComponent, (b.nextPath("새 곡", 1) as NSString).lastPathComponent)
+        let saved = try b.finish { _ in }
+        #expect(try names(d) == ["01 - a.mp3", "02 - b.mp3", "03 - 새 곡.mp3", "04 - c.mp3"])
+        #expect(saved == [1: [d + "/03 - 새 곡.mp3"]])
+        #expect(tag(d, "04 - c.mp3")?.track == "4/4" && tag(d, "04 - c.mp3")?.album == "앨범")
+    }
+
+    @Test func 새_곡이_없으면_앨범을_건드리지_않음() throws {
+        let d = try folder()
+        for n in ["1 - a.mp3", "10 - c.mp3"] { _ = try song(d, n) }
+        let b = try AlbumBuilder(name: "앨범", outdir: "", folder: d)
+        _ = b.nextPath("실패한 곡", 0)
+        b.discard(0)
+        #expect(try b.finish { _ in }.isEmpty)
+        #expect(try names(d) == ["1 - a.mp3", "10 - c.mp3"] && tag(d, "1 - a.mp3")?.track == "")
+    }
+
+    @Test func 도중에_실패하면_이름을_모두_되돌림() throws {
+        let d = try folder()
+        for n in ["1 - a.mp3", "2 - b.mp3"] { _ = try song(d, n) }
+        let b = try AlbumBuilder(name: "앨범", outdir: "", folder: d)
+        let fresh = b.nextPath("새 곡", 0)
+        _ = try song((fresh as NSString).deletingLastPathComponent, (fresh as NSString).lastPathComponent)
+        let before = try names(d)
+        // 폴더의 2번 곡을 옮길 수 없게 잠금
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: d + "/2 - b.mp3")
+        #expect(throws: (any Error).self) { try b.finish { _ in } }
+        try FileManager.default.setAttributes([.immutable: false], ofItemAtPath: d + "/2 - b.mp3")
+        #expect(try names(d) == before)
+    }
+
+    @Test func 읽을_수_없는_앨범_폴더는_시작하지_않음() throws {
+        #expect(throws: (any Error).self) { try AlbumBuilder(name: "", outdir: "", folder: "/없는 폴더") }
+    }
+}
+
+@Suite(.enabled(if: Tools.path("ffmpeg") != nil && Tools.path("ffprobe") != nil)) struct SameSongTests {
+    private func tone(_ dir: String, _ name: String, seconds: Int, kbps: Int, title: String = "제목", artist: String = "가수") throws -> String {
+        let p = dir + "/" + name
+        try Engine.runFfmpeg(["-f", "lavfi", "-i", "sine=duration=\(seconds)", "-b:a", "\(kbps)k", "-metadata", "title=" + title,
+                              "-metadata", "artist=" + artist, "-id3v2_version", "3", p], total: 0, nil, label: "", progress: nil)
+        return p
+    }
+
+    @Test func 이름만_같고_다른_곡은_둘_다_남김() throws {
+        let d = try folder(), w = try folder()
+        _ = try tone(d, "곡.mp3", seconds: 5, kbps: 64, artist: "다른 가수")
+        _ = try tone(d, "라이브.mp3", seconds: 9, kbps: 64)
+        try Data().write(to: URL(fileURLWithPath: d + "/빈 파일.mp3"))
+        let r = try Engine.saveBetterMp3(tone(w, "out.mp3", seconds: 5, kbps: 320), as: d + "/곡.mp3", RunContext())
+        #expect(r.isNew && r.files == [d + "/곡 (2).mp3"])
+        #expect(try names(d).count == 4)
+    }
+
+    @Test func 같은_곡은_음질이_좋은_쪽을_남김() throws {
+        let d = try folder(), w = try folder()
+        _ = try tone(d, "있던 곡.mp3", seconds: 5, kbps: 320)
+        let r = try Engine.saveBetterMp3(tone(w, "out.mp3", seconds: 5, kbps: 128), as: d + "/곡.mp3", RunContext())
+        #expect(!r.isNew && r.files == [d + "/있던 곡.mp3"])
+        #expect(try names(d) == ["있던 곡.mp3"])
+    }
+}

@@ -93,8 +93,7 @@ final class DownloadModel: ObservableObject {
     func touch() { rev &+= 1 }
 
     func start() {
-        let o = d.options
-        if o.albumExisting && FileManager.default.fileExists(atPath: o.albumDir) { fillAlbumPositions(o.albumDir) }
+        refreshAlbumPositions()
         checkTools()
         if d.lastResult != nil { showResult() }
         let clip = NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -137,6 +136,7 @@ final class DownloadModel: ObservableObject {
     }
 
     func onFinished() {
+        refreshAlbumPositions()
         showResult()
         refreshLog()
         if let w = window, !w.isKeyWindow || w.isMiniaturized || !NSApp.isActive {
@@ -334,6 +334,11 @@ final class DownloadModel: ObservableObject {
         return u.path
     }
 
+    private func refreshAlbumPositions() {
+        let o = d.options
+        if o.albumExisting && FileManager.default.fileExists(atPath: o.albumDir) { fillAlbumPositions(o.albumDir) }
+    }
+
     func fillAlbumPositions(_ folder: String) {
         let info = AlbumBuilder.scan(folder)
         albumPositions = ["맨 뒤 (권장)", "맨 앞"] + info.tracks.enumerated().map { "\($0.offset + 1)번 곡 뒤 · \($0.element)" }
@@ -398,6 +403,7 @@ final class DownloadModel: ObservableObject {
         let took = Downloads.took(d.lastElapsed)
         let saved = r.saved.count
         let folder = d.lastFolder ?? ""
+        let kept = r.kept > 0 ? "같은 곡이 이미 있어 그대로 둔 곡 \(r.kept)개 · " : ""
         if r.cancelled {
             resultBanner = BannerData(tone: "warn", title: "중지했습니다 · 파일 \(saved)개 저장", text: "걸린 시간 \(took) · \(folder)", actions: acts)
         } else if !fails.isEmpty {
@@ -406,7 +412,7 @@ final class DownloadModel: ObservableObject {
             detail += "\n실패한 항목은 체크된 채로 남겨 두었습니다. '받기 시작'을 누르면 다시 받습니다."
             resultBanner = BannerData(tone: "err", title: "파일 \(saved)개 저장 · 실패 \(fails.count)개", text: detail, actions: acts)
         } else {
-            resultBanner = BannerData(tone: "ok", title: "다 받았습니다 · 파일 \(saved)개", text: "걸린 시간 \(took) · \(folder)", actions: acts)
+            resultBanner = BannerData(tone: "ok", title: "다 받았습니다 · 파일 \(saved)개", text: "\(kept)걸린 시간 \(took) · \(folder)", actions: acts)
         }
         if !r.cancelled && fails.isEmpty { finalProgress = 1 }
         touch()

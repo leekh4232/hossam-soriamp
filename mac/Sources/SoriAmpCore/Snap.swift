@@ -66,6 +66,24 @@ public enum Snap {
         return found
     }
 
+    /// 창의 제목줄(위쪽 grip 높이)을 마우스로 잡을 수 있을 만큼 화면 안에 있는지
+    public static func reachable(_ frame: CGRect, grip: CGFloat, screens: [CGRect]) -> Bool {
+        let bar = CGRect(x: frame.minX, y: frame.maxY - grip, width: frame.width, height: grip)
+        return screens.contains {
+            let seen = $0.intersection(bar)
+            return seen.width >= min(40, frame.width) && seen.height >= grip / 2
+        }
+    }
+
+    /// 사각형을 가장 가까운 화면 안으로 옮기는 거리. 화면보다 크면 왼쪽 위를 맞춤
+    public static func pullIn(_ frame: CGRect, screens: [CGRect]) -> CGSize {
+        let moves = screens.map { s in
+            CGSize(width: max(s.minX, min(frame.minX, s.maxX - frame.width)) - frame.minX,
+                   height: min(s.maxY, max(frame.maxY, s.minY + frame.height)) - frame.maxY)
+        }
+        return moves.min { hypot($0.width, $0.height) < hypot($1.width, $1.height) } ?? .zero
+    }
+
     /// 이미 놓인 창들(others)의 아래·위·오른쪽·왼쪽 가운데, 화면 안이면서 아무 창과도 겹치지 않는 첫 자리. 없으면 nil
     /// macOS 좌표(y가 위로 갈수록 커짐) 기준임
     public static func freeSpot(for size: CGSize, beside others: [CGRect], screens: [CGRect]) -> CGRect? {

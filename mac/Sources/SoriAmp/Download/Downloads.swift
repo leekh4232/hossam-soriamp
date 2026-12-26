@@ -35,6 +35,9 @@ final class Downloads {
         return q
     }()
 
+    /// 정보를 가져오는 중인 항목. 목록에서 빼면 그 yt-dlp도 끝냄
+    private var fetching: [Int: RunContext] = [:]
+
     /// 마지막으로 넣은 주소에서 재생목록을 어떻게 처리했는지(받기 창 알림 띠와 MCP가 보여 줌)
     private(set) var notices: [String] = []
 
@@ -159,7 +162,9 @@ final class Downloads {
     private func fetch(_ it: DownloadItem) {
         it.state = .loading
         it.label = "정보 가져오는 중…"
-        let cookies = options.cookies.isEmpty ? nil : options.cookies
+        let ctx = RunContext(cookies: options.cookies.isEmpty ? nil : options.cookies)
+        fetching[it.id]?.cancel()
+        fetching[it.id] = ctx
         let url = it.url
         fetchQueue.addOperation {
             var info: MediaInfo?
@@ -167,12 +172,17 @@ final class Downloads {
             var unavailable = 0
             var failure: String?
             do {
-                (info, entries, unavailable) = try Engine.fetch(url, RunContext(cookies: cookies))
+                (info, entries, unavailable) = try Engine.fetch(url, ctx)
             } catch {
                 failure = error.localizedDescription
             }
             let (i, e, n, f) = (info, entries, unavailable, failure)
-            DispatchQueue.main.async { self.fetched(it, i, e, n, f) }
+            DispatchQueue.main.async {
+                // 그사이 다시 가져오기 시작했거나 목록에서 뺐으면 버림
+                guard self.fetching[it.id] === ctx else { return }
+                self.fetching[it.id] = nil
+                self.fetched(it, i, e, n, f)
+            }
         }
     }
 
@@ -227,6 +237,7 @@ final class Downloads {
         for it in list {
             if let c = current, c.items.contains(where: { $0 === it }) { continue }
             items.removeAll { $0 === it }
+            fetching.removeValue(forKey: it.id)?.cancel()
         }
         notify()
     }
@@ -386,6 +397,7 @@ final class Downloads {
         lastSummary = result.cancelled ? "중지했습니다 · 파일 \(saved.count)개 저장"
             : nFail > 0 ? "파일 \(saved.count)개 저장 · 실패 \(nFail)개"
             : "다 받았습니다 · 파일 \(saved.count)개"
+        if result.kept > 0 { lastSummary += " · 이미 있던 곡 \(result.kept)개" }
         lastSummary += " · 걸린 시간 \(took)"
         addLog("끝: 저장 \(saved.count)개 · 실패 \(nFail)개" + (result.cancelled ? " · 중지됨" : "") + " · \(took)")
         cleanupFolder = result.cancelled ? nil : AgentCleanup.folderFor(run.items, result, outdir: run.options.outDir)

@@ -416,11 +416,12 @@ enum Engine {
         return t
     }
 
-    static func uniquePath(_ path: String) -> String {
+    private static func uniquePath(_ path: String, isFolder: Bool) -> String {
         let ns = path as NSString
         let dir = ns.deletingLastPathComponent
-        let ext = ns.pathExtension
-        let stem = (ns.lastPathComponent as NSString).deletingPathExtension
+        // 폴더 이름의 점은 확장자가 아님
+        let ext = isFolder ? "" : ns.pathExtension
+        let stem = isFolder ? ns.lastPathComponent : (ns.lastPathComponent as NSString).deletingPathExtension
         var p = path
         var n = 2
         while fm.fileExists(atPath: p) {
@@ -430,19 +431,35 @@ enum Engine {
         return p
     }
 
-    private static func uniqueDir(_ path: String) throws -> String {
-        var cand = path
-        var n = 2
-        while fm.fileExists(atPath: cand) {
-            cand = "\(path) (\(n))"
-            n += 1
+    /// 다 만든 파일이나 폴더를 저장 폴더에 숨김 이름으로 들여놓음. 다른 디스크면 복사에 오래 걸리므로 이름을 정하기 전에 먼저 함
+    static func bringIn(_ src: String, to dir: String) throws -> String {
+        try fm.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        let hidden = (dir as NSString).appendingPathComponent(".soriamp_" + UUID().uuidString)
+        do {
+            try fm.moveItem(atPath: src, toPath: hidden)
+        } catch {
+            try? fm.removeItem(atPath: hidden)
+            throw error
         }
-        try fm.createDirectory(atPath: cand, withIntermediateDirectories: true)
-        return cand
+        return hidden
     }
 
-    static func newWork(_ prefix: String) throws -> String {
-        let d = fm.temporaryDirectory.appendingPathComponent(prefix + String(UUID().uuidString.prefix(8))).path
+    /// 들여놓은 파일이나 폴더에 제 이름을 붙임. 이름이 있으면 (2), (3)을 붙임
+    private static func reveal(_ hidden: String, as path: String, isFolder: Bool = false) throws -> String {
+        pathLock.lock()
+        defer { pathLock.unlock() }
+        let target = uniquePath(path, isFolder: isFolder)
+        do {
+            try fm.moveItem(atPath: hidden, toPath: target)
+        } catch {
+            try? fm.removeItem(atPath: hidden)
+            throw error
+        }
+        return target
+    }
+
+    static func newWork(_ prefix: String, in base: URL = Tools.tempDir) throws -> String {
+        let d = base.appendingPathComponent(prefix + String(UUID().uuidString.prefix(8))).path
         try fm.createDirectory(atPath: d, withIntermediateDirectories: true)
         return d
     }
@@ -452,114 +469,91 @@ enum Engine {
     // MARK: 항목 하나
 
     /// 항목 하나를 받아 저장함. album이 있으면 그 앨범의 곡으로(mp3만, 번호·앨범 태그는 album.finish가 마무리)
+    /// 임시 폴더에서 다 만든 뒤에 저장 폴더로 옮기므로 중지하거나 실패해도 저장 폴더에 반쪽 파일이 남지 않음
+    /// 같은 곡이 이미 있어 새로 저장하지 않았으면 isNew가 false이고 files는 있던 파일임
     static func processSingle(_ item: DownloadItem, outdir: String, _ ctx: RunContext, progress: @escaping (String) -> Void,
-                              album: AlbumBuilder?, index: Int) throws -> [String] {
+                              album: AlbumBuilder?, index: Int) throws -> (files: [String], isNew: Bool) {
         let work = try newWork("soriamp_dl_")
         defer { deleteDir(work) }
-        var current: String?  // 쓰는 중인 결과 파일: 중지·실패하면 반쪽 파일이 남지 않게 지움
-        do {
-            let (src, duration) = try downloadSource(item, work, ctx, "src", progress)
-            let name = DownloadText.sanitize(item.name)
-            let chText = item.chapterText.trimmingCharacters(in: .whitespacesAndNewlines)
-            var chapters = try item.chapterMode > 0 && !chText.isEmpty
-                ? DownloadText.parseChapters(item.chapterText, duration: duration) : []
-            let mode = chapters.isEmpty ? 0 : item.chapterMode
-            let cover = try item.fmt == "mp3" && item.cover ? makeCover(item.info, work, "cover", ctx) : nil
-            var results: [String] = []
-            let info = item.info ?? MediaInfo()
+        let (src, duration) = try downloadSource(item, work, ctx, "src", progress)
+        let name = DownloadText.sanitize(item.name)
+        let chText = item.chapterText.trimmingCharacters(in: .whitespacesAndNewlines)
+        var chapters = try item.chapterMode > 0 && !chText.isEmpty
+            ? DownloadText.parseChapters(item.chapterText, duration: duration) : []
+        let mode = chapters.isEmpty ? 0 : item.chapterMode
+        let cover = try item.fmt == "mp3" && item.cover ? makeCover(item.info, work, "cover", ctx) : nil
+        var results: [String] = []
+        let info = item.info ?? MediaInfo()
 
-            if mode == 2 {  // 챕터별 파일로 분할
-                var folder = ""
-                if album == nil {
-                    pathLock.lock()
-                    defer { pathLock.unlock() }
-                    folder = try uniqueDir((outdir as NSString).appendingPathComponent(name))
-                }
-                let (split, bare) = DownloadText.splitBareChapters(chapters)  // 구분 기호 없는 '곡명 가수' → '가수 - 곡명'
-                chapters = split
-                let order: TitleOrder = bare || DownloadText.chapterArtistFirst(chapters.map(\.title)) ? .artistFirst : .songFirst
-                for (i, c) in chapters.enumerated() {
-                    let end = c.end ?? duration
-                    let label = "분할 \(i + 1)/\(chapters.count)"
-                    let output = album?.nextPath(c.title, index)
-                        ?? (folder as NSString).appendingPathComponent(DownloadText.numberedName(i + 1, chapters.count, c.title, item.fmt))
-                    current = output
-                    if item.fmt == "mp4" && item.accurateSplit {
-                        // 다시 인코딩해 지정한 시각 그대로 자름(H.264·AAC, 화질 손실이 눈에 띄지 않는 CRF 18)
-                        try runFfmpeg(["-ss", sec(c.start), "-i", src, "-t", sec(end - c.start), "-map", "0:v:0", "-map", "0:a:0?",
-                                       "-c:v", "libx264", "-crf", "18", "-preset", "medium", "-pix_fmt", "yuv420p",
-                                       "-c:a", "aac", "-b:a", "256k", "-movflags", "+faststart", output],
-                                      total: end - c.start, ctx, label: label, progress: progress)
-                    } else if item.fmt == "mp4" {
-                        // 재인코딩 없이 자름: 시작점이 앞쪽 키프레임으로 몇 초 당겨질 수 있음
-                        try runFfmpeg(["-ss", sec(c.start), "-i", src, "-t", sec(end - c.start), "-map", "0", "-c", "copy",
-                                       "-avoid_negative_ts", "make_zero", "-movflags", "+faststart", output],
-                                      total: end - c.start, ctx, label: label, progress: progress)
-                    } else {
-                        var tags = tagsFor(info, c.title, order, nil)
-                        if album == nil {
-                            tags.album = DownloadText.cleanTitle(item.name)
-                            tags.track = "\(i + 1)/\(chapters.count)"
-                            tags.albumArtist = DownloadText.cleanTitle(DownloadText.albumArtistOf(info) ?? "")
-                        }
-                        try encodeMp3(src, output, start: c.start, end: end, cover: cover, tags: tags, chapters: nil, work: work,
-                                      total: end - c.start, ctx, label: label, progress: progress)
-                    }
-                    results.append(output)
-                    current = nil
-                }
-                return results
-            }
-
-            var target: String
-            if let album {
-                target = album.nextPath(item.name, index)
-            } else {
-                // 이름을 정하자마자 빈 파일로 잡아 둠(같은 이름의 다른 작업과 겹치지 않게)
-                pathLock.lock()
-                defer { pathLock.unlock() }
-                try fm.createDirectory(atPath: outdir, withIntermediateDirectories: true)
-                target = uniquePath((outdir as NSString).appendingPathComponent(name + "." + item.fmt))
-                _ = fm.createFile(atPath: target, contents: Data())
-            }
-            current = target
-            if item.fmt == "mp4" {
-                if mode == 1 {
-                    let meta = try writeChapters(chapters, (work as NSString).appendingPathComponent("chapters.txt"))
-                    try runFfmpeg(["-i", src, "-i", meta, "-map", "0", "-map_metadata", "0",
-                                   "-map_chapters", "1", "-c", "copy", "-movflags", "+faststart", target],
-                                  total: duration, ctx, label: "챕터 넣는 중", progress: progress)
+        if mode == 2 {  // 챕터별 파일로 분할
+            let folder = (work as NSString).appendingPathComponent("split")
+            try fm.createDirectory(atPath: folder, withIntermediateDirectories: true)
+            let (split, bare) = DownloadText.splitBareChapters(chapters)  // 구분 기호 없는 '곡명 가수' → '가수 - 곡명'
+            chapters = split
+            let order: TitleOrder = bare || DownloadText.chapterArtistFirst(chapters.map(\.title)) ? .artistFirst : .songFirst
+            for (i, c) in chapters.enumerated() {
+                let end = c.end ?? duration
+                let label = "분할 \(i + 1)/\(chapters.count)"
+                let output = album?.nextPath(c.title, index)
+                    ?? (folder as NSString).appendingPathComponent(DownloadText.numberedName(i + 1, chapters.count, c.title, item.fmt))
+                if item.fmt == "mp4" && item.accurateSplit {
+                    // 다시 인코딩해 지정한 시각 그대로 자름(H.264·AAC, 화질 손실이 눈에 띄지 않는 CRF 18)
+                    try runFfmpeg(["-ss", sec(c.start), "-i", src, "-t", sec(end - c.start), "-map", "0:v:0", "-map", "0:a:0?",
+                                   "-c:v", "libx264", "-crf", "18", "-preset", "medium", "-pix_fmt", "yuv420p",
+                                   "-c:a", "aac", "-b:a", "256k", "-movflags", "+faststart", output],
+                                  total: end - c.start, ctx, label: label, progress: progress)
+                } else if item.fmt == "mp4" {
+                    // 재인코딩 없이 자름: 시작점이 앞쪽 키프레임으로 몇 초 당겨질 수 있음
+                    try runFfmpeg(["-ss", sec(c.start), "-i", src, "-t", sec(end - c.start), "-map", "0", "-c", "copy",
+                                   "-avoid_negative_ts", "make_zero", "-movflags", "+faststart", output],
+                                  total: end - c.start, ctx, label: label, progress: progress)
                 } else {
-                    try? fm.removeItem(atPath: target)
-                    try fm.moveItem(atPath: src, toPath: target)
+                    var tags = tagsFor(info, c.title, order, nil)
+                    if album == nil {
+                        tags.album = DownloadText.cleanTitle(item.name)
+                        tags.track = "\(i + 1)/\(chapters.count)"
+                        tags.albumArtist = DownloadText.cleanTitle(DownloadText.albumArtistOf(info) ?? "")
+                    }
+                    try encodeMp3(src, output, start: c.start, end: end, cover: cover, tags: tags, chapters: nil, work: work,
+                                  total: end - c.start, ctx, label: label, progress: progress)
                 }
-            } else {
-                let custom = item.customTitle.trimmingCharacters(in: .whitespaces)
-                let tags = tagsFor(info, info.title.isEmpty ? item.name : info.title, .video, custom)
-                try encodeMp3(src, target, start: nil, end: nil, cover: cover, tags: tags, chapters: mode == 1 ? chapters : nil,
-                              work: work, total: duration, ctx, label: "mp3 변환", progress: progress)
-                if album == nil {
-                    current = nil
-                    target = keepBetterMp3(target, ctx)  // 같은 곡이 이미 있으면 음질이 더 좋은 파일만 남김
-                }
+                results.append(output)
             }
-            current = nil
-            return [target]
-        } catch {
-            if let current { try? fm.removeItem(atPath: current) }
-            throw error
+            if album != nil { return (results, true) }
+            try ctx.check()
+            let saved = try reveal(bringIn(folder, to: outdir), as: (outdir as NSString).appendingPathComponent(name), isFolder: true)
+            return (results.map { (saved as NSString).appendingPathComponent(($0 as NSString).lastPathComponent) }, true)
         }
+
+        var target = album?.nextPath(item.name, index) ?? (work as NSString).appendingPathComponent("out." + item.fmt)
+        if item.fmt == "mp4" {
+            if mode == 1 {
+                let meta = try writeChapters(chapters, (work as NSString).appendingPathComponent("chapters.txt"))
+                try runFfmpeg(["-i", src, "-i", meta, "-map", "0", "-map_metadata", "0",
+                               "-map_chapters", "1", "-c", "copy", "-movflags", "+faststart", target],
+                              total: duration, ctx, label: "챕터 넣는 중", progress: progress)
+            } else {
+                target = src
+            }
+        } else {
+            let custom = item.customTitle.trimmingCharacters(in: .whitespaces)
+            let tags = tagsFor(info, info.title.isEmpty ? item.name : info.title, .video, custom)
+            try encodeMp3(src, target, start: nil, end: nil, cover: cover, tags: tags, chapters: mode == 1 ? chapters : nil,
+                          work: work, total: duration, ctx, label: "mp3 변환", progress: progress)
+        }
+        if album != nil { return ([target], true) }
+        try ctx.check()
+        let path = (outdir as NSString).appendingPathComponent(name + "." + item.fmt)
+        if item.fmt == "mp3" { return try saveBetterMp3(target, as: path, ctx) }
+        return ([try reveal(bringIn(target, to: outdir), as: path)], true)
     }
 
     // MARK: 같은 곡 정리
 
-    private static func songKey(_ path: String) -> (stem: String, tag: String?) {
-        let base = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
-        let stem = base.replacingOccurrences(of: #" \(\d+\)$"#, with: "", options: .regularExpression).lowercased()
-        guard let t = ID3.read(url: URL(fileURLWithPath: path)) else { return (stem, nil) }
-        let title = t.title.trimmingCharacters(in: .whitespaces).lowercased()
-        let artist = t.artist.trimmingCharacters(in: .whitespaces).lowercased()
-        return (stem, !title.isEmpty && !artist.isEmpty ? title + "\u{1}" + artist : nil)
+    private typealias Song = (title: String, artist: String, duration: Double)
+
+    private static func song(_ path: String, _ tag: TagInfo) -> Song {
+        (tag.title, tag.artist, probeDuration(path))
     }
 
     private static func quality(_ path: String) -> (bitrate: Double, rate: Double) {
@@ -573,43 +567,42 @@ enum Engine {
         x.bitrate != y.bitrate ? x.bitrate > y.bitrate : x.rate > y.rate
     }
 
-    /// 휴지통으로 옮김(못 하면 지움)
-    static func toTrash(_ path: String) {
-        do {
-            try fm.trashItem(at: URL(fileURLWithPath: path), resultingItemURL: nil)
-        } catch {
-            try? fm.removeItem(atPath: path)
-        }
-    }
+    private static let songLock = NSLock()
 
-    /// 같은 폴더에 같은 곡 mp3가 이미 있으면 음질이 더 좋은 파일 하나만 남김(같으면 기존 파일). 남은 파일 경로를 돌려줌
-    /// 같은 곡: 파일 이름이 같거나(' (2)' 번호 무시) 태그의 곡명·가수가 같음. 밀려난 파일은 휴지통으로
-    private static func keepBetterMp3(_ fresh: String, _ ctx: RunContext) -> String {
-        let folder = (fresh as NSString).deletingLastPathComponent
-        let (stem, tag) = songKey(fresh)
-        let freshStd = (fresh as NSString).standardizingPath
+    /// 저장 폴더에 같은 곡 mp3가 이미 있으면 음질이 더 좋은 쪽만 남김(같으면 있던 파일). 밀려난 파일은 휴지통으로 보내고,
+    /// 휴지통이 없는 디스크처럼 보내지 못하면 지우지 않고 두 파일을 모두 남김
+    static func saveBetterMp3(_ fresh: String, as path: String, _ ctx: RunContext) throws -> (files: [String], isNew: Bool) {
+        // 함께 받는 다른 항목이 같은 곡이어도 하나씩 견주게 함
+        songLock.lock()
+        defer { songLock.unlock() }
+        let folder = (path as NSString).deletingLastPathComponent
         var same: [String] = []
-        for f in (try? fm.contentsOfDirectory(atPath: folder)) ?? [] where f.lowercased().hasSuffix(".mp3") {
-            let old = (folder as NSString).appendingPathComponent(f)
-            if (old as NSString).standardizingPath.lowercased() == freshStd.lowercased() { continue }
-            let (s, t) = songKey(old)
-            if s == stem || (tag != nil && t == tag) { same.append(old) }
-        }
-        if same.isEmpty { return fresh }
-        let qualities = same.map { ($0, quality($0)) }
-        let bestOld = qualities.max { better($1.1, $0.1) }!
-        if better(quality(fresh), bestOld.1) {
-            let target = songKey(bestOld.0).stem == stem ? bestOld.0 : fresh
-            for old in same {
-                toTrash(old)
-                ctx.log("같은 곡의 더 낮은 음질 파일을 휴지통으로 옮김: " + (old as NSString).lastPathComponent)
+        if let tag = ID3.read(url: URL(fileURLWithPath: fresh)) {
+            let new = song(fresh, tag)
+            for f in (try? fm.contentsOfDirectory(atPath: folder)) ?? [] where f.lowercased().hasSuffix(".mp3") && !f.hasPrefix(".") {
+                let old = (folder as NSString).appendingPathComponent(f)
+                // 길이를 재는 데 시간이 걸리므로 제목과 가수가 같은 파일만 잼
+                guard let t = ID3.read(url: URL(fileURLWithPath: old)),
+                      DownloadText.isSameSong(new, (t.title, t.artist, new.duration)),
+                      DownloadText.isSameSong(new, song(old, t)) else { continue }
+                same.append(old)
             }
-            if target != fresh { try? fm.moveItem(atPath: fresh, toPath: target) }
-            return fm.fileExists(atPath: target) ? target : fresh
         }
-        toTrash(fresh)
-        ctx.log("같은 곡이 이미 같거나 더 좋은 음질로 있어 기존 파일을 남김: " + (bestOld.0 as NSString).lastPathComponent)
-        return bestOld.0
+        if let best = same.map({ ($0, quality($0)) }).max(by: { better($1.1, $0.1) }), !better(quality(fresh), best.1) {
+            ctx.log("같은 곡이 이미 같거나 더 좋은 음질로 있어 있던 파일을 남김: " + (best.0 as NSString).lastPathComponent)
+            return ([best.0], false)
+        }
+        let hidden = try bringIn(fresh, to: folder)
+        for old in same {
+            let name = (old as NSString).lastPathComponent
+            do {
+                try fm.trashItem(at: URL(fileURLWithPath: old), resultingItemURL: nil)
+                ctx.log("같은 곡의 더 낮은 음질 파일을 휴지통으로 옮김: " + name)
+            } catch {
+                ctx.log("같은 곡의 더 낮은 음질 파일을 휴지통으로 옮기지 못해 둘 다 남김: " + name)
+            }
+        }
+        return ([try reveal(hidden, as: path)], true)
     }
 
     // MARK: 병합
@@ -629,111 +622,108 @@ enum Engine {
         let fmt = items[0].fmt
         let work = try newWork("soriamp_merge_")
         defer { deleteDir(work) }
-        var output: String?
-        do {
-            var parts = [(path: String, duration: Double)](repeating: ("", 0), count: items.count)
-            var failure: Error?
-            let sync = NSLock()
-            parallel(items.count, jobs) { i in
+        var parts = [(path: String, duration: Double)](repeating: ("", 0), count: items.count)
+        var failure: Error?
+        let sync = NSLock()
+        parallel(items.count, jobs) { i in
+            sync.lock()
+            let stop = failure != nil
+            sync.unlock()
+            if stop || ctx.isCancelled { return }
+            do {
+                onItem(i, "다운로드 중", nil)
+                let r = try downloadSource(items[i], work, ctx, String(format: "part%03ld", i)) { onItem(i, nil, $0) }
                 sync.lock()
-                let stop = failure != nil
+                parts[i] = r
                 sync.unlock()
-                if stop || ctx.isCancelled { return }
-                do {
-                    onItem(i, "다운로드 중", nil)
-                    let r = try downloadSource(items[i], work, ctx, String(format: "part%03ld", i)) { onItem(i, nil, $0) }
-                    sync.lock()
-                    parts[i] = r
-                    sync.unlock()
-                    onItem(i, "받음", nil)
-                } catch {
-                    sync.lock()
-                    if failure == nil { failure = error }
-                    sync.unlock()
-                    ctx.cancel()  // 하나라도 실패하면 나머지를 멈춤
-                }
+                onItem(i, "받음", nil)
+            } catch {
+                sync.lock()
+                if failure == nil { failure = error }
+                sync.unlock()
+                ctx.cancel()  // 하나라도 실패하면 나머지를 멈춤
             }
-            if let failure { throw failure }
-            try ctx.check()
-
-            var chapters: [Chapter] = []
-            var offset = 0.0
-            for (i, part) in parts.enumerated() {
-                let dur = part.duration
-                // 병합에서는 챕터 방식과 관계없이 챕터 목록이 있으면 그대로 씀
-                let text = items[i].chapterText.trimmingCharacters(in: .whitespacesAndNewlines)
-                let inner = try text.isEmpty ? [] : DownloadText.parseChapters(items[i].chapterText, duration: dur)
-                if inner.isEmpty {
-                    chapters.append(Chapter(offset, offset + dur, items[i].name))
-                } else {
-                    chapters += inner.map { Chapter(offset + $0.start, offset + ($0.end ?? dur), $0.title) }
-                }
-                offset += dur
-            }
-            let total = offset
-            let meta = try writeChapters(chapters, (work as NSString).appendingPathComponent("chapters.txt"))
-            try fm.createDirectory(atPath: outdir, withIntermediateDirectories: true)
-            let out = uniquePath((outdir as NSString).appendingPathComponent(DownloadText.sanitize(mergedName) + "." + fmt))
-            output = out
-            let n = parts.count
-            let inputs = parts.flatMap { ["-i", $0.path] }
-            let album = (albumName?.isEmpty ?? true) ? mergedName : albumName!
-
-            if fmt == "mp3" {
-                // 원본 음성을 한 번만 인코딩(mp3를 다시 mp3로 만들지 않음)
-                var flt = ""
-                for i in 0..<n { flt += "[\(i):a]aresample=48000:resampler=soxr:precision=28,aformat=channel_layouts=stereo[a\(i)];" }
-                for i in 0..<n { flt += "[a\(i)]" }
-                flt += "concat=n=\(n):v=0:a=1[a]"
-                let first = items[0]
-                let cover = try first.cover ? makeCover(first.info, work, "cover", ctx) : nil
-                var tags = Mp3Tags(title: DownloadText.cleanTitle(mergedName),
-                                   artist: DownloadText.cleanTitle(DownloadText.channelName(first.info?.uploader)),
-                                   album: DownloadText.cleanTitle(album), albumArtist: nil, year: nil, track: nil,
-                                   genre: DownloadText.genre(first.info?.category))
-                if tags.artist?.isEmpty ?? true { tags.artist = "Unknown Artist" }
-                try encodeMp3(inputs: inputs, filter: flt, out, cover: cover, tags: tags, chapters: chapters, work: work,
-                              total: total, ctx, label: "병합", progress: mergeProgress)
-                return [out]
-            }
-
-            let sigs = parts.map { streamSig($0.path) }
-            if Set(sigs).count == 1 {
-                ctx.log("형식이 모두 같아 재인코딩 없이 이어 붙입니다")
-                let lst = (work as NSString).appendingPathComponent("list.txt")
-                let body = parts.map { "file '" + $0.path.replacingOccurrences(of: "'", with: "'\\''") + "'" }.joined(separator: "\n") + "\n"
-                try body.write(toFile: lst, atomically: true, encoding: .utf8)
-                try runFfmpeg(["-f", "concat", "-safe", "0", "-i", lst, "-i", meta, "-map", "0", "-map_chapters", "1",
-                               "-c", "copy", "-metadata", "album=" + album, "-movflags", "+faststart", out],
-                              total: total, ctx, label: "병합", progress: mergeProgress)
-                return [out]
-            }
-
-            // 해상도·코덱이 달라 그대로 못 붙임: 가장 큰 해상도 기준 H.264로 맞춰 인코딩(음성은 무손실 ALAC)
-            ctx.log("영상 형식이 서로 달라 H.264로 다시 인코딩해 병합합니다 (시간이 걸립니다)")
-            let dims = sigs.map { s -> (w: Double, h: Double, fps: Double) in
-                let p = s.components(separatedBy: "|")
-                return (Double(p[1]) ?? 0, Double(p[2]) ?? 0, fps(p[3]))
-            }
-            let big = dims.max { $0.w * $0.h < $1.w * $1.h }!
-            let w = Int(big.w) / 2 * 2, h = Int(big.h) / 2 * 2
-            let rate = min(60, Int(dims.map(\.fps).max() ?? 30))
-            var fl = ""
-            for i in 0..<n {
-                fl += "[\(i):v]scale=\(w):\(h):force_original_aspect_ratio=decrease,pad=\(w):\(h):(ow-iw)/2:(oh-ih)/2,setsar=1,fps=\(rate),format=yuv420p[v\(i)];"
-                fl += "[\(i):a]aresample=48000:resampler=soxr:precision=28,aformat=channel_layouts=stereo[a\(i)];"
-            }
-            for i in 0..<n { fl += "[v\(i)][a\(i)]" }
-            fl += "concat=n=\(n):v=1:a=1[v][a]"
-            try runFfmpeg(inputs + ["-i", meta, "-filter_complex", fl, "-map", "[v]", "-map", "[a]", "-map_chapters", String(n),
-                                    "-c:v", "libx264", "-crf", "18", "-preset", "medium", "-c:a", "alac", "-metadata", "album=" + album,
-                                    "-movflags", "+faststart", out],
-                          total: total, ctx, label: "재인코딩 병합", progress: mergeProgress)
-            return [out]
-        } catch {
-            if let output { try? fm.removeItem(atPath: output) }  // 반쪽만 만들어진 병합 파일은 지움
-            throw error
         }
+        if let failure { throw failure }
+        try ctx.check()
+
+        var chapters: [Chapter] = []
+        var offset = 0.0
+        for (i, part) in parts.enumerated() {
+            let dur = part.duration
+            // 병합에서는 챕터 방식과 관계없이 챕터 목록이 있으면 그대로 씀
+            let text = items[i].chapterText.trimmingCharacters(in: .whitespacesAndNewlines)
+            let inner = try text.isEmpty ? [] : DownloadText.parseChapters(items[i].chapterText, duration: dur)
+            if inner.isEmpty {
+                chapters.append(Chapter(offset, offset + dur, items[i].name))
+            } else {
+                chapters += inner.map { Chapter(offset + $0.start, offset + ($0.end ?? dur), $0.title) }
+            }
+            offset += dur
+        }
+        let total = offset
+        let meta = try writeChapters(chapters, (work as NSString).appendingPathComponent("chapters.txt"))
+        let out = (work as NSString).appendingPathComponent("merged." + fmt)
+        func save() throws -> [String] {
+            try ctx.check()
+            let path = (outdir as NSString).appendingPathComponent(DownloadText.sanitize(mergedName) + "." + fmt)
+            return [try reveal(bringIn(out, to: outdir), as: path)]
+        }
+        let n = parts.count
+        let inputs = parts.flatMap { ["-i", $0.path] }
+        let album = (albumName?.isEmpty ?? true) ? mergedName : albumName!
+
+        if fmt == "mp3" {
+            // 원본 음성을 한 번만 인코딩(mp3를 다시 mp3로 만들지 않음)
+            var flt = ""
+            for i in 0..<n { flt += "[\(i):a]aresample=48000:resampler=soxr:precision=28,aformat=channel_layouts=stereo[a\(i)];" }
+            for i in 0..<n { flt += "[a\(i)]" }
+            flt += "concat=n=\(n):v=0:a=1[a]"
+            let first = items[0]
+            let cover = try first.cover ? makeCover(first.info, work, "cover", ctx) : nil
+            var tags = Mp3Tags(title: DownloadText.cleanTitle(mergedName),
+                               artist: DownloadText.cleanTitle(DownloadText.channelName(first.info?.uploader)),
+                               album: DownloadText.cleanTitle(album), albumArtist: nil, year: nil, track: nil,
+                               genre: DownloadText.genre(first.info?.category))
+            if tags.artist?.isEmpty ?? true { tags.artist = "Unknown Artist" }
+            try encodeMp3(inputs: inputs, filter: flt, out, cover: cover, tags: tags, chapters: chapters, work: work,
+                          total: total, ctx, label: "병합", progress: mergeProgress)
+            return try save()
+        }
+
+        let sigs = parts.map { streamSig($0.path) }
+        if Set(sigs).count == 1 {
+            ctx.log("형식이 모두 같아 재인코딩 없이 이어 붙입니다")
+            let lst = (work as NSString).appendingPathComponent("list.txt")
+            let body = parts.map { "file '" + $0.path.replacingOccurrences(of: "'", with: "'\\''", options: .literal) + "'" }.joined(separator: "\n") + "\n"
+            try body.write(toFile: lst, atomically: true, encoding: .utf8)
+            try runFfmpeg(["-f", "concat", "-safe", "0", "-i", lst, "-i", meta, "-map", "0", "-map_chapters", "1",
+                           "-c", "copy", "-metadata", "album=" + album, "-movflags", "+faststart", out],
+                          total: total, ctx, label: "병합", progress: mergeProgress)
+            return try save()
+        }
+
+        // 해상도·코덱이 달라 그대로 못 붙임: 가장 큰 해상도 기준 H.264로 맞춰 인코딩(음성은 무손실 ALAC)
+        ctx.log("영상 형식이 서로 달라 H.264로 다시 인코딩해 병합합니다 (시간이 걸립니다)")
+        let dims = sigs.map { s -> (w: Double, h: Double, fps: Double) in
+            let p = s.components(separatedBy: "|")
+            return (Double(p[1]) ?? 0, Double(p[2]) ?? 0, fps(p[3]))
+        }
+        let big = dims.max { $0.w * $0.h < $1.w * $1.h }!
+        let w = Int(big.w) / 2 * 2, h = Int(big.h) / 2 * 2
+        let rate = min(60, Int(dims.map(\.fps).max() ?? 30))
+        var fl = ""
+        for i in 0..<n {
+            fl += "[\(i):v]scale=\(w):\(h):force_original_aspect_ratio=decrease,pad=\(w):\(h):(ow-iw)/2:(oh-ih)/2,setsar=1,fps=\(rate),format=yuv420p[v\(i)];"
+            fl += "[\(i):a]aresample=48000:resampler=soxr:precision=28,aformat=channel_layouts=stereo[a\(i)];"
+        }
+        for i in 0..<n { fl += "[v\(i)][a\(i)]" }
+        fl += "concat=n=\(n):v=1:a=1[v][a]"
+        try runFfmpeg(inputs + ["-i", meta, "-filter_complex", fl, "-map", "[v]", "-map", "[a]", "-map_chapters", String(n),
+                                "-c:v", "libx264", "-crf", "18", "-preset", "medium", "-c:a", "alac", "-metadata", "album=" + album,
+                                "-movflags", "+faststart", out],
+                      total: total, ctx, label: "재인코딩 병합", progress: mergeProgress)
+        return try save()
     }
 
     private static func fps(_ rate: String) -> Double {

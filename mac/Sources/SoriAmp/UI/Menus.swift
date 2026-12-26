@@ -154,6 +154,7 @@ enum Menus {
         var items: [NSMenuItem] = [ActionItem("시스템 기본 출력", checked: selected == nil) { c.setOutputDevice(nil) }]
         items.append(.separator())
         items += OutputDevice.all.map { d in ActionItem(d.name, checked: d.uid == selected) { c.setOutputDevice(d.uid) } }
+        if let name = OutputDevice.missingName { items.append(ActionItem("\(name) (연결 안 됨)", checked: true) {}) }
         items.append(.separator())
         items.append(ActionItem("독점 모드", checked: c.exclusive) { c.exclusive.toggle() })
         return items

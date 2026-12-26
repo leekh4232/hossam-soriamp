@@ -26,3 +26,18 @@ public struct Theme: Codable, Equatable {
     /// 0 바탕, 1 점무늬, 2~17 스펙트럼(위→아래), 18~22 오실로스코프, 23 피크
     public var vis: [RGB]
 }
+
+extension Theme {
+    /// 가져온 테마의 이름이 이미 있으면 「이름 (2)」로 바꿈. 색까지 같은 테마가 이미 있으면 그 테마를 돌려줌
+    public static func unique(_ theme: Theme, among existing: [Theme]) -> Theme {
+        var t = theme
+        var n = 2
+        while let same = existing.first(where: { $0.name.lowercased() == t.name.lowercased() }) {
+            t.name = same.name
+            if same == t { return same }
+            t.name = "\(theme.name) (\(n))"
+            n += 1
+        }
+        return t
+    }
+}

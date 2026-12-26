@@ -13,10 +13,7 @@ enum LastFM {
         get { defaults.string(forKey: "lastfm.apiKey") ?? "" }
         set { defaults.set(newValue, forKey: "lastfm.apiKey") }
     }
-    static var secret: String {
-        get { Keychain.get("lastfm.secret") ?? "" }
-        set { Keychain.set("lastfm.secret", newValue) }
-    }
+    static var secret: String { Keychain.get("lastfm.secret") ?? "" }
     private static var sessionKey: String? {
         get { Keychain.get("lastfm.session") }
         set { Keychain.set("lastfm.session", newValue) }
@@ -39,15 +36,15 @@ enum LastFM {
 
     /// 브라우저에서 SoriAmp를 허용받은 뒤 로그인 키를 받아 저장함
     static func connect(apiKey key: String, secret sec: String, done: @escaping (String?) -> Void) {
-        apiKey = key.trimmingCharacters(in: .whitespaces)
-        secret = sec.trimmingCharacters(in: .whitespaces)
-        call(["method": "auth.getToken"], post: false) { r in
+        // 연결이 끝난 뒤에만 저장함: 도중에 취소하거나 실패해도 앞서 넣어 둔 값이 바뀌지 않음
+        let key = key.trimmingCharacters(in: .whitespaces), sec = sec.trimmingCharacters(in: .whitespaces)
+        call(["method": "auth.getToken"], post: false, key: key, secret: sec) { r in
             guard case .success(let json) = r, let token = json["token"] as? String else {
                 done(r.errorText ?? "토큰을 받을 수 없음")
                 return
             }
             var c = URLComponents(string: "https://www.last.fm/api/auth/")!
-            c.queryItems = [URLQueryItem(name: "api_key", value: apiKey), URLQueryItem(name: "token", value: token)]
+            c.queryItems = [URLQueryItem(name: "api_key", value: key), URLQueryItem(name: "token", value: token)]
             NSWorkspace.shared.open(c.url!)
             let a = NSAlert()
             a.messageText = "브라우저에서 SoriAmp를 허용한 뒤 확인을 누르세요"
@@ -56,15 +53,20 @@ enum LastFM {
             a.addButton(withTitle: "취소")
             NSApp.activate(ignoringOtherApps: true)
             guard a.runModal() == .alertFirstButtonReturn else { done("취소함"); return }
-            call(["method": "auth.getSession", "token": token], post: false) { r in
+            call(["method": "auth.getSession", "token": token], post: false, key: key, secret: sec) { r in
                 guard case .success(let json) = r, let s = json["session"] as? [String: Any],
                       let k = s["key"] as? String else {
                     done(r.errorText ?? "허용을 확인할 수 없음")
                     return
                 }
-                sessionKey = k
+                guard Keychain.set("lastfm.secret", sec), Keychain.set("lastfm.session", k) else {
+                    done("로그인 정보를 키체인에 저장할 수 없음")
+                    return
+                }
+                apiKey = key
                 defaults.set(s["name"] as? String, forKey: "lastfm.user")
                 done(nil)
+                flush()
             }
         }
     }
@@ -101,11 +103,13 @@ enum LastFM {
         set { defaults.set(newValue, forKey: "lastfm.queue") }
     }
     private static var flushing = false
+    /// 거절된 묶음에서 문제의 기록을 찾으려고 하나씩 보낼 남은 개수
+    private static var oneByOne = 0
 
     /// 모아 둔 기록을 50개씩 보냄
     private static func flush() {
         guard active, !flushing else { return }
-        let batch = Array(pending.prefix(50))
+        let batch = Array(pending.prefix(oneByOne > 0 ? 1 : 50))
         guard !batch.isEmpty else { return }
         flushing = true
         var p = ["method": "track.scrobble"]
@@ -116,24 +120,40 @@ enum LastFM {
             flushing = false
             switch r {
             case .success:
-                pending = Array(pending.dropFirst(batch.count))
-                if !pending.isEmpty { flush() }
-            case .failure(let e as Failure) where [9, 10, 26].contains(e.code):
-                // 로그인 키가 만료됐거나 API 키가 막힘. 기록은 남겨 두고 다시 연결하게 함
-                disconnect()
-                PlayerController.shared.showFlash("Last.fm 연결이 끊어짐. 환경설정에서 다시 연결하세요", seconds: 5)
+                sent(batch)
+            case .failure(let e as Failure):
+                switch Scrobble.refusal(e.code) {
+                case .reconnect:
+                    // 로그인 키가 만료됐거나 API 키가 막힘. 기록은 남겨 두고 다시 연결하게 함
+                    disconnect()
+                    PlayerController.shared.showFlash("Last.fm 연결이 끊어짐. 환경설정에서 다시 연결하세요", seconds: 5)
+                case .drop where batch.count > 1:
+                    // 하나가 잘못되면 묶음 전체가 거절되므로 하나씩 보내 그 기록만 버림
+                    oneByOne = batch.count
+                    flush()
+                case .drop:
+                    sent(batch)
+                case .retry:
+                    break
+                }
             case .failure:
                 break  // 네트워크 문제는 다음 기록 때 다시 보냄
             }
         }
     }
 
+    private static func sent(_ batch: [[String: String]]) {
+        pending = Scrobble.remove(batch, from: pending)
+        oneByOne = max(0, oneByOne - batch.count)
+        flush()
+    }
+
     // MARK: 요청
 
-    private static func call(_ params: [String: String], post: Bool,
+    private static func call(_ params: [String: String], post: Bool, key: String = apiKey, secret: String = secret,
                              done: @escaping (Result<[String: Any], Error>) -> Void) {
         var p = params
-        p["api_key"] = apiKey
+        p["api_key"] = key
         if post, let sk = sessionKey { p["sk"] = sk }
         p["api_sig"] = Scrobble.signature(p, secret: secret)
         p["format"] = "json"

@@ -29,6 +29,8 @@ final class WindowManager: NSObject, NSWindowDelegate {
     private var resizeStartSize = CGSize.zero
 
     func setup() {
+        NotificationCenter.default.addObserver(self, selector: #selector(screensChanged),
+                                               name: NSApplication.didChangeScreenParametersNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(appDidBecomeActive),
                                                name: NSApplication.didBecomeActiveNotification, object: nil)
         let views: [WindowKind: BaseView] = [.main: MainView(), .eq: EQView(), .playlist: PlaylistView()]
@@ -158,6 +160,7 @@ final class WindowManager: NSObject, NSWindowDelegate {
     func setAlwaysOnTop(_ on: Bool) {
         alwaysOnTop = on
         for w in windows.values { w.level = on ? .floating : .normal }
+        PanelController.applyLevel()
         save()
         PlayerController.shared.changed()
     }
@@ -351,10 +354,9 @@ final class WindowManager: NSObject, NSWindowDelegate {
         var frames: [WindowKind: NSRect] = [:]
         for k in WindowKind.allCases {
             guard let p = defaults.array(forKey: "pos.\(k.rawValue)") as? [Double], p.count == 2 else { continue }
-            let saved = NSPoint(x: p[0], y: p[1]), size = pixelSize(k)
-            if NSScreen.screens.contains(where: { $0.frame.insetBy(dx: -20, dy: -20).contains(saved) }) {
-                frames[k] = NSRect(x: saved.x, y: saved.y - size.height, width: size.width, height: size.height)
-            }
+            let size = pixelSize(k)
+            let saved = NSRect(x: p[0], y: p[1] - size.height, width: size.width, height: size.height)
+            if isReachable(saved) { frames[k] = saved }
         }
         // 남은 자리가 하나도 없으면(처음 실행 등) 세 창을 화면 위쪽 가운데에 세로로 쌓음
         let stacks = frames.isEmpty
@@ -376,6 +378,27 @@ final class WindowManager: NSObject, NSWindowDelegate {
             let key = "visible.\(k.rawValue)"
             if defaults.object(forKey: key) == nil || defaults.bool(forKey: key) { windows[k]!.orderFront(nil) }
         }
+    }
+
+    private func isReachable(_ r: NSRect) -> Bool {
+        Snap.reachable(r, grip: 14 * scale, screens: NSScreen.screens.map(\.visibleFrame))
+    }
+
+    /// 모니터가 빠지거나 해상도가 바뀌면 제목줄을 잡을 수 없게 된 창을 화면 안으로 옮김
+    /// 먼저 그런 창들을 한 덩어리로 옮겨 배치를 지키고, 그래도 벗어나는 창만 따로 옮김
+    @objc private func screensChanged() {
+        let screens = NSScreen.screens.map(\.visibleFrame)
+        let lost = WindowKind.allCases.filter { !isReachable(windows[$0]!.frame) }
+        guard !screens.isEmpty, let first = lost.first else { return }
+        func move(_ k: WindowKind, by d: CGSize) {
+            let f = windows[k]!.frame
+            windows[k]!.setFrameOrigin(NSPoint(x: f.minX + d.width, y: f.minY + d.height))
+        }
+        let whole = lost.dropFirst().reduce(windows[first]!.frame) { $0.union(windows[$1]!.frame) }
+        let shift = Snap.pullIn(whole, screens: screens)
+        lost.forEach { move($0, by: shift) }
+        for k in lost where !isReachable(windows[k]!.frame) { move(k, by: Snap.pullIn(windows[k]!.frame, screens: screens)) }
+        save()
     }
 
     // MARK: NSWindowDelegate

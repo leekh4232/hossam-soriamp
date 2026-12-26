@@ -12,5 +12,7 @@ let package = Package(
         .target(name: "SoriAmpCore"),
         .executableTarget(name: "SoriAmp", dependencies: ["SoriAmpCore"]),
         .testTarget(name: "SoriAmpCoreTests", dependencies: ["SoriAmpCore"]),
+        // 화면을 띄우지 않고 볼 수 있는 앱 쪽 동작(앨범 정리, 같은 곡 판정)
+        .testTarget(name: "SoriAmpTests", dependencies: ["SoriAmp", "SoriAmpCore"]),
     ]
 )

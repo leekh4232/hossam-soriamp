@@ -153,7 +153,10 @@ struct JobOptions {
 }
 
 final class JobResult {
+    /// 이번에 새로 만든 파일
     var saved: [String] = []
+    /// 같은 곡이 이미 있어 새로 저장하지 않은 항목 수
+    var kept = 0
     var failed: [(name: String, error: String)] = []
     var cancelled = false
     var album: String?
@@ -165,8 +168,9 @@ final class JobResult {
 final class AlbumBuilder {
     var name: String
     let folder: String
-    private var existing: [String] = []
-    private let insertAt: Int
+    /// 이 곡 바로 뒤에 넣음(파일 이름). nil이면 맨 앞
+    private var after: String?
+    private let atEnd: Bool
     private let stage: String
     private var parts: [Int: [String]] = [:]
     private let sync = NSLock()
@@ -175,11 +179,12 @@ final class AlbumBuilder {
     init(name: String, outdir: String, folder existingFolder: String? = nil, insertAt pos: Int? = nil) throws {
         if let f = existingFolder {
             folder = f
+            // 읽을 수 없는 폴더를 빈 앨범으로 보면 1번부터 다시 매기므로 여기서 멈춤
+            _ = try FileManager.default.contentsOfDirectory(atPath: f)
             let info = Self.scan(f)
-            existing = info.tracks.map { (f as NSString).appendingPathComponent($0) }
             self.name = name.isEmpty ? info.name : name
-            let n = existing.count
-            if let p = pos, p >= 0 { insertAt = min(p, n) } else { insertAt = n }
+            atEnd = pos.map { $0 < 0 || $0 >= info.tracks.count } ?? true
+            after = pos.flatMap { $0 > 0 && $0 <= info.tracks.count ? info.tracks[$0 - 1] : nil }
         } else {
             self.name = name
             let base = (outdir as NSString).appendingPathComponent(DownloadText.sanitize(name))
@@ -190,15 +195,16 @@ final class AlbumBuilder {
                 n += 1
             }
             folder = cand
-            insertAt = 0  // 폴더는 finish에서 만듦(모두 실패하면 빈 폴더를 남기지 않게)
+            atEnd = true  // 폴더는 finish에서 만듦(모두 실패하면 빈 폴더를 남기지 않게)
         }
         stage = try Engine.newWork("soriamp_album_")
     }
 
-    /// 기존 앨범 폴더의 곡(파일 이름순)과 앨범 이름(첫 곡의 앨범 태그, 없으면 폴더 이름)
+    /// 기존 앨범 폴더의 곡(파일 이름순, 1·2·10처럼 숫자는 크기순)과 앨범 이름(첫 곡의 앨범 태그, 없으면 폴더 이름)
     static func scan(_ folder: String) -> (name: String, tracks: [String]) {
         let files = (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []
-        let tracks = files.filter { $0.lowercased().hasSuffix(".mp3") && !$0.hasPrefix(".") }.sorted { Array($0.utf16).lexicographicallyPrecedes(Array($1.utf16)) }
+        let tracks = files.filter { $0.lowercased().hasSuffix(".mp3") && !$0.hasPrefix(".") }
+            .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         var name = ""
         for f in tracks {
             name = ID3.read(url: URL(fileURLWithPath: (folder as NSString).appendingPathComponent(f)))?.album
@@ -228,42 +234,60 @@ final class AlbumBuilder {
         parts[index] = nil
     }
 
-    /// 기존 곡까지 번호를 다시 매기고 앨범·트랙 번호(n/전체)·앨범 가수를 씀
-    func finish() throws -> [String] {
-        let fresh = parts.keys.sorted().flatMap { parts[$0] ?? [] }.filter { fm.fileExists(atPath: $0) }
-        let old = existing.filter { fm.fileExists(atPath: $0) }
-        let k = min(insertAt, old.count)
-        let files = Array(old.prefix(k)) + fresh + Array(old.dropFirst(k))
-        let artists = Set(files.map { ID3.read(url: URL(fileURLWithPath: $0))?.artist.trimmingCharacters(in: .whitespaces) ?? "" }.filter { !$0.isEmpty })
-        let albumArtist = artists.count == 1 ? artists.first! : "Various Artists"
-        let targets = files.enumerated().map {
-            (folder as NSString).appendingPathComponent(DownloadText.renumber(($0.element as NSString).lastPathComponent, $0.offset + 1, files.count))
+    /// 기존 곡까지 번호를 다시 매기고 앨범·트랙 번호(n/전체)·앨범 가수를 씀. 항목 번호마다 새로 들어간 파일을 돌려줌
+    /// 새 곡이 없으면 기존 앨범을 건드리지 않음. 이름을 바꾸다 실패하면 모두 되돌림
+    func finish(log: (String) -> Void) throws -> [Int: [String]] {
+        defer { try? fm.removeItem(atPath: stage) }
+        let fresh = parts.keys.sorted().flatMap { i in (parts[i] ?? []).filter(fm.fileExists).map { (index: i, path: $0) } }
+        guard !fresh.isEmpty else { return [:] }
+        // 받는 동안 폴더가 바뀌었을 수 있어 다시 읽음
+        let old = Self.scan(folder).tracks
+        let k = atEnd ? old.count : after.map { (old.firstIndex(of: $0) ?? old.count - 1) + 1 } ?? 0
+        let total = old.count + fresh.count
+        func path(_ name: String) -> String { (folder as NSString).appendingPathComponent(name) }
+        func target(_ file: String, _ i: Int) -> String {
+            path(DownloadText.renumber((file as NSString).lastPathComponent, i + 1, total))
         }
-        if !fresh.isEmpty { try fm.createDirectory(atPath: folder, withIntermediateDirectories: true) }
-        let oldSet = Set(old)
-        // 이름이 바뀌는 기존 곡은 다른 곡 이름과 겹치지 않게 임시 이름을 거쳐 바꿈
-        var moving: [String: String] = [:]
-        for i in files.indices where oldSet.contains(files[i]) && files[i].lowercased() != targets[i].lowercased() {
-            let tmp = (folder as NSString).appendingPathComponent(String(format: ".renumber_%05ld.mp3", moving.count))
-            try fm.moveItem(atPath: files[i], toPath: tmp)
-            moving[files[i]] = tmp
+        let olds = old.enumerated().map { n, name in
+            let i = n < k ? n : n + fresh.count
+            return (from: path(name), to: target(name, i), track: i + 1)
         }
-        var done: [String] = []
-        let album = DownloadText.cleanTitle(name)
-        for i in files.indices {
-            let f = files[i], t = targets[i]
-            let tags = ["TALB": album, "TPE2": albumArtist, "TRCK": "\(i + 1)/\(files.count)"]
-            if oldSet.contains(f) {
-                if let tmp = moving[f] { try fm.moveItem(atPath: tmp, toPath: t) }
-                try ID3.setFrames(tags, to: URL(fileURLWithPath: t))
-            } else {
-                try ID3.setFrames(tags, to: URL(fileURLWithPath: f))
-                try fm.moveItem(atPath: f, toPath: t)
+        let news = fresh.enumerated().map { n, f in (index: f.index, from: f.path, to: target(f.path, k + n), track: k + n + 1) }
+
+        let artists = Set((olds.map(\.from) + news.map(\.from)).map {
+            ID3.read(url: URL(fileURLWithPath: $0))?.artist.trimmingCharacters(in: .whitespaces) ?? ""
+        }.filter { !$0.isEmpty })
+        let common = ["TALB": DownloadText.cleanTitle(name), "TPE2": artists.count == 1 ? artists.first! : "Various Artists"]
+        func tag(_ file: String, _ track: Int) throws {
+            try ID3.setFrames(common.merging(["TRCK": "\(track)/\(total)"]) { $1 }, to: URL(fileURLWithPath: file))
+        }
+        for n in news { try tag(n.from, n.track) }
+
+        let created = !fm.fileExists(atPath: folder)
+        let moves = FileMoves()
+        func move(_ a: String, _ b: String) throws { try moves.move(URL(fileURLWithPath: a), to: URL(fileURLWithPath: b)) }
+        var hidden: [String] = []
+        do {
+            // 다른 디스크면 오래 걸리므로 새 곡을 먼저 숨김 이름으로 들여놓고, 그 뒤에 이름만 바꿈
+            for n in news { hidden.append(try Engine.bringIn(n.from, to: folder)) }
+            // 이름이 바뀌는 기존 곡은 다른 곡 이름과 겹치지 않게 임시 이름을 거쳐 바꿈
+            let renamed = olds.filter { $0.from != $0.to }.map { (from: $0.from, tmp: path(".renumber_\(UUID().uuidString).mp3"), to: $0.to) }
+            for r in renamed { try move(r.from, r.tmp) }
+            for r in renamed { try move(r.tmp, r.to) }
+            for (h, n) in zip(hidden, news) { try move(h, n.to) }
+        } catch {
+            moves.undo()
+            hidden.forEach { try? fm.removeItem(atPath: $0) }
+            if created { try? fm.removeItem(atPath: folder) }
+            throw error
+        }
+        // 태그를 못 고친 기존 곡(잠긴 파일 등)이 있어도 곡과 순서는 그대로이므로 알리고 넘어감
+        for o in olds {
+            do { try tag(o.to, o.track) } catch {
+                log("태그를 고치지 못했습니다: \((o.to as NSString).lastPathComponent) | \(error.localizedDescription)")
             }
-            done.append(t)
         }
-        try? fm.removeItem(atPath: stage)
-        return done
+        return Dictionary(grouping: news, by: \.index).mapValues { $0.map(\.to) }
     }
 }
 
@@ -346,6 +370,13 @@ final class JobRunner {
         return runInner()
     }
 
+    private func fail(_ list: [DownloadItem], _ error: Error, _ result: JobResult) {
+        for it in list {
+            it.state = .failed
+            result.failed.append((it.name, error.localizedDescription))
+        }
+    }
+
     private func runInner() -> JobResult {
         let o = options
         let result = JobResult()
@@ -386,7 +417,7 @@ final class JobRunner {
                     ? AlbumBuilder(name: albumName, outdir: o.outDir, folder: o.albumDir, insertAt: o.albumPos)
                     : AlbumBuilder(name: albumName.isEmpty ? mergedName : albumName, outdir: o.outDir)
             } catch {
-                result.failed.append(("전체 작업", error.localizedDescription))
+                fail(items, error, result)
                 return result
             }
         } else {
@@ -397,13 +428,13 @@ final class JobRunner {
             if ctx.isCancelled { return }
             onItem(i, "시작", nil)
             do {
-                let outs = try Engine.processSingle(items[i], outdir: o.outDir, ctx, progress: { self.onItem(i, nil, $0) },
+                let (outs, isNew) = try Engine.processSingle(items[i], outdir: o.outDir, ctx, progress: { self.onItem(i, nil, $0) },
                                                     album: album, index: i)
                 items[i].state = .done
-                onItem(i, outs.count > 1 ? "완료 · 파일 \(outs.count)개" : "완료", nil)
+                onItem(i, !isNew ? "완료 · 같은 곡이 이미 있음" : outs.count > 1 ? "완료 · 파일 \(outs.count)개" : "완료", nil)
                 sync.lock()
                 items[i].saved = outs
-                if album == nil { result.saved += outs }
+                if !isNew { result.kept += 1 } else if album == nil { result.saved += outs }
                 sync.unlock()
             } catch is CancelledError {
                 sync.lock()
@@ -427,12 +458,12 @@ final class JobRunner {
         if let album {
             // 중지했어도 끝까지 받은 곡은 앨범에 넣음
             do {
-                let files = try album.finish()
-                result.saved += files
-                result.album = album.folder
-                for it in items where it.state == .done { it.saved = files }
+                let files = try album.finish(log: log)
+                result.saved += files.sorted { $0.key < $1.key }.flatMap(\.value)
+                if !files.isEmpty { result.album = album.folder }
+                for (i, list) in files { items[i].saved = list }
             } catch {
-                result.failed.append((album.name, "앨범을 마무리하지 못함: " + error.localizedDescription))
+                fail(items.filter { $0.state == .done }, DownloadError("앨범을 마무리하지 못함: " + error.localizedDescription), result)
             }
         }
         if ctx.isCancelled { result.cancelled = true }
@@ -499,8 +530,6 @@ enum AgentCleanup {
 
     static func nameOf(_ key: String) -> String { agents.first { $0.key == key }?.name ?? key }
 
-    private static func shQuote(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
-
     /// folder를 현재 폴더로 터미널 창을 새로 열어 에이전트에 프롬프트를 넘김. 못 열면 DownloadError
     static func launch(_ key: String, folder: String) throws {
         guard let a = agents.first(where: { $0.key == key }) else { throw DownloadError("알 수 없는 에이전트: " + key) }
@@ -509,7 +538,8 @@ enum AgentCleanup {
             throw DownloadError("폴더를 찾을 수 없음: " + folder)
         }
         guard let exe = exePath(key) else { throw DownloadError("\(a.name)가 설치돼 있지 않음 (\(a.exe) 명령을 찾지 못함)") }
-        let work = try Engine.newWork("soriamp_agent_")
+        // 앱을 꺼도 에이전트가 계속 쓰므로 앱의 임시 폴더 밖에 둠
+        let work = try Engine.newWork("soriamp_agent_", in: FileManager.default.temporaryDirectory)
         let promptFile = (work as NSString).appendingPathComponent("prompt.txt")
         try flatPrompt().write(toFile: promptFile, atomically: true, encoding: .utf8)
         let script = (work as NSString).appendingPathComponent("run.command")
@@ -517,11 +547,11 @@ enum AgentCleanup {
         let lines = [
             "#!/bin/zsh -l",
             // npm으로 깐 에이전트는 node가 PATH에 있어야 돎
-            "export PATH=" + shQuote(exeDir) + ":/opt/homebrew/bin:/usr/local/bin:\"$PATH\"",
-            "printf '\\033]0;%s\\007' " + shQuote("SoriAmp 앨범 정리 - " + a.name),
-            "cd " + shQuote(folder) + " || exit 1",
-            "p=\"$(cat " + shQuote(promptFile) + ")\"",
-            ([shQuote(exe)] + a.pre.map(shQuote) + ["\"$p\""]).joined(separator: " "),
+            "export PATH=" + McpSetup.shellQuote(exeDir) + ":/opt/homebrew/bin:/usr/local/bin:\"$PATH\"",
+            "printf '\\033]0;%s\\007' " + McpSetup.shellQuote("SoriAmp 앨범 정리 - " + a.name),
+            "cd " + McpSetup.shellQuote(folder) + " || exit 1",
+            "p=\"$(cat " + McpSetup.shellQuote(promptFile) + ")\"",
+            ([McpSetup.shellQuote(exe)] + a.pre.map(McpSetup.shellQuote) + ["\"$p\""]).joined(separator: " "),
         ]
         try (lines.joined(separator: "\n") + "\n").write(toFile: script, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script)

@@ -141,7 +141,8 @@ enum Draw {
         para.alignment = align
         para.lineBreakMode = .byClipping
         let attrs: [NSAttributedString.Key: Any] = [.font: f, .foregroundColor: color, .paragraphStyle: para]
-        let pixel = 1 / max(1, NSScreen.main?.backingScaleFactor ?? 2)
+        // 창이 놓인 모니터의 배율. 주 모니터의 배율을 쓰면 다른 모니터에서 픽셀 경계가 어긋남
+        let pixel = 1 / max(1, abs(ctx.convertToDeviceSpace(CGSize(width: 1, height: 1)).width) / k)
         func snap(_ v: CGFloat) -> CGFloat { (v / pixel).rounded() * pixel }
         let h = f.ascender - f.descender
         let rect = CGRect(x: snap(r.minX * k), y: snap(r.midY * k - h / 2), width: r.width * k, height: h)

@@ -21,6 +21,11 @@ class PanelController: NSWindowController, NSWindowDelegate {
         return p
     }
 
+    /// 「항상 위에」를 바꾸면 이미 열린 보조 창도 따르게 함
+    static func applyLevel() {
+        for p in open.values { p.window?.level = WindowManager.shared.alwaysOnTop ? .floating : .normal }
+    }
+
     var key = ""
 
     func windowWillClose(_ notification: Notification) {
@@ -210,20 +215,24 @@ final class FileInfoPanel: PanelController {
         // 재생 중인 파일을 고쳐 쓰면 위치가 어긋나므로 잠시 멈춤
         let wasCurrent = t.id == c.currentTrack?.id && c.engine.hasSource
         let time = c.currentTime
-        let playing = c.isPlaying
+        let state = c.engine.state
         if wasCurrent { c.engine.unload() }
+        var saved = false
         do {
             try ID3.write(info, to: t.url)
             c.refreshMetadata(t)
             c.showFlash("태그를 저장함")
+            saved = true
         } catch {
             Menus.alert("저장하지 못함", error.localizedDescription)
         }
         if wasCurrent, let i = c.playlist.index(of: t.id) {
-            c.playIndex(i, autoplay: playing)
-            c.seek(to: time)
+            c.playIndex(i, autoplay: state == .playing, at: time)
+            if state == .paused { c.engine.standBy() }
+            c.changed()
         }
-        close()
+        // 저장하지 못했으면 쓰던 글이 사라지지 않게 창을 남김
+        if saved { close() }
     }
 
     @objc private func closeWindow() { close() }
@@ -299,6 +308,9 @@ final class RadioPanel: PanelController, NSTableViewDataSource, NSTableViewDeleg
     }
 
     private var stations: [Station] = RadioPanel.presets
+    /// 늦게 온 옛 검색 결과를 버리기 위한 번호
+    private var searchToken = 0
+    private static let hint = "음질이 높은 방송부터 보여 줌. 두 번 누르면 재생목록에 추가"
     private var table: NSTableView!
     private let search = NSSearchField()
     private let koreaOnly = NSButton(checkboxWithTitle: "한국 방송만", target: nil, action: nil)
@@ -323,7 +335,7 @@ final class RadioPanel: PanelController, NSTableViewDataSource, NSTableViewDeleg
         table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
         table.doubleAction = #selector(addSelected)
         table.target = self
-        status.stringValue = "음질이 높은 방송부터 보여 줌. 두 번 누르면 재생목록에 추가"
+        status.stringValue = Self.hint
         let add = Self.button("재생목록에 추가", self, #selector(addSelected))
         let play = Self.button("바로 재생", self, #selector(playSelected))
         play.keyEquivalent = "\r"
@@ -339,10 +351,15 @@ final class RadioPanel: PanelController, NSTableViewDataSource, NSTableViewDeleg
 
     required init?(coder: NSCoder) { fatalError() }
 
-    @objc private func runSearch() {
+    @objc private func runSearch() { find(byName: false) }
+
+    private func find(byName: Bool) {
         let q = search.stringValue.trimmingCharacters(in: .whitespaces)
+        searchToken += 1
+        let token = searchToken
         guard !q.isEmpty || koreaOnly.state == .on else {
             stations = Self.presets
+            status.stringValue = Self.hint
             table.reloadData()
             return
         }
@@ -351,15 +368,17 @@ final class RadioPanel: PanelController, NSTableViewDataSource, NSTableViewDeleg
         var c = URLComponents(string: "https://all.api.radio-browser.info/json/stations/search")!
         var items = [URLQueryItem(name: "order", value: "bitrate"), URLQueryItem(name: "reverse", value: "true"),
                      URLQueryItem(name: "limit", value: "150"), URLQueryItem(name: "hidebroken", value: "true")]
-        if !q.isEmpty { items.append(URLQueryItem(name: q.contains(" ") ? "name" : "tag", value: q.lowercased())) }
+        let byName = byName || q.contains(" ")
+        if !q.isEmpty { items.append(URLQueryItem(name: byName ? "name" : "tag", value: q.lowercased())) }
         if koreaOnly.state == .on { items.append(URLQueryItem(name: "countrycode", value: "KR")) }
         c.queryItems = items
         var req = URLRequest(url: c.url!)
         req.setValue("SoriAmp/1.0", forHTTPHeaderField: "User-Agent")
         req.timeoutInterval = 15
-        URLSession.shared.dataTask(with: req) { [weak self] data, _, _ in
+        URLSession.shared.dataTask(with: req) { [weak self] data, _, error in
             var found: [Station] = []
-            if let data, let arr = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] {
+            let list = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [[String: Any]] }
+            if let arr = list {
                 for s in arr {
                     guard let u = (s["url_resolved"] as? String).flatMap(URL.init(string:)) ?? (s["url"] as? String).flatMap(URL.init(string:)),
                           let name = s["name"] as? String else { continue }
@@ -369,15 +388,15 @@ final class RadioPanel: PanelController, NSTableViewDataSource, NSTableViewDeleg
                 }
             }
             DispatchQueue.main.async {
-                guard let self else { return }
-                if found.isEmpty && !q.isEmpty {
-                    // 장르로 못 찾으면 이름으로 다시 찾음
-                    if items.contains(where: { $0.name == "tag" }) {
-                        self.search.stringValue = q + " "
-                        self.runSearch()
-                        self.search.stringValue = q
-                        return
-                    }
+                guard let self, token == self.searchToken else { return }
+                guard list != nil else {
+                    self.status.stringValue = "방송 목록을 받지 못함: " + (error?.localizedDescription ?? "서버가 답하지 않음")
+                    return
+                }
+                // 장르로 못 찾으면 이름으로 다시 찾음
+                if found.isEmpty && !q.isEmpty && !byName {
+                    self.find(byName: true)
+                    return
                 }
                 self.stations = found
                 self.status.stringValue = found.isEmpty ? "찾지 못함" : "\(found.count)개 방송"
@@ -426,7 +445,8 @@ final class RadioPanel: PanelController, NSTableViewDataSource, NSTableViewDeleg
 final class JumpPanel: PanelController, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate {
     private var table: NSTableView!
     private let search = NSSearchField()
-    private var matches: [Int] = []
+    /// 창을 띄워 둔 동안 목록이 바뀔 수 있어 번호가 아니라 id로 기억함
+    private var matches: [(id: UUID, title: String)] = []
 
     static func show() {
         let p = present("jump") { JumpPanel() }
@@ -479,9 +499,9 @@ final class JumpPanel: PanelController, NSTableViewDataSource, NSTableViewDelega
     private func filter() {
         let q = search.stringValue.lowercased()
         let tracks = PlayerController.shared.playlist.tracks
-        matches = tracks.indices.filter { i in
-            q.isEmpty || tracks[i].displayTitle.lowercased().contains(q) || tracks[i].fileName.lowercased().contains(q)
-        }
+        matches = tracks.enumerated().filter { _, t in
+            q.isEmpty || t.displayTitle.lowercased().contains(q) || t.fileName.lowercased().contains(q)
+        }.map { ($0.element.id, "\($0.offset + 1). \($0.element.displayTitle)") }
         table.reloadData()
         if !matches.isEmpty { table.selectRowIndexes([0], byExtendingSelection: false) }
     }
@@ -489,15 +509,20 @@ final class JumpPanel: PanelController, NSTableViewDataSource, NSTableViewDelega
     func numberOfRows(in tableView: NSTableView) -> Int { matches.count }
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        let i = matches[row]
-        let t = PlayerController.shared.playlist.tracks[i]
-        return Self.cell(tableView, NSUserInterfaceItemIdentifier("title"), "\(i + 1). \(t.displayTitle)")
+        Self.cell(tableView, NSUserInterfaceItemIdentifier("title"), matches[row].title)
     }
 
     @objc private func playSelected() {
         let r = table.selectedRow
         guard matches.indices.contains(r) else { return }
-        PlayerController.shared.playIndex(matches[r])
+        let c = PlayerController.shared
+        guard let i = c.playlist.index(of: matches[r].id) else {
+            // 그사이 목록에서 지운 곡
+            NSSound.beep()
+            filter()
+            return
+        }
+        c.playIndex(i)
         close()
     }
 }
@@ -518,6 +543,26 @@ final class PreferencesWindow: PanelController {
         super.init(window: Self.makeWindow("환경설정", size: NSSize(width: 600, height: 470)))
         key = "prefs"
         build()
+        NotificationCenter.default.addObserver(self, selector: #selector(refresh), name: .soriChanged, object: nil)
+    }
+
+    override func windowWillClose(_ notification: Notification) {
+        NotificationCenter.default.removeObserver(self)
+        super.windowWillClose(notification)
+    }
+
+    func windowDidBecomeKey(_ notification: Notification) { refresh() }
+
+    /// 메뉴와 단축키로 바꾼 값과 장치 목록을 열린 창에도 보임
+    @objc private func refresh() {
+        let values = ["exclusive": c.exclusive, "matchRate": c.matchDeviceRate, "headroom": c.eqHeadroom, "gapless": c.gapless,
+                      "scroll": c.scrollTitle, "peaks": c.visPeaks, "remaining": c.showRemaining, "lastfm": LastFM.enabled,
+                      "appUpdate": AppUpdater.autoCheck, "autoUpdate": ToolUpdater.autoUpdate]
+        for (id, on) in values { checks[id]?.state = on ? .on : .off }
+        gainPopup.selectItem(at: ReplayGain.Mode.allCases.firstIndex(of: c.replayGainMode) ?? 0)
+        fillDevices()
+        updateDevice()
+        updateLastFM()
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -624,10 +669,19 @@ final class PreferencesWindow: PanelController {
     }
 
     private func fillDevices() {
-        devicePopup.removeAllItems()
         let list = OutputDevice.all
+        var titles = ["시스템 기본 출력"] + list.map(\.name)
         deviceUIDs = [nil] + list.map(\.uid)
-        devicePopup.addItems(withTitles: ["시스템 기본 출력"] + list.map(\.name))
+        // 고른 장치가 빠져 있어도 고른 것으로 보여야 시스템 기본 출력으로 되돌릴 수 있음
+        if let name = OutputDevice.missingName {
+            titles.append("\(name) (연결 안 됨)")
+            deviceUIDs.append(OutputDevice.selectedUID)
+        }
+        if devicePopup.itemTitles != titles {
+            devicePopup.removeAllItems()
+            // addItems(withTitles:)는 이름이 같은 장치를 하나로 합침
+            titles.forEach { devicePopup.menu?.addItem(withTitle: $0, action: nil, keyEquivalent: "") }
+        }
         devicePopup.selectItem(at: deviceUIDs.firstIndex(of: OutputDevice.selectedUID) ?? 0)
     }
 
@@ -674,7 +728,10 @@ final class PreferencesWindow: PanelController {
         ]
     }
 
+    private var lfmConnecting = false
+
     private func updateLastFM() {
+        guard !lfmConnecting else { return }
         if LastFM.isConnected {
             lfmButton.title = "연결 해제"
             lfmStatus.stringValue = "연결됨: \(LastFM.userName ?? "")"
@@ -701,9 +758,11 @@ final class PreferencesWindow: PanelController {
             return
         }
         lfmButton.isEnabled = false
+        lfmConnecting = true
         lfmStatus.stringValue = "연결 중…"
         LastFM.connect(apiKey: lfmKey.stringValue, secret: lfmSecret.stringValue) { [weak self] error in
             self?.lfmButton.isEnabled = true
+            self?.lfmConnecting = false
             self?.updateLastFM()
             if let error { self?.lfmStatus.stringValue = "연결 실패: \(error)" }
         }

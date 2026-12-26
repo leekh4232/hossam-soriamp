@@ -309,6 +309,12 @@ final class AudioEngine {
         }
     }
 
+    /// 불러만 둔 곡을 지금 위치에서 일시정지한 상태로 만듦
+    func standBy() {
+        guard hasSource, state == .stopped else { return }
+        restart(at: position.start, play: false)
+    }
+
     func stop() {
         generation += 1
         stream?.stop()

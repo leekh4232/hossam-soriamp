@@ -482,6 +482,14 @@ public enum DownloadText {
         padded(index, total) + " - " + sanitize(title) + "." + ext
     }
 
+    /// 받은 곡과 이미 있는 곡이 같은 곡인지. 제목과 가수가 모두 같고 길이 차이가 2초 이하일 때만 같은 곡으로 봄
+    public static func isSameSong(_ a: (title: String, artist: String, duration: Double),
+                                  _ b: (title: String, artist: String, duration: Double)) -> Bool {
+        func key(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+        return !key(a.title).isEmpty && !key(a.artist).isEmpty && key(a.title) == key(b.title) && key(a.artist) == key(b.artist)
+            && a.duration > 0 && b.duration > 0 && abs(a.duration - b.duration) <= 2
+    }
+
     // MARK: 주소
 
     private static let urlRe = Rx(
