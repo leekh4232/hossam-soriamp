@@ -2,21 +2,13 @@
 
 0.5.5에서 앞선 지시서의 숙제 1~9번을 고치고 Windows 11(ARM)에서 확인을 마침. 「볼 수 없었던 것」은 그때 보지 못한 것이며, 볼 수 있는 때가 오면 하나씩 확인하고 지움
 
-## 0.6.0에서 확인할 것
+## 0.6.0에서 보지 못한 것
 
-GitHub Actions에서 컴파일, 자동 시험 96개, 압축까지 통과함(2026-12-31, 자료 옮기기와 MCP 등록 판정 포함). 앱을 켜서 보는 아래 항목만 남음
+Windows에서 0.5.6 다음에 0.6.0을 1번 켜서 자료 복사, 설정, 스킨, 파일 연결, 함께 켜지지 않기, 옛 이름의 실행 파일, Claude의 MCP 등록 이전을 확인함(2026-12-31). 아래는 그 컴퓨터에 자료가 없어 보지 못함
 
-- 빌드 명령: `powershell -ExecutionPolicy Bypass -File windows\Scripts\build.ps1 -Version 0.6.0 -Zip`
-
-### 직접 확인
-
-시험용 Windows 계정이나 백업한 설정으로 함
-
-- 0.5.6에서 쓰던 `%APPDATA%\SoriAmp`가 `%APPDATA%\mallang-soriamp`로 복사되고 옛 폴더가 그대로 남는지
-- 재생목록, 설정, 스킨, 받기 폴더와 목록, 파일 연결(기본 앱으로 골라 둔 것 포함)이 이어지는지
-- `Hossam SoriAmp.exe`와 `SoriAmp.exe`를 켜면 `mallang-soriamp.exe`가 켜지고, 0.5.6이 켜져 있으면 함께 켜지지 않는지
-- Orca의 계정별 설정(`%APPDATA%\orca`의 `claude-profiles`, `codex-accounts`)도 옛 등록이 있던 계정만 바뀌고, 없던 계정은 그대로인지
-- 옛 등록이 있는 Claude Code와 Codex에 `mallang-soriamp`가 등록된 뒤 `soriamp`가 지워지는지. 열려 있던 대화의 옛 등록이 끊기지 않는지
+- 곡이 든 재생목록과 받기 목록, 직접 만든 스킨이 이어지는지
+- Codex의 옛 MCP 등록 이전
+- 앱이 꺼진 상태에서 `SoriAmp.exe`로 켜기, 연결된 음악 파일을 눌러 열기
 - Scoop이 zip 안의 한글 폴더 `말랑말랑 SoriAmp`를 `extract_dir`로 푸는지
 
 ## 볼 수 없었던 것
