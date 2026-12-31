@@ -154,7 +154,7 @@ final class McpPanel: PanelController {
         let r = rows[b.tag]
         var manual = McpSetup.shellLine(r.agent, McpSetup.addArgs(r.agent, app: McpRegistry.app))
         if case .different(let command) = r.state {
-            guard confirm("\(r.agent.name)의 soriamp 등록을 바꿀까요?",
+            guard confirm("\(r.agent.name)의 SoriAmp 등록을 바꿀까요?",
                           "지금 등록: \(command)\n바꿀 등록: \(McpRegistry.app) mcp", "바꾸기") else { return }
             // Claude Code는 있는 이름에 덮어쓰지 못함
             if r.agent == .claude { manual = McpSetup.shellLine(r.agent, McpSetup.removeArgs(r.agent)) + "; " + manual }

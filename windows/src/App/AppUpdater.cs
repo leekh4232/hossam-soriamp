@@ -13,14 +13,14 @@ using SoriAmp.UI;
 namespace SoriAmp
 {
     /// GitHub 릴리스로 SoriAmp 자체를 업데이트함
-    /// 릴리스에는 Hossam-SoriAmp-Windows-<버전>.zip 과 그 체크섬 파일 .zip.sha256 이 올라가 있어야 함(.github/workflows/release.yml)
+    /// 릴리스에는 mallang-soriamp-Windows-<버전>.zip 과 그 체크섬 파일 .zip.sha256 이 올라가 있어야 함(.github/workflows/release.yml)
     /// 새 버전이 있으면 먼저 묻고, 받은 파일은 체크섬이 맞을 때만 바꾼 뒤 다시 실행함
     static class AppUpdater
     {
-        public const string Repo = "leekh4232/hossam-soriamp";
-        public const string ExeName = "Hossam SoriAmp.exe";
-        /// 0.4.1까지의 실행 파일 이름. 그 판의 업데이터가 압축 안에서 이 이름을 찾으므로 같은 파일을 이 이름으로도 넣음
-        public const string LegacyExeName = "SoriAmp.exe";
+        public const string Repo = "leekh4232/mallang-soriamp";
+        public const string ExeName = "mallang-soriamp.exe";
+        /// 0.4.1까지와 0.5.6까지의 실행 파일 이름. 그 판들의 업데이터가 압축 안에서 이 이름을 찾으므로 같은 파일을 이 이름으로도 넣음
+        public static readonly string[] LegacyExeNames = { "SoriAmp.exe", "Hossam SoriAmp.exe" };
 
         public static bool AutoCheck
         {
@@ -63,7 +63,7 @@ namespace SoriAmp
         {
             if (installing)
             {
-                if (userInitiated) Menus.Alert("업데이트를 설치하는 중입니다", "끝나면 Hossam SoriAmp가 다시 실행됩니다", front: true);
+                if (userInitiated) Menus.Alert("업데이트를 설치하는 중입니다", "끝나면 말랑말랑 SoriAmp가 다시 실행됩니다", front: true);
                 return;
             }
             tellResult |= userInitiated;
@@ -85,7 +85,7 @@ namespace SoriAmp
                         if (userInitiated) Menus.Alert("업데이트를 확인할 수 없음", error.Message, front: true);
                     }
                     else if (r != null) Offer(r, userInitiated);
-                    else if (userInitiated) Menus.Alert("최신 버전입니다", "Hossam SoriAmp " + CurrentVersion, front: true);
+                    else if (userInitiated) Menus.Alert("최신 버전입니다", "말랑말랑 SoriAmp " + CurrentVersion, front: true);
                 });
             });
         }
@@ -95,7 +95,7 @@ namespace SoriAmp
         {
             var page = Net.LatestRelease(Repo);
             if (page == null || !AppVersion.IsNewer(page.Tag, CurrentVersion)) return null;
-            string version = page.Tag.TrimStart('v', 'V'), zip = $"Hossam-SoriAmp-Windows-{version}.zip";
+            string version = page.Tag.TrimStart('v', 'V'), zip = $"mallang-soriamp-Windows-{version}.zip";
             // 두 판을 따로 올리므로 Windows판이 아직 없을 수 있음
             var sums = Net.ReleaseFile(page, zip + ".sha256");
             if (sums == null) return null;
@@ -117,8 +117,8 @@ namespace SoriAmp
         static void Offer(Release r, bool front)
         {
             string notes = r.Notes.Length > 600 ? r.Notes.Substring(0, 600) + "…" : r.Notes;
-            string text = $"Hossam SoriAmp 새 버전 {r.Version}\n지금 쓰는 버전: {CurrentVersion}\n\n{notes}";
-            if (!Menus.Confirm("Hossam SoriAmp 업데이트", text, "업데이트 후 다시 실행함", front)) return;
+            string text = $"말랑말랑 SoriAmp 새 버전 {r.Version}\n지금 쓰는 버전: {CurrentVersion}\n\n{notes}";
+            if (!Menus.Confirm("말랑말랑 SoriAmp 업데이트", text, "업데이트 후 다시 실행함", front)) return;
             installing = true;
             PlayerController.Shared.ShowFlash("새 버전 내려받는 중…", 120);
             ThreadPool.QueueUserWorkItem(_ =>

@@ -69,7 +69,7 @@ namespace SoriAmp.UI
 
         public static ContextMenuStrip MainMenu() => Menu(new ToolStripItem[]
         {
-            Item("Hossam SoriAmp 정보", ShowAbout),
+            Item("말랑말랑 SoriAmp 정보", ShowAbout),
             Item("업데이트 확인…", () => AppUpdater.Check(true)),
             Sep(),
             Item("파일 열기…", () => OpenFiles(true), keys: "Ctrl+O"),
@@ -97,7 +97,7 @@ namespace SoriAmp.UI
             Item("AI 연결 (MCP 등록)…", McpPanel.Show),
             Item("환경설정…", PreferencesWindow.Show, keys: "Ctrl+,"),
             Item("불편한 점 보내기…", FeedbackPanel.Show),
-            Sub("도움말", new[] { Item("사용법", () => PreferencesWindow.OpenUrl("https://hossam.kr/apps/hossam-soriamp/manual.html")) }),
+            Sub("도움말", new[] { Item("사용법", () => PreferencesWindow.OpenUrl("https://hossam.kr/apps/mallang-soriamp/manual.html")) }),
             Sep(),
             Item("트레이로 숨기기", WM.HideToTray),
             Item("종료", Program.Quit),
@@ -151,7 +151,7 @@ namespace SoriAmp.UI
                 Item("불편한 점 보내기…", FeedbackPanel.Show),
                 Item("업데이트 확인…", () => AppUpdater.Check(true)),
                 Sep(),
-                WM.InTray ? Item("Hossam SoriAmp 창 열기", WM.BringAllToFront) : Item("트레이로 숨기기", WM.HideToTray),
+                WM.InTray ? Item("말랑말랑 SoriAmp 창 열기", WM.BringAllToFront) : Item("트레이로 숨기기", WM.HideToTray),
                 Item("종료", Program.Quit),
             };
         }
@@ -436,8 +436,8 @@ namespace SoriAmp.UI
         }
 
         public static void ShowAbout() =>
-            MessageBox.Show(Owner, $"Hossam SoriAmp {AppUpdater.CurrentVersion}\n\nWinamp 2.x를 다시 해석한 Windows 음악 플레이어\n원음 그대로의 출력을 가장 중요하게 여김\n\nMIT License",
-                "Hossam SoriAmp 정보", MessageBoxButtons.OK, MessageBoxIcon.None);
+            MessageBox.Show(Owner, $"말랑말랑 SoriAmp {AppUpdater.CurrentVersion}\n\nWinamp 2.x를 다시 해석한 Windows 음악 플레이어\n원음 그대로의 출력을 가장 중요하게 여김\n\nMIT License",
+                "말랑말랑 SoriAmp 정보", MessageBoxButtons.OK, MessageBoxIcon.None);
     }
 
     /// 어느 창에서나 통하는 Winamp 단축키. 메뉴 막대가 없으므로 Ctrl 단축키도 여기서 처리함

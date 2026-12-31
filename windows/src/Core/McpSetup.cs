@@ -23,7 +23,9 @@ namespace SoriAmp.Core
     /// 설정은 JavaScriptSerializer가 읽은 모양(Dictionary, object[])으로 받음
     public static class McpSetup
     {
-        const string Server = "soriamp";
+        public const string Server = "mallang-soriamp";
+        /// 0.5.6까지 등록하던 이름
+        public const string OldServer = "soriamp";
 
         public static string Name(McpAgent a) => a == McpAgent.Claude ? "Claude Code" : "Codex";
         public static string Exe(McpAgent a) => a == McpAgent.Claude ? "claude" : "codex";
@@ -66,19 +68,19 @@ namespace SoriAmp.Core
 
         // MARK: 상태
 
-        /// Claude Code의 사용자 설정(.claude.json)에서 soriamp 항목을 봄
-        public static McpState ClaudeState(object config, string app)
+        /// Claude Code의 사용자 설정(.claude.json)에서 등록한 항목을 봄
+        public static McpState ClaudeState(object config, string app, string name = Server)
         {
             if (!(config is Dictionary<string, object> root)) return new McpState(McpStateKind.Unknown, "Claude Code 설정 파일을 읽을 수 없음");
-            var entry = ClaudeEntry(root);
+            var entry = ClaudeEntry(root, name);
             return entry == null ? new McpState(McpStateKind.NotRegistered) : State(entry, app);
         }
 
-        public static Dictionary<string, object> ClaudeEntry(object config) => Dict(Dict(config, "mcpServers"), Server);
+        public static Dictionary<string, object> ClaudeEntry(object config, string name = Server) => Dict(Dict(config, "mcpServers"), name);
 
         public static bool CodexNotFound(string stderr) => stderr.Contains("No MCP server named");
 
-        /// `codex mcp get soriamp --json`의 답으로 판정함
+        /// `codex mcp get <이름> --json`의 답으로 판정함
         public static McpState CodexState(object reply, string app)
         {
             var transport = Dict(reply, "transport");
@@ -87,6 +89,10 @@ namespace SoriAmp.Core
                 return new McpState(McpStateKind.Different, Describe(transport) + " (꺼져 있음)");
             return State(transport, app);
         }
+
+        /// 옛 이름으로 읽은 상태가 0.5.6까지의 이 앱을 가리키면 true. 사용자가 따로 넣은 것이나 꺼 둔 것이면 false
+        public static bool IsOldApp(McpState state) => state.Kind == McpStateKind.Different
+            && new[] { @"\SoriAmp.exe mcp", @"\Hossam SoriAmp.exe mcp" }.Any(end => state.Detail.Replace('/', '\\').EndsWith(end, StringComparison.OrdinalIgnoreCase));
 
         static Dictionary<string, object> Dict(object o, string key) =>
             o is Dictionary<string, object> d && d.TryGetValue(key, out object v) ? v as Dictionary<string, object> : null;
@@ -122,11 +128,11 @@ namespace SoriAmp.Core
             ? new[] { "mcp", "add", Server, "-s", "user", "--", app, "mcp" }
             : new[] { "mcp", "add", Server, "--", app, "mcp" };
 
-        public static string[] RemoveArgs(McpAgent a) => a == McpAgent.Claude
-            ? new[] { "mcp", "remove", Server, "-s", "user" }
-            : new[] { "mcp", "remove", Server };
+        public static string[] RemoveArgs(McpAgent a, string name = Server) => a == McpAgent.Claude
+            ? new[] { "mcp", "remove", name, "-s", "user" }
+            : new[] { "mcp", "remove", name };
 
-        public static readonly string[] CodexGetArgs = { "mcp", "get", Server, "--json" };
+        public static string[] CodexGetArgs(string name = Server) => new[] { "mcp", "get", name, "--json" };
 
         /// Claude Code는 있는 이름에 덮어쓰지 못해 지우고 다시 넣어야 함. 다시 넣기가 실패했을 때 원래 항목을 되살리는 명령
         public static string[] ClaudeRestoreArgs(string entryJson) => new[] { "mcp", "add-json", Server, entryJson, "-s", "user" };

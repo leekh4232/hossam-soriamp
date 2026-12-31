@@ -32,6 +32,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func start() {
+        let dataFailure = AppData.prepare()
+        _ = SingleInstance.acquire()  // 자료를 옮겨 온 새 폴더도 잠금
         NSApp.setActivationPolicy(.regular)
         AppFonts.register()
         let bar = Menus.buildMainMenu()
@@ -50,6 +52,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             pendingOpen = []
         }
         NSApp.activate(ignoringOtherApps: true)
+        if let dataFailure {
+            PlayerController.shared.showFlash("자료 폴더를 준비하지 못해 쓰던 폴더를 그대로 씀: \(dataFailure)", seconds: 10)
+        }
+        DispatchQueue.global(qos: .utility).async { McpRegistry.carryOver() }
         AppUpdater.checkOnLaunch()
         // yt-dlp·deno를 하루 한 번 최신으로 맞춤
         ToolUpdater.checkOnLaunch { report in

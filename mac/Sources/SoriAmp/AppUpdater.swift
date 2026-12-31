@@ -3,10 +3,10 @@ import CryptoKit
 import SoriAmpCore
 
 /// GitHub 릴리스로 SoriAmp 자체를 업데이트함
-/// 릴리스에는 Hossam-SoriAmp-<버전>.zip 과 그 체크섬 파일 .zip.sha256 이 올라가 있어야 함(.github/workflows/release.yml)
+/// 릴리스에는 mallang-soriamp-<버전>.zip 과 그 체크섬 파일 .zip.sha256 이 올라가 있어야 함(.github/workflows/release.yml)
 /// 새 버전이 있으면 먼저 묻고, 받은 파일은 체크섬이 맞을 때만 앱을 바꾼 뒤 다시 실행함
 enum AppUpdater {
-    static let repo = "leekh4232/hossam-soriamp"
+    static let repo = "leekh4232/mallang-soriamp"
     private static let defaults = UserDefaults.standard
 
     static var autoCheck: Bool {
@@ -46,7 +46,7 @@ enum AppUpdater {
     /// userInitiated면 "최신임"이나 실패도 알려 줌
     static func check(userInitiated: Bool) {
         if installing {
-            if userInitiated { tell("업데이트를 설치하는 중입니다", "끝나면 Hossam SoriAmp가 다시 실행됩니다") }
+            if userInitiated { tell("업데이트를 설치하는 중입니다", "끝나면 말랑말랑 SoriAmp가 다시 실행됩니다") }
             return
         }
         tellResult = tellResult || userInitiated
@@ -65,7 +65,7 @@ enum AppUpdater {
                     case .success(let r?):
                         offer(r)
                     case .success:
-                        if userInitiated { tell("최신 버전입니다", "Hossam SoriAmp \(currentVersion)") }
+                        if userInitiated { tell("최신 버전입니다", "말랑말랑 SoriAmp \(currentVersion)") }
                     case .failure(let e):
                         if userInitiated { tell("업데이트를 확인할 수 없음", e.localizedDescription) }
                     }
@@ -82,8 +82,11 @@ enum AppUpdater {
 
     /// 지금보다 새 버전. 없으면 nil
     private static func newerRelease() throws -> Release? {
+        #if arch(x86_64)
+        return nil  // 배포 파일은 Apple 칩용이라 Intel 맥에서 바꾸면 앱이 열리지 않음
+        #else
         guard let page = try ToolUpdater.latestPage(repo), AppVersion.isNewer(page.tag, than: currentVersion) else { return nil }
-        let zip = page.file("Hossam-SoriAmp-\(number(page.tag)).zip")
+        let zip = page.file("mallang-soriamp-\(number(page.tag)).zip")
         let sums: Data
         do {
             sums = try ToolUpdater.download(zip.appendingPathExtension("sha256"))
@@ -95,13 +98,14 @@ enum AppUpdater {
         var notes = (try? ToolUpdater.json(api))?["body"] as? String ?? ""
         if notes.isEmpty { notes = "바뀐 점은 아래 주소에서 볼 수 있습니다\n\(page.url.absoluteString)" }
         return Release(version: page.tag, notes: notes, zip: zip, sums: String(decoding: sums, as: UTF8.self))
+        #endif
     }
 
     private static func number(_ tag: String) -> String { tag.trimmingCharacters(in: CharacterSet(charactersIn: "vV")) }
 
     private static func offer(_ r: Release) {
         let a = NSAlert()
-        a.messageText = "Hossam SoriAmp 새 버전 \(number(r.version))"
+        a.messageText = "말랑말랑 SoriAmp 새 버전 \(number(r.version))"
         let notes = r.notes.count > 600 ? String(r.notes.prefix(600)) + "…" : r.notes
         a.informativeText = "지금 쓰는 버전: \(currentVersion)\n\n\(notes)"
         a.addButton(withTitle: "업데이트 후 다시 실행")
@@ -124,12 +128,12 @@ enum AppUpdater {
         }
     }
 
-    /// 새 앱을 받아 지금 앱이 있던 폴더에 받은 앱의 이름으로 넣음(옛 SoriAmp.app은 Hossam SoriAmp.app이 됨). 원래 앱은 휴지통으로 보냄
+    /// 새 앱을 받아 지금 앱이 있던 폴더에 받은 앱의 이름으로 넣음(앞선 판의 앱 이름이 달라도 새 이름이 됨). 원래 앱은 휴지통으로 보냄
     private static func install(_ r: Release) throws -> URL {
         guard let current = bundleURL else { throw ToolUpdater.Failure("앱 묶음으로 실행 중이 아님") }
         // 내려받은 자리에서 바로 켜면 macOS가 읽기 전용 자리에서 실행하므로 바꿀 수 없음
         guard !current.path.contains("/AppTranslocation/") else {
-            throw ToolUpdater.Failure("Hossam SoriAmp를 응용 프로그램 폴더로 옮긴 뒤 다시 켜서 업데이트하세요")
+            throw ToolUpdater.Failure("말랑말랑 SoriAmp를 응용 프로그램 폴더로 옮긴 뒤 다시 켜서 업데이트하세요")
         }
         let fm = FileManager.default
         guard let expected = Checksum.expected(in: r.sums, for: r.zip.lastPathComponent) else {

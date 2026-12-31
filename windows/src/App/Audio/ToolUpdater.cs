@@ -10,7 +10,7 @@ using SoriAmp.Core;
 
 namespace SoriAmp.Audio
 {
-    /// yt-dlp와 deno를 %APPDATA%\SoriAmp\bin에 직접 받아 최신으로 유지함
+    /// yt-dlp와 deno를 %APPDATA%\mallang-soriamp\bin에 직접 받아 최신으로 유지함
     /// 유튜브는 자주 바뀌어서 yt-dlp가 오래되면 재생이 막힘. deno는 yt-dlp가 유튜브를 해석할 때 쓰는 JS 런타임
     /// 받은 파일은 릴리스에 함께 올라오는 SHA-256 체크섬과 맞을 때만 설치함
     static class ToolUpdater

@@ -1,4 +1,5 @@
 import Foundation
+import SoriAmpCore
 
 /// `SoriAmp mcp`: AI 에이전트(Claude Code·Codex 등)가 띄우는 stdio MCP 서버
 /// 도구를 부르면 실행 중인 SoriAmp에 제어 소켓으로 넘기고, 앱이 꺼져 있으면 켠 뒤 넘김
@@ -116,7 +117,7 @@ enum McpServer {
                 result = [
                     "protocolVersion": params?["protocolVersion"] ?? "2025-06-18",
                     "capabilities": ["tools": [String: Any]()],
-                    "serverInfo": ["name": "soriamp", "title": "Hossam SoriAmp", "version": AppUpdater.currentVersion],
+                    "serverInfo": ["name": McpSetup.server, "title": "말랑말랑 SoriAmp", "version": AppUpdater.currentVersion],
                     "instructions": instructions,
                 ] as [String: Any]
             case "ping":
@@ -160,14 +161,13 @@ enum McpServer {
     /// 실행 중인 SoriAmp에 요청을 보내고 답을 받음. 앱이 꺼져 있으면 켜고 최대 20초 기다림
     private static func send(_ tool: String, _ args: [String: Any]) throws -> [String: Any] {
         let request = Json.text(["tool": tool, "args": args])
-        let path = ControlServer.socketPath
-        var fd = Socket.connect(path)
+        var fd = ControlServer.connect()
         if fd == nil {
             launchApp()
             let until = Date().addingTimeInterval(20)
             while fd == nil && Date() < until {
                 Thread.sleep(forTimeInterval: 0.5)
-                fd = Socket.connect(path)
+                fd = ControlServer.connect()
             }
         }
         guard let c = fd else { throw DownloadError("SoriAmp를 켜지 못했음") }

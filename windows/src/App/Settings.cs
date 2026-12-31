@@ -11,7 +11,7 @@ using SoriAmp.Core;
 
 namespace SoriAmp
 {
-    /// Mac판의 UserDefaults 자리. %APPDATA%\SoriAmp\settings.json 한 파일에 키-값으로 저장함
+    /// Mac판의 UserDefaults 자리. %APPDATA%\mallang-soriamp\settings.json 한 파일에 키-값으로 저장함
     /// 값을 바꾸면 0.5초 뒤 한 번에 씀(볼륨을 끌 때처럼 자주 바뀌어도 파일을 매번 쓰지 않게)
     static class Settings
     {
@@ -20,11 +20,24 @@ namespace SoriAmp
         static Timer saveTimer;
         static readonly object saving = new object();
 
+        static readonly string root = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        static string prepared;
+
+        /// 앱이 하나만 켜진 것을 확인한 뒤, 자료를 읽기 전에 한 번 부름
+        /// 옛 자료를 복사하지 못하면 이번에는 옛 폴더를 그대로 쓰고, 다음에 켤 때 다시 함. 그때는 이유를 돌려줌
+        public static string PrepareDirectory()
+        {
+            string failure = null;
+            try { DataFolder.Migrate(root); } catch (Exception e) { failure = e.Message; }
+            prepared = DataFolder.Current(root);
+            return failure;
+        }
+
         public static string Directory
         {
             get
             {
-                string d = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SoriAmp");
+                string d = prepared ?? DataFolder.Current(root);
                 System.IO.Directory.CreateDirectory(d);
                 return d;
             }

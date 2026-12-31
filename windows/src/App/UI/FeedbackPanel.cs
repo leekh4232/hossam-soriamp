@@ -22,7 +22,7 @@ namespace SoriAmp.UI
 
         /// 창이 닫혀도 남아, 자격 증명 관리자를 쓸 수 없을 때의 로그인을 앱이 켜져 있는 동안 기억함
         static readonly FeedbackSender sender = new FeedbackSender(Path.Combine(Settings.Directory, "feedback-draft.json"),
-            $"Hossam SoriAmp {AppUpdater.CurrentVersion} · {OsName()}", new CredentialStore());
+            $"말랑말랑 SoriAmp {AppUpdater.CurrentVersion} · {OsName()}", new CredentialStore());
 
         const int W = 540;
         static readonly (string Text, string Link)[] MaybeRegistered =

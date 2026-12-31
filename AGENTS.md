@@ -7,5 +7,5 @@
 고칠 두 곳과 하린에게 넘길 한 곳은 아래와 같음
 
 - README.md: 저장소 맨 위의 `README.md`
-- 앱 소개 웹 페이지: https://hossam.kr/apps/hossam-soriamp/ , 원본은 [hossam-main](https://github.com/leekh4232/hossam-main) 저장소의 `apps/hossam-soriamp/` 폴더(2026-12-26에 이 저장소의 `docs/`에서 옮김)
-- 블로그의 HossamApps 페이지: https://blog.hossam.kr/apps/ , 원본은 [hossam-main](https://github.com/leekh4232/hossam-main) 저장소의 `apps.json`에 있는 「Hossam SoriAmp」 카드와 카드 그림 `assets/apps/soriamp.jpg` (고치지 않고 똘똘이에게 넘김)
+- 앱 소개 웹 페이지: https://hossam.kr/apps/mallang-soriamp/ , 원본은 [hossam-main](https://github.com/leekh4232/hossam-main) 저장소의 `apps/mallang-soriamp/` 폴더(2026-12-26에 이 저장소의 `docs/`에서 옮김)
+- 블로그의 HossamApps 페이지: https://blog.hossam.kr/apps/ , 원본은 [hossam-main](https://github.com/leekh4232/hossam-main) 저장소의 `apps.json`에 있는 「말랑말랑 SoriAmp」 카드와 카드 그림 `assets/apps/soriamp.jpg` (고치지 않고 똘똘이에게 넘김)

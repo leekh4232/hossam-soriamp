@@ -7,6 +7,7 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
+using SoriAmp.Core;
 
 namespace SoriAmp.Remote
 {
@@ -144,7 +145,7 @@ namespace SoriAmp.Remote
                         {
                             ["protocolVersion"] = prms != null && prms.TryGetValue("protocolVersion", out object pv) ? pv : "2025-06-18",
                             ["capabilities"] = new Dictionary<string, object> { ["tools"] = new Dictionary<string, object>() },
-                            ["serverInfo"] = new Dictionary<string, object> { ["name"] = "soriamp", ["title"] = "Hossam SoriAmp", ["version"] = AppUpdater.CurrentVersion },
+                            ["serverInfo"] = new Dictionary<string, object> { ["name"] = McpSetup.Server, ["title"] = "말랑말랑 SoriAmp", ["version"] = AppUpdater.CurrentVersion },
                             ["instructions"] = Instructions,
                         };
                         break;

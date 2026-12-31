@@ -155,7 +155,7 @@ namespace SoriAmp.Tests
 
         static Reply LoginCode() => Json(200, "{\"device_code\":\"DEV-SECRET\",\"user_code\":\"ABCD-1234\",\"expires_in\":900,\"interval\":5,\"verification_uri\":\"https://github.com/login/device\"}");
         static Reply NewToken() => Json(200, "{\"access_token\":\"ghu_new\",\"expires_in\":28800,\"refresh_token\":\"ghr_new\",\"refresh_token_expires_in\":15897600}");
-        static Reply Created() => Json(201, "{\"number\":12,\"html_url\":\"https://github.com/leekh4232/hossam-soriamp/issues/12\"}");
+        static Reply Created() => Json(201, "{\"number\":12,\"html_url\":\"https://github.com/leekh4232/mallang-soriamp/issues/12\"}");
         static Reply LoginError(string name) => Json(200, "{\"error\":\"" + name + "\"}");
 
         static void 보내기_처음이면_로그인하고_이어서_등록함()
@@ -166,7 +166,7 @@ namespace SoriAmp.Tests
                 var seen = new List<string>();
                 var issue = lab.Send((_, code) => seen.Add(code), _ => seen.Add("posting"));
                 Eq(12L, issue.Number);
-                Eq("https://github.com/leekh4232/hossam-soriamp/issues/12", issue.Url);
+                Eq("https://github.com/leekh4232/mallang-soriamp/issues/12", issue.Url);
                 Seq(new[] { "ABCD-1234 https://github.com/login/device", "posting" }, seen);
                 Seq(new[] { 5, 5, 12 }, lab.Waits);
                 Check(lab.Store.Value.Contains("ghr_new"), "새 토큰 보관");
@@ -178,7 +178,7 @@ namespace SoriAmp.Tests
                 Check(calls[0].Head.StartsWith("POST /login/device/code "), "코드 주소");
                 Check(calls[0].Head.Contains("Accept: application/json"), "Accept");
                 Check(calls[1].Body.Contains("device_code=DEV-SECRET"), "device_code");
-                Check(calls[4].Head.StartsWith("POST /repos/leekh4232/hossam-soriamp/issues "), "이슈 주소");
+                Check(calls[4].Head.StartsWith("POST /repos/leekh4232/mallang-soriamp/issues "), "이슈 주소");
                 Check(calls[4].Head.Contains("Authorization: Bearer ghu_new"), "토큰");
                 var body = FeedbackJson.Parse(calls[4].Body);
                 Eq(2, body.Count, "보여 준 것만 보냄");

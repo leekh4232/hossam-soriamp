@@ -208,7 +208,7 @@ final class PlayerController {
     /// 메인 창 제목줄에 흐를 글자
     var marqueeText: String {
         if isResolving { return "불러오는 중…" }
-        guard let t = currentTrack, let i = playlist.currentIndex else { return "Hossam SoriAmp" }
+        guard let t = currentTrack, let i = playlist.currentIndex else { return "말랑말랑 SoriAmp" }
         var s = "\(i + 1). \(t.displayTitle)"
         if t.source == .radio, let st = streamTitle { s += " — \(st)" }
         if let d = t.duration, d > 0 { s += " (\(TimeFormat.short(d)))" }
@@ -911,8 +911,7 @@ final class PlayerController {
     }
 
     static var supportDirectory: URL {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("SoriAmp", isDirectory: true)
+        let dir = AppData.folder
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
     }

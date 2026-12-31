@@ -130,9 +130,9 @@ private final class Lab {
 
 private let code = FakeServer.Reply.json(200, #"{"device_code":"DEV-SECRET","user_code":"ABCD-1234","expires_in":900,"interval":5,"verification_uri":"https://github.com/login/device"}"#)
 private let token = FakeServer.Reply.json(200, #"{"access_token":"ghu_new","expires_in":28800,"refresh_token":"ghr_new","refresh_token_expires_in":15897600}"#)
-private let created = FakeServer.Reply.json(201, #"{"number":12,"html_url":"https://github.com/leekh4232/hossam-soriamp/issues/12"}"#)
+private let created = FakeServer.Reply.json(201, #"{"number":12,"html_url":"https://github.com/leekh4232/mallang-soriamp/issues/12"}"#)
 private let sent = Result<FeedbackIssue, FeedbackFailure>.success(
-    FeedbackIssue(number: 12, url: "https://github.com/leekh4232/hossam-soriamp/issues/12"))
+    FeedbackIssue(number: 12, url: "https://github.com/leekh4232/mallang-soriamp/issues/12"))
 private func error(_ name: String) -> FakeServer.Reply { .json(200, #"{"error":"\#(name)"}"#) }
 private func draft(uncertain: Bool) -> FeedbackDraft { FeedbackDraft(title: "제목", body: "내용", uncertain: uncertain) }
 
@@ -160,7 +160,7 @@ private extension Result where Failure == FeedbackFailure {
         #expect(calls[0].head.hasPrefix("POST /login/device/code "))
         #expect(calls[0].head.contains("Accept: application/json"))
         #expect(calls[1].body.contains("device_code=DEV-SECRET"))
-        #expect(calls[4].head.hasPrefix("POST /repos/leekh4232/hossam-soriamp/issues "))
+        #expect(calls[4].head.hasPrefix("POST /repos/leekh4232/mallang-soriamp/issues "))
         #expect(calls[4].head.contains("Authorization: Bearer ghu_new"))
         let body = try JSONSerialization.jsonObject(with: Data(calls[4].body.utf8)) as? [String: String]
         #expect(body == ["title": "제목", "body": "내용\n\n---\n\n앱 1.0 · OS 1"], "보여 준 것만 보냄")

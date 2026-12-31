@@ -37,7 +37,7 @@ final class WindowManager: NSObject, NSWindowDelegate {
         for k in WindowKind.allCases {
             let w = SkinWindow(kind: k, view: views[k]!)
             w.delegate = self
-            w.title = k == .main ? "Hossam SoriAmp" : (k == .eq ? "이퀄라이저" : "재생목록")
+            w.title = k == .main ? "말랑말랑 SoriAmp" : (k == .eq ? "이퀄라이저" : "재생목록")
             windows[k] = w
         }
         restore()
@@ -185,7 +185,7 @@ final class WindowManager: NSObject, NSWindowDelegate {
         proxy.backgroundColor = .clear
         proxy.hasShadow = true
         proxy.isReleasedWhenClosed = false
-        proxy.title = "Hossam SoriAmp"
+        proxy.title = "말랑말랑 SoriAmp"
         proxy.level = windows[.main]?.level ?? .normal
         let view = NSImageView(frame: NSRect(origin: .zero, size: union.size))
         view.image = image

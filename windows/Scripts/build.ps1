@@ -1,5 +1,5 @@
 ﻿# SoriAmp Windows 판 만들기. 사용법: powershell -ExecutionPolicy Bypass -File Scripts\build.ps1 [-Version 0.1.0] [-Zip] [-SkipTests]
-# 결과: build\SoriAmp\Hossam SoriAmp.exe 와 Fonts 폴더. -Zip 을 주면 build\Hossam-SoriAmp-Windows-<버전>.zip 과 .sha256 도 만듦
+# 결과: build\말랑말랑 SoriAmp\mallang-soriamp.exe 와 Fonts 폴더. -Zip 을 주면 build\mallang-soriamp-Windows-<버전>.zip 과 .sha256 도 만듦
 # .NET Framework 4.8(Windows 10·11에 기본 포함)을 쓰므로 런타임을 따로 넣지 않아 실행 파일이 작음
 param(
     [string]$Version = "0.1.0",
@@ -10,7 +10,7 @@ $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot          # windows 폴더
 $Repo = Split-Path -Parent $Root                  # 저장소 맨 위
 $Build = Join-Path $Root "build"
-$Out = Join-Path $Build "SoriAmp"
+$Out = Join-Path $Build "말랑말랑 SoriAmp"
 
 # 최신 C# 컴파일러(Roslyn): Visual Studio 또는 Build Tools에 들어 있음
 function Find-Csc {
@@ -54,9 +54,9 @@ $numeric = ($parts -join ".") + ".0"
 $versionFile = Join-Path $Build "Version.cs"
 @"
 using System.Reflection;
-[assembly: AssemblyTitle("Hossam SoriAmp")]
-[assembly: AssemblyProduct("Hossam SoriAmp")]
-[assembly: AssemblyDescription("Hossam SoriAmp music player")]
+[assembly: AssemblyTitle("말랑말랑 SoriAmp")]
+[assembly: AssemblyProduct("말랑말랑 SoriAmp")]
+[assembly: AssemblyDescription("mallang-soriamp music player")]
 [assembly: AssemblyCopyright("MIT License")]
 [assembly: AssemblyVersion("$numeric")]
 [assembly: AssemblyFileVersion("$numeric")]
@@ -78,13 +78,14 @@ $refs = @(
     "System.Runtime.InteropServices.WindowsRuntime.dll", "Microsoft.VisualBasic.dll"
 ) | ForEach-Object { "-r:" + (Join-Path $fw $_) }
 $refs += @("Windows.Media.winmd", "Windows.Foundation.winmd", "Windows.Storage.winmd") | ForEach-Object { "-r:" + (Join-Path $winmd $_) }
-# 어셈블리 이름은 출력 파일 이름을 따름: 업데이터가 이 이름(SoriAmp)을 비교하므로 SoriAmp.exe로 만든 뒤 새 이름으로도 복사함
-# 0.4.1까지의 업데이터는 압축 안의 SoriAmp.exe를 찾으므로 그 이름도 남김(켜지면 새 이름 실행 파일로 넘김)
+# 어셈블리 이름은 출력 파일 이름을 따름: 업데이터가 이 이름(SoriAmp)을 비교하므로 SoriAmp.exe로 만든 뒤 다른 이름으로 복사함
+# 업데이터가 압축 안에서 0.4.1까지는 SoriAmp.exe를, 0.5.6까지는 Hossam SoriAmp.exe를 찾으므로 그 이름도 남김(켜지면 $exe로 넘김)
 $legacy = Join-Path $Out "SoriAmp.exe"
-$exe = Join-Path $Out "Hossam SoriAmp.exe"
+$exe = Join-Path $Out "mallang-soriamp.exe"
 $manifest = Join-Path $PSScriptRoot "app.manifest"
 Invoke-Csc (@("-target:winexe", "-out:$legacy", "-win32icon:$icon", "-win32manifest:$manifest") + $refs + $core + $app + $versionFile)
 Copy-Item -LiteralPath $legacy -Destination $exe
+Copy-Item -LiteralPath $legacy -Destination (Join-Path $Out "Hossam SoriAmp.exe")
 
 # 글꼴은 Mac 판과 함께 쓰려고 저장소 맨 위 Resources/Fonts에 둠
 Copy-Item -LiteralPath (Join-Path $Repo "Resources\Fonts") -Destination (Join-Path $Out "Fonts") -Recurse
@@ -95,13 +96,17 @@ Write-Host "built $exe ($size KB)"
 
 # 4. 배포 압축과 체크섬(자동 업데이트가 이 두 파일을 씀)
 if ($Zip) {
-    $zipName = "Hossam-SoriAmp-Windows-$Version.zip"
+    $zipName = "mallang-soriamp-Windows-$Version.zip"
     $zipPath = Join-Path $Build $zipName
     if (Test-Path -LiteralPath $zipPath) { Remove-Item -LiteralPath $zipPath }
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [System.IO.Compression.ZipFile]::CreateFromDirectory($Out, $zipPath, [System.IO.Compression.CompressionLevel]::Optimal, $true)
     $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $zipPath).Hash.ToLowerInvariant()
     [System.IO.File]::WriteAllText("$zipPath.sha256", "$hash  $zipName`n")
+    # 0.5.6까지의 자동 업데이트는 이 이름의 파일을 받음. 내용은 같음
+    $legacyZip = "Hossam-SoriAmp-Windows-$Version.zip"
+    Copy-Item -LiteralPath $zipPath -Destination (Join-Path $Build $legacyZip) -Force
+    [System.IO.File]::WriteAllText((Join-Path $Build "$legacyZip.sha256"), "$hash  $legacyZip`n")
     Write-Host "packed $zipPath"
     Write-Host "$hash  $zipName"
 }

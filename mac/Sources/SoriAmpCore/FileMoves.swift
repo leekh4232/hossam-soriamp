@@ -33,7 +33,7 @@ public enum AppSwap {
         do {
             try fm.copyItem(at: fresh, to: staged)
             try moves.move(current, to: old.appendingPathComponent(current.lastPathComponent))
-            // 옛 이름(SoriAmp.app)으로 실행 중인데 새 이름의 앱도 있는 경우
+            // 다른 이름으로 실행 중인데 새 이름의 앱도 있는 경우
             if fm.fileExists(atPath: target.path) { try moves.move(target, to: old.appendingPathComponent(target.lastPathComponent)) }
             try moves.move(staged, to: target)
         } catch {

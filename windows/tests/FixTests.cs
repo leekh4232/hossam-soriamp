@@ -381,6 +381,34 @@ namespace SoriAmp.Tests
             Eq(builtIns[0].Name + " (3)", Theme.Unique(skin, saved).Name);
         }
 
+        static void 자료_폴더_옮기기()
+        {
+            InTempDir(root =>
+            {
+                string old = Path.Combine(root, "SoriAmp"), now = Path.Combine(root, "mallang-soriamp");
+                Eq(now, DataFolder.Current(root), "옛 자료 없음");
+                Directory.CreateDirectory(Path.Combine(old, "Themes"));
+                Directory.CreateDirectory(now);
+                Directory.CreateDirectory(Path.Combine(root, ".mallang-soriamp-copying"));
+                File.WriteAllText(Path.Combine(old, "settings.json"), "{}");
+                File.WriteAllText(Path.Combine(old, "Themes", "a.json"), "스킨");
+                Eq(old, DataFolder.Current(root), "아직 옮기지 않음");
+                // 다른 프로그램이 잡고 있어 읽을 수 없으면 옛 폴더를 계속 씀
+                bool failed = false;
+                using (File.Open(Path.Combine(old, "settings.json"), FileMode.Open, FileAccess.Read, FileShare.None))
+                    try { DataFolder.Migrate(root); } catch (IOException) { failed = true; }
+                Check(failed && DataFolder.Current(root) == old, "실패");
+                DataFolder.Migrate(root);
+                Eq(now, DataFolder.Current(root), "옮김");
+                Eq("스킨", File.ReadAllText(Path.Combine(now, "Themes", "a.json")));
+                Check(File.Exists(Path.Combine(old, "settings.json")), "옛 자료 보존");
+                Eq(2, Directory.GetDirectories(root).Length, "남은 임시 폴더 없음");
+                File.WriteAllText(Path.Combine(now, "settings.json"), "새 설정");
+                DataFolder.Migrate(root);
+                Eq("새 설정", File.ReadAllText(Path.Combine(now, "settings.json")), "새 폴더에 자료가 있음");
+            });
+        }
+
         static void 비켜_둔_파일만_지움()
         {
             InTempDir(dir =>

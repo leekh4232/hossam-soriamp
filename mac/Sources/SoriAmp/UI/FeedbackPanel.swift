@@ -17,7 +17,7 @@ final class FeedbackPanel: PanelController, NSTextFieldDelegate, NSTextViewDeleg
         let v = ProcessInfo.processInfo.operatingSystemVersion
         let os = "macOS \(v.majorVersion).\(v.minorVersion)" + (v.patchVersion > 0 ? ".\(v.patchVersion)" : "")
         return FeedbackSender(file: PlayerController.supportDirectory.appendingPathComponent("feedback-draft.json"),
-                              about: "Hossam SoriAmp \(AppUpdater.currentVersion) · \(os)", store: Store())
+                              about: "말랑말랑 SoriAmp \(AppUpdater.currentVersion) · \(os)", store: Store())
     }()
 
     private static let width: CGFloat = 520

@@ -21,6 +21,7 @@ namespace SoriAmp
         static Mutex mutex;
         static IpcWindow ipc;
         static bool shutDown;
+        static string dataFailure;
 
         public static Icon AppIcon { get; private set; }
 
@@ -39,7 +40,7 @@ namespace SoriAmp
             {
                 try { Process.GetProcessById(int.Parse(a.Substring(11))).WaitForExit(15000); } catch { }
             }
-            // 실행 인자로 준 파일·주소: "Hossam SoriAmp.exe" <파일|폴더|유튜브 주소|라디오 주소>...
+            // 실행 인자로 준 파일·주소: mallang-soriamp.exe <파일|폴더|유튜브 주소|라디오 주소>...
             var items = argv.Where(a => !a.StartsWith("--")).ToList();
             if (RelayToNewName(items)) return;
 
@@ -52,6 +53,7 @@ namespace SoriAmp
             Application.ThreadException += (s, e) => ErrorLog.Write("화면", e.Exception);
             try { AppIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
 
+            dataFailure = Settings.PrepareDirectory();
             AppUpdater.CleanupOldFiles();
             Tools.CleanupLeftovers();
             AppFonts.Register();
@@ -70,13 +72,13 @@ namespace SoriAmp
             GC.KeepAlive(mutex);
         }
 
-        /// 옛 이름(SoriAmp.exe)으로 켜졌으면 같은 폴더의 새 이름 실행 파일에 넘기고 끝냄
-        /// 0.4.1까지의 업데이터, 옛 바로 가기, 옛 "연결 프로그램" 등록이 SoriAmp.exe를 켬
+        /// 옛 이름(SoriAmp.exe, Hossam SoriAmp.exe)으로 켜졌으면 같은 폴더의 새 이름 실행 파일에 넘기고 끝냄
+        /// 0.5.6까지의 업데이터, 옛 바로 가기, 옛 "연결 프로그램" 등록이 옛 이름을 켬
         static bool RelayToNewName(List<string> items)
         {
             string exe = Application.ExecutablePath;
             string target = Path.Combine(Path.GetDirectoryName(exe), AppUpdater.ExeName);
-            if (!Path.GetFileName(exe).Equals(AppUpdater.LegacyExeName, StringComparison.OrdinalIgnoreCase) || !File.Exists(target)) return false;
+            if (!AppUpdater.LegacyExeNames.Contains(Path.GetFileName(exe), StringComparer.OrdinalIgnoreCase) || !File.Exists(target)) return false;
             Process.Start(new ProcessStartInfo(target, string.Join(" ", items.Select(FullPath).Select(Tools.Quote))) { UseShellExecute = false });
             return true;
         }
@@ -92,6 +94,8 @@ namespace SoriAmp
             if (OpenWithEnabled) Register();
             if (items.Count > 0) ipc.Open(items, StartStamp());
             WindowManager.Shared.BringAllToFront();
+            if (dataFailure != null) PlayerController.Shared.ShowFlash("자료 폴더를 준비하지 못해 쓰던 폴더를 그대로 씀: " + dataFailure, 10);
+            ThreadPool.QueueUserWorkItem(_ => Remote.McpRegistry.CarryOver());
             AppUpdater.CheckOnLaunch();
             // yt-dlp·deno를 하루 한 번 최신으로 맞춤
             ToolUpdater.CheckOnLaunch(report =>
@@ -260,6 +264,7 @@ namespace SoriAmp
 
         // MARK: 탐색기 "연결 프로그램" 등록 (현재 사용자만, 기본 앱은 바꾸지 않음)
 
+        // 사용자가 기본 앱으로 골라 둔 것이 이 이름을 가리키므로 실행 파일 이름이 달라져도 그대로 둠
         const string AppKey = @"Software\Classes\Applications\SoriAmp.exe";
 
         static bool OpenWithEnabled => Settings.GetBool("openWith", true);
@@ -283,7 +288,7 @@ namespace SoriAmp
             {
                 using (var app = Registry.CurrentUser.CreateSubKey(AppKey))
                 {
-                    app.SetValue("FriendlyAppName", "Hossam SoriAmp");
+                    app.SetValue("FriendlyAppName", "말랑말랑 SoriAmp");
                     using (var cmd = app.CreateSubKey(@"shell\open\command")) cmd.SetValue(null, Command);
                     using (var icon = app.CreateSubKey("DefaultIcon")) icon.SetValue(null, $"\"{Application.ExecutablePath}\",0");
                     using (var types = app.CreateSubKey("SupportedTypes"))

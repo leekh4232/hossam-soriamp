@@ -3,17 +3,23 @@ import AppKit
 /// 같은 계정에서 앱이 하나만 돌게 함. 잠금을 못 잡은 쪽은 열 파일을 먼저 켜진 쪽에 넘기고 끝남
 /// 잠금(flock)은 프로세스가 죽으면 저절로 풀리므로 파일이 남아도 다음 실행을 막지 않음
 enum SingleInstance {
-    private static var fd: Int32 = -1
+    private static var held: [String: Int32] = [:]
 
-    /// 잠금을 잡으면 true. 잠금 파일을 만들 수 없는 환경이면 막지 않고 켬
+    /// 잠금을 잡으면 true. 0.5.6까지의 앱과도 함께 켜지지 않게 옛 폴더가 있으면 그쪽을 먼저 잡음
     static func acquire() -> Bool {
-        if fd < 0 {
-            let dir = (ControlServer.socketPath as NSString).deletingLastPathComponent
-            try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
-            // O_CLOEXEC: yt-dlp 같은 자식이 잠금을 물려받으면 앱이 죽은 뒤에도 풀리지 않음
-            fd = open(dir + "/app.lock", O_RDWR | O_CREAT | O_CLOEXEC, 0o600)
-            if fd < 0 { return true }
-        }
+        let fm = FileManager.default
+        if fm.fileExists(atPath: AppData.oldFolder.path), !lock(AppData.oldFolder) { return false }
+        try? fm.createDirectory(at: AppData.folder, withIntermediateDirectories: true)
+        return lock(AppData.folder)
+    }
+
+    /// 잠금 파일을 만들 수 없는 환경이면 막지 않고 켬
+    private static func lock(_ folder: URL) -> Bool {
+        let path = folder.appendingPathComponent("app.lock").path
+        // O_CLOEXEC: yt-dlp 같은 자식이 잠금을 물려받으면 앱이 죽은 뒤에도 풀리지 않음
+        let fd = held[path] ?? open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0o600)
+        if fd < 0 { return true }
+        held[path] = fd
         return flock(fd, LOCK_EX | LOCK_NB) == 0 || errno != EWOULDBLOCK
     }
 
@@ -28,7 +34,7 @@ enum SingleInstance {
         }
         while Date() < until {
             if acquire() { return false }
-            if let c = Socket.connect(ControlServer.socketPath) {
+            if let c = ControlServer.connect() {
                 defer { close(c) }
                 // 멈춘 앱을 끝없이 기다리지 않게 함
                 var limit = timeval(tv_sec: 20, tv_usec: 0)

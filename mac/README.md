@@ -1,6 +1,6 @@
-# Hossam SoriAmp macOS판
+# 말랑말랑 SoriAmp macOS판
 
-macOS 14 이상, Apple Silicon(M1 이후) 맥에서 돌아가는 Hossam SoriAmp입니다. Intel 맥은 지원하지 않습니다. 기능 소개는 [저장소의 README](../README.md)에 있습니다.
+macOS 14 이상, Apple Silicon(M1 이후) 맥에서 돌아가는 말랑말랑 SoriAmp입니다. Intel 맥은 지원하지 않습니다. 기능 소개는 [저장소의 README](../README.md)에 있습니다.
 
 ## 설치
 
@@ -15,8 +15,8 @@ macOS 14 이상, Apple Silicon(M1 이후) 맥에서 돌아가는 Hossam SoriAmp�
 이어서 앱을 설치함. 서명이 없는 앱이라 처음 열기 전에 둘째 명령을 한 번 실행함. 이 명령은 macOS의 확인 절차를 건너뛰므로 이 방법으로 받은 앱에만 써야 함
 
 ```sh
-brew install --cask leekh4232/tap/hossam-soriamp
-xattr -dr com.apple.quarantine "/Applications/Hossam SoriAmp.app"
+brew install --cask leekh4232/tap/mallang-soriamp
+xattr -dr com.apple.quarantine "/Applications/말랑말랑 SoriAmp.app"
 ```
 
 직접 받은 앱이 「응용 프로그램」 폴더에 있으면 설치가 멈춤. 앱을 끝내고 휴지통으로 옮긴 뒤 다시 설치함. 설정은 남음
@@ -24,14 +24,14 @@ xattr -dr com.apple.quarantine "/Applications/Hossam SoriAmp.app"
 ### 업데이트와 삭제
 
 - 맥 업데이트: 앱 안의 자동 업데이트. 직접 확인할 때는 ☰ 단추, 오른쪽 클릭 메뉴, 화면 맨 위 메뉴, 메뉴 막대 아이콘의 「업데이트 확인…」
-- 맥 삭제: `brew uninstall --cask hossam-soriamp`
+- 맥 삭제: `brew uninstall --cask mallang-soriamp`
 
 지우기 전에 AI(MCP) 등록을 끄고 앱을 끝냄. 설정은 지워지지 않음
 
 ### 직접 내려받기
 
-1. [릴리스 페이지](https://github.com/leekh4232/hossam-soriamp/releases/latest)에서 `Hossam-SoriAmp-<버전>.zip`을 받아 풉니다.
-2. `Hossam SoriAmp.app`을 응용 프로그램 폴더로 옮깁니다.
+1. [릴리스 페이지](https://github.com/leekh4232/mallang-soriamp/releases/latest)에서 `mallang-soriamp-<버전>.zip`을 받아 풉니다.
+2. `말랑말랑 SoriAmp.app`을 응용 프로그램 폴더로 옮깁니다.
 3. 처음 열 때 macOS가 "확인되지 않은 개발자" 경고를 띄웁니다. 시스템 설정 → 개인정보 보호 및 보안에서 "그래도 열기"를 누르면 그다음부터는 바로 열립니다.
 
 SoriAmp는 Apple 개발자 인증서 대신 임시 서명을 쓰기 때문에 처음 한 번 이 과정이 필요합니다. 앱이 스스로 받는 업데이트에는 이 경고가 뜨지 않습니다.
@@ -99,17 +99,17 @@ Last.fm은 앱마다 API 키를 따로 받아야 해서 직접 만든 키를 넣
 
 ### 사용법 보기
 
-메뉴 막대의 "도움말 → 사용법"을 누르면 기본 브라우저에 [사용법 매뉴얼](https://hossam.kr/apps/hossam-soriamp/manual.html)이 열립니다.
+메뉴 막대의 "도움말 → 사용법"을 누르면 기본 브라우저에 [사용법 매뉴얼](https://hossam.kr/apps/mallang-soriamp/manual.html)이 열립니다.
 
 ### 불편한 점 보내기
 
-Hossam SoriAmp 메뉴, 메인 창의 오른쪽 클릭 메뉴, 메뉴 막대 아이콘의 메뉴에서 "불편한 점 보내기"를 누릅니다.
+말랑말랑 SoriAmp 메뉴, 메인 창의 오른쪽 클릭 메뉴, 메뉴 막대 아이콘의 메뉴에서 "불편한 점 보내기"를 누릅니다.
 
 1. 제목과 내용을 적고 [전송]을 누릅니다. 이 앱의 GitHub 저장소에 공개 이슈로 등록되므로 비밀번호나 개인 정보는 적지 않습니다.
 2. 로그인하지 않았으면 브라우저에 GitHub 페이지가 열립니다. 창에 보이는 코드를 넣고 허용하면 이어서 보냅니다.
 3. 등록되면 이슈 번호와 링크가 나옵니다.
 
-- 쓰던 글은 `~/Library/Application Support/SoriAmp/feedback-draft.json`에 두고 등록되면 지웁니다.
+- 쓰던 글은 `~/Library/Application Support/mallang-soriamp/feedback-draft.json`에 두고 등록되면 지웁니다.
 - 로그인 정보는 macOS 키체인에 저장합니다. 키체인을 쓸 수 없으면 저장하지 않고 앱이 켜져 있는 동안만 기억합니다.
 - [로그아웃]은 이 컴퓨터의 로그인 정보만 지웁니다. 앱에 준 허용까지 거두려면 [GitHub 설정](https://github.com/settings/apps/authorizations)에서 해제합니다.
 
@@ -117,7 +117,7 @@ Hossam SoriAmp 메뉴, 메인 창의 오른쪽 클릭 메뉴, 메뉴 막대 아�
 
 - Finder에서 파일이나 폴더를 창에 끌어다 놓을 수 있습니다. 메인 창에 놓으면 목록을 새로 바꾸고 바로 재생하며, 재생목록 창에 놓으면 놓은 자리에 들어갑니다.
 - 브라우저의 유튜브 주소를 창에 끌어다 놓아도 됩니다.
-- 터미널에서는 `"Hossam SoriAmp.app/Contents/MacOS/Hossam SoriAmp" <파일 또는 주소>`로 바로 재생할 수 있습니다.
+- 터미널에서는 `"/Applications/말랑말랑 SoriAmp.app/Contents/MacOS/mallang-soriamp" <파일 또는 주소>`로 바로 재생할 수 있습니다.
 - SoriAmp는 한 번에 하나만 켜집니다. 켜진 상태에서 다시 실행하면 켜져 있던 창이 앞으로 나오고, 함께 연 파일은 그 재생목록에 들어갑니다.
 
 ### 유튜브 받기
@@ -148,7 +148,7 @@ SoriAmp는 MCP 서버를 함께 담고 있습니다. Claude Code나 Codex에 한
 
 - "다른 위치로 등록됨"이 나오면 [바꾸기]를 눌러 지금 켠 SoriAmp로 바꿉니다. 등록을 없애려면 [해제]를 누릅니다.
 - SoriAmp를 다른 폴더로 옮겼으면 옮긴 곳에서 켜서 [바꾸기]를 누릅니다.
-- 0.4.1까지는 앱 이름이 `SoriAmp.app`이었습니다. 0.4.1에서 업데이트하면 `SoriAmp.app` 자리에 들어가고, 그다음 업데이트 때 `Hossam SoriAmp.app`으로 바뀝니다. 앱 안의 실행 파일 이름도 바뀌어 옛 등록은 끊기므로 업데이트 뒤 [바꾸기]를 누릅니다.
+- 0.5.6까지의 앱으로 등록해 둔 Claude Code와 Codex는 업데이트한 앱을 처음 켤 때 `mallang-soriamp`로 이어서 등록합니다. 설정 폴더를 따로 정해(`CLAUDE_CONFIG_DIR`, `CODEX_HOME`) 쓰는 AI 프로그램은 아래 명령으로 등록합니다.
 - 내려받은 자리에서 바로 켜면 macOS가 임시 위치에서 돌리는 일이 있습니다. 이때는 등록할 수 없으니 응용 프로그램 폴더로 옮긴 뒤 다시 켭니다.
 - 등록하지 못하면 이유와 직접 실행할 명령이 나오고, [명령 복사]로 복사할 수 있습니다.
 
@@ -157,16 +157,16 @@ SoriAmp는 MCP 서버를 함께 담고 있습니다. Claude Code나 Codex에 한
 Claude Code에서는 아래처럼 한 번 등록합니다. 경로는 SoriAmp를 둔 곳으로 바꿉니다.
 
 ```bash
-claude mcp add soriamp -s user -- "/Applications/Hossam SoriAmp.app/Contents/MacOS/Hossam SoriAmp" mcp
+claude mcp add mallang-soriamp -s user -- "/Applications/말랑말랑 SoriAmp.app/Contents/MacOS/mallang-soriamp" mcp
 ```
 
 Codex에서는 아래처럼 등록합니다.
 
 ```bash
-codex mcp add soriamp -- "/Applications/Hossam SoriAmp.app/Contents/MacOS/Hossam SoriAmp" mcp
+codex mcp add mallang-soriamp -- "/Applications/말랑말랑 SoriAmp.app/Contents/MacOS/mallang-soriamp" mcp
 ```
 
-다른 에이전트도 같은 명령(`Hossam SoriAmp mcp`)을 stdio MCP 서버로 등록하면 됩니다.
+다른 에이전트도 같은 명령(`mallang-soriamp mcp`)을 stdio MCP 서버로 등록하면 됩니다.
 
 #### 도구
 
@@ -175,7 +175,7 @@ codex mcp add soriamp -- "/Applications/Hossam SoriAmp.app/Contents/MacOS/Hossam
 - `download`는 부를 때마다 저장 방식을 정합니다. 정하지 않으면 각각 저장하고, 폴더를 정하지 않으면 받기 창에서 고른 폴더에 저장합니다.
 - `download`에 재생목록 안의 영상 주소(`watch?v=…&list=…`)를 넘기면 재생목록 전체를 받습니다. 그 영상만 받으려면 `whole_playlist`를 `false`로 넘깁니다.
 - 에이전트가 받기를 시작하면 받기 창이 열려 진행을 함께 볼 수 있습니다.
-- 앱과 MCP 서버는 `~/Library/Application Support/SoriAmp/control.sock` 소켓으로 이야기합니다. 지금 사용자만 열 수 있습니다.
+- 앱과 MCP 서버는 `~/Library/Application Support/mallang-soriamp/control.sock` 소켓으로 이야기합니다. 지금 사용자만 열 수 있습니다.
 
 ## 개발
 
@@ -185,7 +185,7 @@ Xcode 없이 Command Line Tools만으로 빌드할 수 있습니다. 아래 명�
 
 ```bash
 cd mac
-Scripts/build-app.sh          # build/Hossam SoriAmp.app 만들기 (Apple Silicon·Intel 공용)
+Scripts/build-app.sh          # build/말랑말랑 SoriAmp.app 만들기 (Apple Silicon용)
 Scripts/test.sh               # 테스트
 swift run SoriAmp             # 개발용으로 바로 실행
 ```
@@ -199,6 +199,7 @@ swift run SoriAmp             # 개발용으로 바로 실행
 - `Sources/SoriAmp`: AppKit 화면과 AVAudioEngine 재생 엔진입니다.
 - `Sources/SoriAmp/Download`: 유튜브 받기 엔진(yt-dlp로 받기, ffmpeg로 변환·분할·병합, 앨범 태그)입니다. 이름 정리와 챕터 읽기는 `Sources/SoriAmpCore/DownloadText.swift`에 있습니다.
 - `Sources/SoriAmp/UI/DownloadWindow.swift`, `TubeKit.swift`: 유튜브 받기 창과 그 부품입니다. SwiftUI로 그립니다.
-- `Sources/SoriAmp/SingleInstance.swift`: 앱이 하나만 켜지게 하는 잠금입니다. 잠금 파일은 `~/Library/Application Support/SoriAmp/app.lock`입니다.
-- `Sources/SoriAmp/Remote`: MCP 서버(`Hossam SoriAmp mcp`)와 앱 안의 제어 소켓입니다.
+- `Sources/SoriAmp/SingleInstance.swift`: 앱이 하나만 켜지게 하는 잠금입니다. 잠금 파일은 `~/Library/Application Support/mallang-soriamp/app.lock`입니다.
+- `Sources/SoriAmpCore/DataFolder.swift`: 자료 폴더의 자리입니다. 0.5.6까지의 `~/Library/Application Support/SoriAmp`에 있던 자료를 처음 켤 때 복사해 오고 옛 폴더는 그대로 둡니다.
+- `Sources/SoriAmp/Remote`: MCP 서버(`mallang-soriamp mcp`)와 앱 안의 제어 소켓입니다.
 - 글꼴은 저장소 맨 위 `Resources/Fonts`에서 가져와 앱에 넣습니다.

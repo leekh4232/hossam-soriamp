@@ -5,7 +5,7 @@ using System.Text;
 
 namespace SoriAmp
 {
-    /// %APPDATA%\SoriAmp의 기록 파일에 때와 함께 덧붙임. 쓰지 못해도 앱은 그대로 돎
+    /// 자료 폴더(%APPDATA%\mallang-soriamp)의 기록 파일에 때와 함께 덧붙임. 쓰지 못해도 앱은 그대로 돎
     static class LogFile
     {
         const int MaxBytes = 200000;

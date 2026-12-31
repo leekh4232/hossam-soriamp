@@ -28,12 +28,12 @@ SoriAmp는 macOS판(`mac/`)과 Windows판(`windows/`)으로 나뉜 Winamp 스타
 ### macOS판
 
 - `cd mac && Scripts/test.sh`로 테스트함
-- `Scripts/build-app.sh [버전]`으로 `build/SoriAmp.app`을 만듦
+- `Scripts/build-app.sh [버전]`으로 `build/말랑말랑 SoriAmp.app`을 만듦
 
 ### Windows판
 
 - `powershell -ExecutionPolicy Bypass -File windows\Scripts\build.ps1`로 테스트와 빌드를 함께 함
-- 결과는 `windows\build\SoriAmp\SoriAmp.exe`임
+- 결과는 `windows\build\말랑말랑 SoriAmp\mallang-soriamp.exe`임
 - 경로의 `[코딩]`처럼 대괄호가 든 경로는 PowerShell에서 `-LiteralPath`로 다룸
 
 ## 수정사항 문서 반영
@@ -43,5 +43,5 @@ SoriAmp는 macOS판(`mac/`)과 Windows판(`windows/`)으로 나뉜 Winamp 스타
 고칠 두 곳과 하린에게 넘길 한 곳은 아래와 같음
 
 - README.md: 저장소 맨 위의 `README.md`
-- 앱 소개 웹 페이지: https://hossam.kr/apps/hossam-soriamp/ , 원본은 [hossam-main](https://github.com/leekh4232/hossam-main) 저장소의 `apps/hossam-soriamp/` 폴더(2026-12-26에 이 저장소의 `docs/`에서 옮김)
-- 블로그의 HossamApps 페이지: https://blog.hossam.kr/apps/ , 원본은 [hossam-main](https://github.com/leekh4232/hossam-main) 저장소의 `apps.json`에 있는 「Hossam SoriAmp」 카드와 카드 그림 `assets/apps/soriamp.jpg` (고치지 않고 똘똘이에게 넘김)
+- 앱 소개 웹 페이지: https://hossam.kr/apps/mallang-soriamp/ , 원본은 [hossam-main](https://github.com/leekh4232/hossam-main) 저장소의 `apps/mallang-soriamp/` 폴더(2026-12-26에 이 저장소의 `docs/`에서 옮김)
+- 블로그의 HossamApps 페이지: https://blog.hossam.kr/apps/ , 원본은 [hossam-main](https://github.com/leekh4232/hossam-main) 저장소의 `apps.json`에 있는 「말랑말랑 SoriAmp」 카드와 카드 그림 `assets/apps/soriamp.jpg` (고치지 않고 똘똘이에게 넘김)

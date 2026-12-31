@@ -9,12 +9,49 @@ enum McpRegistry {
 
     static func state(_ agent: McpAgent) -> McpState {
         guard let exe = AgentCleanup.exePath(agent.rawValue) else { return .notInstalled }
+        let now = state(agent, exe, McpSetup.server)
+        return now == .notRegistered ? oldEntry(agent, exe) ?? now : now
+    }
+
+    private static func state(_ agent: McpAgent, _ exe: String, _ name: String) -> McpState {
         switch agent {
         case .claude:
-            return McpSetup.claudeState(config: claudeConfig(), app: app)
+            return McpSetup.claudeState(config: claudeConfig(), app: app, name: name)
         case .codex:
-            let r = run(exe, McpSetup.codexGetArgs)
+            let r = run(exe, McpSetup.codexGetArgs(name: name))
             return McpSetup.codexState(status: r.status, stdout: r.stdout, stderr: r.stderr, app: app)
+        }
+    }
+
+    // MARK: 0.5.6까지의 등록
+
+    /// 앞선 판의 앱이 옛 이름으로 등록한 것. 없으면 nil
+    private static func oldEntry(_ agent: McpAgent, _ exe: String) -> McpState? {
+        guard mentionsOldName(agent) else { return nil }
+        let old = state(agent, exe, McpSetup.oldServer)
+        return McpSetup.isOldApp(old) ? old : nil
+    }
+
+    /// 켤 때마다 AI 프로그램을 띄우지 않게 설정 글만 먼저 봄
+    private static func mentionsOldName(_ agent: McpAgent) -> Bool {
+        let (config, mark) = agent == .claude ? (claudeConfig(), "\"\(McpSetup.oldServer)\"") : (codexConfig(), "mcp_servers.\(McpSetup.oldServer)]")
+        return config.map { String(decoding: $0, as: UTF8.self).contains(mark) } ?? false
+    }
+
+    private static func removeOldEntry(_ agent: McpAgent, _ exe: String) {
+        if oldEntry(agent, exe) != nil { _ = run(exe, McpSetup.removeArgs(agent, name: McpSetup.oldServer)) }
+    }
+
+    /// 앞선 판으로 등록해 둔 AI 프로그램을 이 앱으로 이어 줌. 새 등록을 확인한 뒤에만 옛 등록을 지움
+    static func carryOver() {
+        guard Bundle.main.bundleURL.pathExtension == "app", !isTemporary else { return }
+        for agent in McpAgent.allCases where mentionsOldName(agent) {
+            guard let exe = AgentCleanup.exePath(agent.rawValue), oldEntry(agent, exe) != nil else { continue }
+            switch state(agent, exe, McpSetup.server) {
+            case .notRegistered: _ = register(agent)
+            case .registered: removeOldEntry(agent, exe)
+            default: break
+            }
         }
     }
 
@@ -22,19 +59,24 @@ enum McpRegistry {
     static func register(_ agent: McpAgent) -> String? {
         guard let exe = AgentCleanup.exePath(agent.rawValue) else { return "\(agent.name)를 찾을 수 없음" }
         var restore: [String]?
-        if agent == .claude, case .different = state(agent), let old = claudeConfig() {
+        if agent == .claude, case .different = state(agent, exe, McpSetup.server), let old = claudeConfig() {
             restore = McpSetup.claudeRestoreArgs(config: old)
             let r = run(exe, McpSetup.removeArgs(agent))
             if r.status != 0 { return McpSetup.reason(r.stderr) }
         }
         let r = run(exe, McpSetup.addArgs(agent, app: app))
-        if r.status == 0, state(agent) == .registered { return nil }
+        if r.status == 0, state(agent, exe, McpSetup.server) == .registered {
+            removeOldEntry(agent, exe)
+            return nil
+        }
         if let restore { _ = run(exe, restore) }
         return r.status == 0 ? "명령은 끝났지만 등록된 것을 확인하지 못함" : McpSetup.reason(r.stderr)
     }
 
     static func unregister(_ agent: McpAgent) -> String? {
         guard let exe = AgentCleanup.exePath(agent.rawValue) else { return "\(agent.name)를 찾을 수 없음" }
+        removeOldEntry(agent, exe)
+        if state(agent) == .notRegistered { return nil }
         let r = run(exe, McpSetup.removeArgs(agent))
         if r.status == 0, state(agent) == .notRegistered { return nil }
         return r.status == 0 ? "명령은 끝났지만 해제된 것을 확인하지 못함" : McpSetup.reason(r.stderr)
@@ -44,6 +86,11 @@ enum McpRegistry {
         let env = ProcessInfo.processInfo.environment
         let dir = env["CLAUDE_CONFIG_DIR"] ?? env["HOME"] ?? NSHomeDirectory()
         return FileManager.default.contents(atPath: dir + "/.claude.json")
+    }
+
+    private static func codexConfig() -> Data? {
+        let dir = ProcessInfo.processInfo.environment["CODEX_HOME"] ?? NSHomeDirectory() + "/.codex"
+        return FileManager.default.contents(atPath: dir + "/config.toml")
     }
 
     /// 출력을 파일로 받음. 파이프로 받으면 멈춘 프로그램의 자식이 파이프를 쥐고 있어 시간 제한이 듣지 않음

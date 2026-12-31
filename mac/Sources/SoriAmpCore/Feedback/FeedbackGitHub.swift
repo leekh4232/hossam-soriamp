@@ -4,7 +4,7 @@ import Foundation
 public struct FeedbackGitHub {
     /// 모든 Hossam 앱이 함께 쓰는 GitHub App의 Client ID. 공개해도 되는 값임
     private static let clientID = "Iv23li9tblDqvQfLGF2q"
-    private static let repo = "leekh4232/hossam-soriamp"
+    private static let repo = "leekh4232/mallang-soriamp"
     public static let issuesPage = "https://github.com/\(repo)/issues"
     /// GitHub 쪽 허용을 해제하는 곳
     public static let revokePage = "https://github.com/settings/apps/authorizations"

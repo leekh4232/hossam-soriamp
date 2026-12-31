@@ -653,11 +653,11 @@ struct McpSetupTests {
     @Test func 클로드_상태() {
         #expect(McpSetup.claudeState(config: nil, app: app) == .notRegistered)
         #expect(McpSetup.claudeState(config: Data("{}".utf8), app: app) == .notRegistered)
-        #expect(claude(#""soriamp2":{"command":"x"}"#) == .notRegistered)
-        #expect(claude(#""soriamp":{"type":"stdio","command":"\#(app)","args":["mcp"],"env":{}}"#) == .registered)
-        #expect(claude(#""soriamp":{"command":"/옛 위치/SoriAmp","args":["mcp"]}"#) == .different("/옛 위치/SoriAmp mcp"))
-        #expect(claude(#""soriamp":{"command":"\#(app)"}"#) == .different(app), "mcp 인수가 없으면 앱만 켜짐")
-        #expect(claude(#""soriamp":{"type":"http","url":"http://localhost:1"}"#) == .different("http://localhost:1"))
+        #expect(claude(#""soriamp":{"command":"x"}"#) == .notRegistered)
+        #expect(claude(#""mallang-soriamp":{"type":"stdio","command":"\#(app)","args":["mcp"],"env":{}}"#) == .registered)
+        #expect(claude(#""mallang-soriamp":{"command":"/옛 위치/SoriAmp","args":["mcp"]}"#) == .different("/옛 위치/SoriAmp mcp"))
+        #expect(claude(#""mallang-soriamp":{"command":"\#(app)"}"#) == .different(app), "mcp 인수가 없으면 앱만 켜짐")
+        #expect(claude(#""mallang-soriamp":{"type":"http","url":"http://localhost:1"}"#) == .different("http://localhost:1"))
         guard case .unknown = McpSetup.claudeState(config: Data("{깨짐".utf8), app: app) else { Issue.record("깨진 설정"); return }
     }
 
@@ -666,9 +666,9 @@ struct McpSetupTests {
             McpSetup.codexState(status: status, stdout: Data(out.utf8), stderr: err, app: app)
         }
         func entry(_ command: String, _ enabled: Bool) -> String {
-            #"{"name":"soriamp","enabled":\#(enabled),"transport":{"type":"stdio","command":"\#(command)","args":["mcp"],"env":null}}"#
+            #"{"name":"mallang-soriamp","enabled":\#(enabled),"transport":{"type":"stdio","command":"\#(command)","args":["mcp"],"env":null}}"#
         }
-        #expect(state(1, "", "Error: No MCP server named 'soriamp' found.\n") == .notRegistered)
+        #expect(state(1, "", "Error: No MCP server named 'mallang-soriamp' found.\n") == .notRegistered)
         #expect(state(1, "", "Error: failed\n\n  Caused by: x\n") == .unknown("Error: failed\nCaused by: x"))
         #expect(state(0, entry(app, true)) == .registered)
         #expect(state(0, entry("/x/SoriAmp", true)) == .different("/x/SoriAmp mcp"))
@@ -676,15 +676,26 @@ struct McpSetupTests {
         #expect(state(0, "?") == .unknown("Codex의 답을 읽을 수 없음"))
     }
 
+    @Test func 앞선_판의_등록() {
+        func old(_ command: String, _ args: String) -> McpState {
+            McpSetup.claudeState(config: Data(#"{"mcpServers":{"soriamp":{"command":"\#(command)","args":\#(args)}}}"#.utf8), app: app, name: McpSetup.oldServer)
+        }
+        #expect(McpSetup.isOldApp(old("/Applications/Hossam SoriAmp.app/Contents/MacOS/Hossam SoriAmp", #"["mcp"]"#)))
+        #expect(McpSetup.isOldApp(old("/Applications/SoriAmp.app/Contents/MacOS/SoriAmp2", #"["mcp"]"#)) == false, "사용자가 넣은 다른 것")
+        #expect(McpSetup.isOldApp(old("/x/SoriAmp", "[]")) == false)
+        #expect(McpSetup.isOldApp(.notRegistered) == false)
+        #expect(McpSetup.removeArgs(.codex, name: McpSetup.oldServer) == ["mcp", "remove", "soriamp"])
+    }
+
     @Test func 등록_명령() {
-        #expect(McpSetup.addArgs(.claude, app: app) == ["mcp", "add", "soriamp", "-s", "user", "--", app, "mcp"])
-        #expect(McpSetup.addArgs(.codex, app: app) == ["mcp", "add", "soriamp", "--", app, "mcp"])
-        #expect(McpSetup.removeArgs(.claude) == ["mcp", "remove", "soriamp", "-s", "user"])
-        #expect(McpSetup.removeArgs(.codex) == ["mcp", "remove", "soriamp"])
-        #expect(McpSetup.shellLine(.claude, McpSetup.addArgs(.claude, app: app)) == "claude mcp add soriamp -s user -- \(app) mcp")
-        #expect(McpSetup.shellLine(.codex, McpSetup.addArgs(.codex, app: "/A b/It's")) == #"codex mcp add soriamp -- '/A b/It'\''s' mcp"#)
-        let old = Data(#"{"mcpServers":{"soriamp":{"command":"/x"}}}"#.utf8)
-        #expect(McpSetup.claudeRestoreArgs(config: old) == ["mcp", "add-json", "soriamp", #"{"command":"/x"}"#, "-s", "user"])
+        #expect(McpSetup.addArgs(.claude, app: app) == ["mcp", "add", "mallang-soriamp", "-s", "user", "--", app, "mcp"])
+        #expect(McpSetup.addArgs(.codex, app: app) == ["mcp", "add", "mallang-soriamp", "--", app, "mcp"])
+        #expect(McpSetup.removeArgs(.claude) == ["mcp", "remove", "mallang-soriamp", "-s", "user"])
+        #expect(McpSetup.removeArgs(.codex) == ["mcp", "remove", "mallang-soriamp"])
+        #expect(McpSetup.shellLine(.claude, McpSetup.addArgs(.claude, app: app)) == "claude mcp add mallang-soriamp -s user -- \(app) mcp")
+        #expect(McpSetup.shellLine(.codex, McpSetup.addArgs(.codex, app: "/A b/It's")) == #"codex mcp add mallang-soriamp -- '/A b/It'\''s' mcp"#)
+        let old = Data(#"{"mcpServers":{"mallang-soriamp":{"command":"/x"}}}"#.utf8)
+        #expect(McpSetup.claudeRestoreArgs(config: old) == ["mcp", "add-json", "mallang-soriamp", #"{"command":"/x"}"#, "-s", "user"])
         #expect(McpSetup.claudeRestoreArgs(config: Data("{}".utf8)) == nil)
     }
 

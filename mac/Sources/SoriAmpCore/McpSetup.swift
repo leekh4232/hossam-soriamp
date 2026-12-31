@@ -11,14 +11,16 @@ public enum McpState: Equatable {
     case notInstalled
     case notRegistered
     case registered
-    /// soriamp 이름으로 다른 것이 등록됨. 값은 지금 등록된 명령
+    /// 같은 이름으로 다른 것이 등록됐거나 0.5.6까지의 앱이 등록한 것임. 값은 지금 등록된 명령
     case different(String)
     case unknown(String)
 }
 
 /// AI 프로그램에 SoriAmp를 등록할 때 쓰는 경로 찾기, 상태 판정, 명령 만들기. 파일과 프로세스는 앱 쪽에서 다룸
 public enum McpSetup {
-    static let server = "soriamp"
+    public static let server = "mallang-soriamp"
+    /// 0.5.6까지 등록하던 이름
+    public static let oldServer = "soriamp"
 
     // MARK: 경로
 
@@ -49,17 +51,17 @@ public enum McpSetup {
 
     // MARK: 상태
 
-    /// Claude Code의 사용자 설정(.claude.json)에서 soriamp 항목을 봄. 파일이 없으면 nil을 줌
-    public static func claudeState(config: Data?, app: String) -> McpState {
+    /// Claude Code의 사용자 설정(.claude.json)에서 등록한 항목을 봄. 파일이 없으면 nil을 줌
+    public static func claudeState(config: Data?, app: String, name: String = server) -> McpState {
         guard let config else { return .notRegistered }
         guard let root = (try? JSONSerialization.jsonObject(with: config)) as? [String: Any] else {
             return .unknown("Claude Code 설정 파일을 읽을 수 없음")
         }
-        guard let entry = (root["mcpServers"] as? [String: Any])?[server] as? [String: Any] else { return .notRegistered }
+        guard let entry = (root["mcpServers"] as? [String: Any])?[name] as? [String: Any] else { return .notRegistered }
         return state(entry, app: app)
     }
 
-    /// `codex mcp get soriamp --json`의 결과로 판정함
+    /// `codex mcp get <이름> --json`의 결과로 판정함
     public static func codexState(status: Int32, stdout: Data, stderr: String, app: String) -> McpState {
         if status != 0 {
             return stderr.contains("No MCP server named") ? .notRegistered : .unknown(reason(stderr))
@@ -69,6 +71,12 @@ public enum McpSetup {
         let s = state(transport, app: app)
         if root["enabled"] as? Bool == false { return .different(describe(transport) + " (꺼져 있음)") }
         return s
+    }
+
+    /// 옛 이름으로 읽은 상태가 0.5.6까지의 이 앱을 가리키면 true. 사용자가 따로 넣은 것이나 꺼 둔 것이면 false
+    public static func isOldApp(_ state: McpState) -> Bool {
+        guard case .different(let command) = state else { return false }
+        return command.hasSuffix("/SoriAmp mcp") || command.hasSuffix("/Hossam SoriAmp mcp")
     }
 
     private static func state(_ entry: [String: Any], app: String) -> McpState {
@@ -97,11 +105,11 @@ public enum McpSetup {
         agent == .claude ? ["mcp", "add", server, "-s", "user", "--", app, "mcp"] : ["mcp", "add", server, "--", app, "mcp"]
     }
 
-    public static func removeArgs(_ agent: McpAgent) -> [String] {
-        ["mcp", "remove", server] + (agent == .claude ? ["-s", "user"] : [])
+    public static func removeArgs(_ agent: McpAgent, name: String = server) -> [String] {
+        ["mcp", "remove", name] + (agent == .claude ? ["-s", "user"] : [])
     }
 
-    public static let codexGetArgs = ["mcp", "get", server, "--json"]
+    public static func codexGetArgs(name: String = server) -> [String] { ["mcp", "get", name, "--json"] }
 
     /// Claude Code는 있는 이름에 덮어쓰지 못해 지우고 다시 넣어야 함. 다시 넣기가 실패했을 때 원래 항목을 되살리는 명령
     public static func claudeRestoreArgs(config: Data) -> [String]? {

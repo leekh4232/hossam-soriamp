@@ -1,14 +1,14 @@
-# Hossam SoriAmp
+# 말랑말랑 SoriAmp
 
-Hossam SoriAmp는 Winamp 2.x의 화면과 사용법을 다시 만든 음악 플레이어입니다. macOS판과 Windows판이 있고 두 판의 기능은 같습니다. 로컬 음악 파일, 유튜브 영상과 재생목록의 소리, 인터넷 라디오를 재생합니다.
+말랑말랑 SoriAmp는 Winamp 2.x의 화면과 사용법을 다시 만든 음악 플레이어입니다. macOS판과 Windows판이 있고 두 판의 기능은 같습니다. 로컬 음악 파일, 유튜브 영상과 재생목록의 소리, 인터넷 라디오를 재생합니다.
 
-소개 페이지: https://hossam.kr/apps/hossam-soriamp/
+소개 페이지: https://hossam.kr/apps/mallang-soriamp/
 
-사용법 매뉴얼: https://hossam.kr/apps/hossam-soriamp/manual.html (예제 파일로 따라 하는 그림 설명)
+사용법 매뉴얼: https://hossam.kr/apps/mallang-soriamp/manual.html (예제 파일로 따라 하는 그림 설명)
 
 0.5.1부터 앱에서도 열 수 있습니다. macOS는 메뉴 막대의 "도움말 → 사용법", Windows는 메인 창을 오른쪽 클릭한 메뉴의 "도움말 → 사용법"을 누릅니다.
 
-<img src="docs/screenshot.png" width="481" alt="Hossam SoriAmp 메인 창">
+<img src="docs/screenshot.png" width="481" alt="말랑말랑 SoriAmp 메인 창">
 
 ## AI로 쓰기
 
@@ -22,7 +22,7 @@ Claude Code나 Codex 같은 AI 프로그램에 말로 부탁해 SoriAmp를 조�
 
 SoriAmp에는 MCP 서버가 들어 있습니다. MCP는 AI 프로그램이 다른 앱의 기능을 불러 쓰는 공통 규격입니다.
 
-- AI 프로그램이 `Hossam SoriAmp mcp`(Windows는 `Hossam SoriAmp.exe mcp`)를 실행하면, 이 서버가 켜져 있는 SoriAmp에 명령을 넘깁니다. 앱이 꺼져 있으면 켠 뒤 넘깁니다.
+- AI 프로그램이 `mallang-soriamp mcp`(Windows는 `mallang-soriamp.exe mcp`)를 실행하면, 이 서버가 켜져 있는 SoriAmp에 명령을 넘깁니다. 앱이 꺼져 있으면 켠 뒤 넘깁니다.
 - Claude Code와 Codex처럼 명령으로 실행하는 MCP 서버(stdio 방식)를 등록할 수 있는 AI 프로그램에서 씁니다.
 - 처음 한 번만 등록하면 됩니다. 메인 창의 AI 연결 버튼(내려받기 버튼 오른쪽의 플러그 모양)을 누르고 Claude Code나 Codex 옆의 [등록]을 누릅니다. 등록한 뒤 새로 여는 AI 대화부터 쓸 수 있습니다.
 - 명령으로 직접 등록하는 방법은 [macOS판 안내](mac/README.md#ai-에이전트-연결)와 [Windows판 안내](windows/README.md#ai-에이전트-연결)에 있습니다.
@@ -57,8 +57,8 @@ SoriAmp에는 MCP 서버가 들어 있습니다. MCP는 AI 프로그램이 다�
 이어서 앱을 설치함. 서명이 없는 앱이라 처음 열기 전에 둘째 명령을 한 번 실행함. 이 명령은 macOS의 확인 절차를 건너뛰므로 이 방법으로 받은 앱에만 써야 함
 
 ```sh
-brew install --cask leekh4232/tap/hossam-soriamp
-xattr -dr com.apple.quarantine "/Applications/Hossam SoriAmp.app"
+brew install --cask leekh4232/tap/mallang-soriamp
+xattr -dr com.apple.quarantine "/Applications/말랑말랑 SoriAmp.app"
 ```
 
 직접 받은 앱이 「응용 프로그램」 폴더에 있으면 설치가 멈춤. 앱을 끝내고 휴지통으로 옮긴 뒤 다시 설치함. 설정은 남음
@@ -77,7 +77,7 @@ Invoke-RestMethod -Uri https://get.scoop.sh | Invoke-Expression
 ```powershell
 scoop install git
 scoop bucket add hossam https://github.com/leekh4232/scoop-bucket
-scoop install hossam/hossam-soriamp
+scoop install hossam/mallang-soriamp
 ```
 
 직접 받은 앱을 쓰고 있었다면 앱을 끝내고 Scoop으로 설치한 뒤 이전 파일을 지움. 설정은 그대로 이어짐. AI(MCP) 등록은 새 앱에서 다시 함
@@ -85,21 +85,21 @@ scoop install hossam/hossam-soriamp
 ### 업데이트와 삭제
 
 - 맥 업데이트: 앱 안의 자동 업데이트
-- 맥 삭제: `brew uninstall --cask hossam-soriamp`
+- 맥 삭제: `brew uninstall --cask mallang-soriamp`
 - 윈도우에서 앱 끝내기: 창을 닫아도 트레이에 남으므로 트레이 아이콘을 오른쪽 클릭해 「종료」 선택. 켜져 있으면 Scoop의 업데이트와 삭제가 멈춤
-- 윈도우 업데이트: 앱을 완전히 끝낸 뒤 `scoop update`, `scoop update hossam-soriamp` 실행. 앱 안의 자동 업데이트도 가능
-- 윈도우 삭제: `scoop uninstall hossam-soriamp`
+- 윈도우 업데이트: 앱을 완전히 끝낸 뒤 `scoop update`, `scoop update mallang-soriamp` 실행. 앱 안의 자동 업데이트도 가능
+- 윈도우 삭제: `scoop uninstall mallang-soriamp`
 
 지우기 전에 AI(MCP) 등록을 끄고 앱을 끝냄. 설정은 지워지지 않음
 
 ### 직접 내려받기
 
-[릴리스 페이지](https://github.com/leekh4232/hossam-soriamp/releases/latest)에서 운영체제에 맞는 파일을 받습니다. 설치 방법과 단축키는 각 판의 안내에 있습니다. Intel 맥은 지원하지 않습니다.
+[릴리스 페이지](https://github.com/leekh4232/mallang-soriamp/releases/latest)에서 운영체제에 맞는 파일을 받습니다. 설치 방법과 단축키는 각 판의 안내에 있습니다. Intel 맥은 지원하지 않습니다.
 
 | 운영체제 | 받을 파일 | 안내 |
 | --- | --- | --- |
-| macOS 14 이상, Apple Silicon(M1 이후) 맥 | `Hossam-SoriAmp-<버전>.zip` | [mac/README.md](mac/README.md) |
-| Windows 10·11 | `Hossam-SoriAmp-Windows-<버전>.zip` | [windows/README.md](windows/README.md) |
+| macOS 14 이상, Apple Silicon(M1 이후) 맥 | `mallang-soriamp-<버전>.zip` | [mac/README.md](mac/README.md) |
+| Windows 10·11 | `mallang-soriamp-Windows-<버전>.zip` | [windows/README.md](windows/README.md) |
 
 ## 특징
 
@@ -226,6 +226,6 @@ git push origin v0.2.0
 
 ### 라이선스
 
-Hossam SoriAmp는 MIT 라이선스를 따릅니다. 자세한 내용은 [LICENSE](LICENSE)에 있습니다.
+말랑말랑 SoriAmp는 MIT 라이선스를 따릅니다. 자세한 내용은 [LICENSE](LICENSE)에 있습니다.
 
-Winamp는 Winamp SA의 상표이며 Hossam SoriAmp는 Winamp와 관계가 없는 독립 프로젝트입니다.
+Winamp는 Winamp SA의 상표이며 말랑말랑 SoriAmp는 Winamp와 관계가 없는 독립 프로젝트입니다.

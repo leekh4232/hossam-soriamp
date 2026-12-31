@@ -1,6 +1,6 @@
-# Hossam SoriAmp Windows판
+# 말랑말랑 SoriAmp Windows판
 
-Windows 10·11에서 돌아가는 Hossam SoriAmp입니다. macOS판과 기능이 같고, 기능 소개는 [저장소의 README](../README.md)에 있습니다.
+Windows 10·11에서 돌아가는 말랑말랑 SoriAmp입니다. macOS판과 기능이 같고, 기능 소개는 [저장소의 README](../README.md)에 있습니다.
 
 실행 파일은 500KB 남짓입니다. Windows에 기본으로 들어 있는 .NET Framework 4.8을 쓰기 때문에 런타임을 따로 설치하거나 함께 넣지 않습니다.
 
@@ -20,7 +20,7 @@ Invoke-RestMethod -Uri https://get.scoop.sh | Invoke-Expression
 ```powershell
 scoop install git
 scoop bucket add hossam https://github.com/leekh4232/scoop-bucket
-scoop install hossam/hossam-soriamp
+scoop install hossam/mallang-soriamp
 ```
 
 직접 받은 앱을 쓰고 있었다면 앱을 끝내고 Scoop으로 설치한 뒤 이전 파일을 지움. 설정은 그대로 이어짐. AI(MCP) 등록은 새 앱에서 다시 함
@@ -28,22 +28,22 @@ scoop install hossam/hossam-soriamp
 ### 업데이트와 삭제
 
 - 윈도우에서 앱 끝내기: 창을 닫아도 트레이에 남으므로 트레이 아이콘을 오른쪽 클릭해 「종료」 선택. 켜져 있으면 Scoop의 업데이트와 삭제가 멈춤
-- 윈도우 업데이트: 앱을 완전히 끝낸 뒤 `scoop update`, `scoop update hossam-soriamp` 실행. 앱 안의 자동 업데이트도 가능
-- 윈도우 삭제: `scoop uninstall hossam-soriamp`
+- 윈도우 업데이트: 앱을 완전히 끝낸 뒤 `scoop update`, `scoop update mallang-soriamp` 실행. 앱 안의 자동 업데이트도 가능
+- 윈도우 삭제: `scoop uninstall mallang-soriamp`
 
 지우기 전에 AI(MCP) 등록을 끄고 앱을 끝냄. 설정은 지워지지 않음
 
 ### 직접 내려받기
 
-1. [릴리스 페이지](https://github.com/leekh4232/hossam-soriamp/releases/latest)에서 `Hossam-SoriAmp-Windows-<버전>.zip`을 받아 풉니다.
-2. 풀린 `SoriAmp` 폴더를 원하는 곳(예: `C:\Users\<이름>\Apps\SoriAmp`)에 둡니다. `Hossam SoriAmp.exe`와 `Fonts` 폴더는 같은 폴더에 있어야 합니다.
-3. `Hossam SoriAmp.exe`를 실행합니다. 처음 열 때 SmartScreen이 "Windows의 PC 보호" 창을 띄우면 "추가 정보" → "실행"을 누릅니다.
+1. [릴리스 페이지](https://github.com/leekh4232/mallang-soriamp/releases/latest)에서 `mallang-soriamp-Windows-<버전>.zip`을 받아 풉니다.
+2. 풀린 `말랑말랑 SoriAmp` 폴더를 원하는 곳(예: `C:\Users\<이름>\Apps\말랑말랑 SoriAmp`)에 둡니다. `mallang-soriamp.exe`와 `Fonts` 폴더는 같은 폴더에 있어야 합니다.
+3. `mallang-soriamp.exe`를 실행합니다. 처음 열 때 SmartScreen이 "Windows의 PC 보호" 창을 띄우면 "추가 정보" → "실행"을 누릅니다.
 
 SoriAmp는 코드 서명 인증서를 쓰지 않아서 처음 한 번 이 과정이 필요합니다.
 
 설치 프로그램이 없는 포터블 판이라 폴더째 옮기거나 지우면 됩니다. 새 버전이 나오면 SoriAmp가 묻고, 허락하면 그 폴더의 파일을 새 버전으로 바꾼 뒤 다시 켭니다. 자동 업데이트가 제대로 되려면 `C:\Program Files`처럼 쓰기 권한이 없는 폴더는 피해 주십시오.
 
-폴더의 `SoriAmp.exe`는 0.4.1까지 쓰던 이름입니다. 그 판의 자동 업데이트가 이 이름을 찾기 때문에 함께 넣었고, 켜면 `Hossam SoriAmp.exe`를 대신 켭니다. 옛 바로 가기와 MCP 등록도 그래서 계속 됩니다.
+폴더의 `Hossam SoriAmp.exe`와 `SoriAmp.exe`는 0.5.6까지의 자동 업데이트와 바로 가기, MCP 등록이 찾는 파일입니다. 켜면 `mallang-soriamp.exe`를 대신 켭니다.
 
 ### 필요한 도구
 
@@ -55,7 +55,7 @@ winget install Gyan.FFmpeg
 
 - 설치한 뒤에는 SoriAmp를 다시 켭니다.
 - 유튜브 받기도 ffmpeg로 mp3를 만들고 태그를 씁니다.
-- yt-dlp와 deno는 SoriAmp가 처음 켤 때 `%APPDATA%\SoriAmp\bin`에 알아서 받습니다.
+- yt-dlp와 deno는 SoriAmp가 처음 켤 때 `%APPDATA%\mallang-soriamp\bin`에 알아서 받습니다.
 
 ## 사용법
 
@@ -118,7 +118,7 @@ Last.fm은 앱마다 API 키를 따로 받아야 해서 직접 만든 키를 넣
 
 ### 사용법 보기
 
-메인 창의 오른쪽 클릭 메뉴에서 "도움말 → 사용법"을 누르면 기본 브라우저에 [사용법 매뉴얼](https://hossam.kr/apps/hossam-soriamp/manual.html)이 열립니다.
+메인 창의 오른쪽 클릭 메뉴에서 "도움말 → 사용법"을 누르면 기본 브라우저에 [사용법 매뉴얼](https://hossam.kr/apps/mallang-soriamp/manual.html)이 열립니다.
 
 ### 불편한 점 보내기
 
@@ -128,7 +128,7 @@ Last.fm은 앱마다 API 키를 따로 받아야 해서 직접 만든 키를 넣
 2. 로그인하지 않았으면 브라우저에 GitHub 페이지가 열립니다. 창에 보이는 코드를 넣고 허용하면 이어서 보냅니다.
 3. 등록되면 이슈 번호와 링크가 나옵니다.
 
-- 쓰던 글은 `%APPDATA%\SoriAmp\feedback-draft.json`에 두고 등록되면 지웁니다.
+- 쓰던 글은 `%APPDATA%\mallang-soriamp\feedback-draft.json`에 두고 등록되면 지웁니다.
 - 로그인 정보는 Windows 자격 증명 관리자에 `SoriAmp:feedback.github`라는 이름으로 저장합니다. 저장하지 못하면 앱이 켜져 있는 동안만 기억합니다.
 - [로그아웃]은 이 컴퓨터의 로그인 정보만 지웁니다. 앱에 준 허용까지 거두려면 [GitHub 설정](https://github.com/settings/apps/authorizations)에서 해제합니다.
 
@@ -137,7 +137,7 @@ Last.fm은 앱마다 API 키를 따로 받아야 해서 직접 만든 키를 넣
 - 탐색기에서 파일이나 폴더를 창에 끌어다 놓을 수 있습니다. 메인 창에 놓으면 목록을 새로 바꾸고 바로 재생하며, 재생목록 창에 놓으면 놓은 자리에 들어갑니다.
 - 브라우저의 유튜브 주소를 창에 끌어다 놓아도 됩니다.
 - 음악 파일을 오른쪽 클릭해 "연결 프로그램"에서 SoriAmp를 고를 수 있습니다. 기본 앱은 바꾸지 않으며 환경설정 › 화면에서 등록을 끌 수 있습니다.
-- 명령 프롬프트에서는 `"Hossam SoriAmp.exe" <파일, 폴더 또는 주소>`로 바로 재생할 수 있습니다. SoriAmp가 이미 켜져 있으면 그 창에서 재생합니다.
+- 명령 프롬프트에서는 `mallang-soriamp.exe <파일, 폴더 또는 주소>`로 바로 재생할 수 있습니다. SoriAmp가 이미 켜져 있으면 그 창에서 재생합니다.
 
 ### 유튜브 받기
 
@@ -165,6 +165,7 @@ SoriAmp는 MCP 서버를 함께 담고 있습니다. Claude Code나 Codex에 한
 
 - "다른 위치로 등록됨"이 나오면 [바꾸기]를 눌러 지금 켠 SoriAmp로 바꿉니다. 등록을 없애려면 [해제]를 누릅니다.
 - SoriAmp를 다른 폴더로 옮겼으면 옮긴 곳에서 켜서 [바꾸기]를 누릅니다.
+- 0.5.6까지의 앱으로 등록해 둔 Claude Code와 Codex는 업데이트한 앱을 처음 켤 때 `mallang-soriamp`로 이어서 등록합니다. 설정 폴더를 따로 정해(`CLAUDE_CONFIG_DIR`, `CODEX_HOME`) 쓰는 AI 프로그램은 아래 명령으로 등록합니다.
 - 압축 파일 안에서 바로 켜면 임시 폴더에서 돌아 등록할 수 없습니다. 압축을 푼 폴더에서 켭니다.
 - 등록하지 못하면 이유와 직접 실행할 명령이 나오고, [명령 복사]로 복사할 수 있습니다.
 
@@ -173,16 +174,16 @@ SoriAmp는 MCP 서버를 함께 담고 있습니다. Claude Code나 Codex에 한
 Claude Code에서는 아래처럼 한 번 등록합니다. 경로는 SoriAmp를 둔 곳으로 바꿉니다.
 
 ```powershell
-claude mcp add soriamp -s user -- "C:\Users\<이름>\Apps\SoriAmp\Hossam SoriAmp.exe" mcp
+claude mcp add mallang-soriamp -s user -- "C:\Users\<이름>\Apps\말랑말랑 SoriAmp\mallang-soriamp.exe" mcp
 ```
 
 Codex에서는 아래처럼 등록합니다.
 
 ```powershell
-codex mcp add soriamp -- "C:\Users\<이름>\Apps\SoriAmp\Hossam SoriAmp.exe" mcp
+codex mcp add mallang-soriamp -- "C:\Users\<이름>\Apps\말랑말랑 SoriAmp\mallang-soriamp.exe" mcp
 ```
 
-다른 에이전트도 같은 명령(`Hossam SoriAmp.exe mcp`)을 stdio MCP 서버로 등록하면 됩니다.
+다른 에이전트도 같은 명령(`mallang-soriamp.exe mcp`)을 stdio MCP 서버로 등록하면 됩니다.
 
 #### 도구
 
@@ -193,7 +194,7 @@ codex mcp add soriamp -- "C:\Users\<이름>\Apps\SoriAmp\Hossam SoriAmp.exe" mcp
 
 ### 설정 위치
 
-설정, 마지막 재생목록, 내려받은 도구는 `%APPDATA%\SoriAmp`에 있습니다. 이 폴더를 지우면 처음 상태로 돌아갑니다.
+설정, 마지막 재생목록, 내려받은 도구는 `%APPDATA%\mallang-soriamp`에 있습니다. 0.5.6까지의 자료는 `%APPDATA%\SoriAmp`에 있으며, 처음 켤 때 복사해 오고 옛 폴더는 그대로 둡니다. 두 폴더를 모두 지우면 처음 상태로 돌아갑니다.
 
 ## 개발
 
@@ -203,11 +204,11 @@ Visual Studio 없이 Build Tools의 C# 컴파일러만으로 빌드합니다. Nu
 
 ```powershell
 winget install Microsoft.VisualStudio.2022.BuildTools   # 처음 한 번, "MSBuild 도구"를 함께 설치
-powershell -ExecutionPolicy Bypass -File windows\Scripts\build.ps1                  # 테스트 후 build\SoriAmp 만들기
+powershell -ExecutionPolicy Bypass -File windows\Scripts\build.ps1                  # 테스트 후 build\말랑말랑 SoriAmp 만들기
 powershell -ExecutionPolicy Bypass -File windows\Scripts\build.ps1 -Version 0.2.0 -Zip   # 배포용 zip과 체크섬까지
 ```
 
-- 결과는 `windows\build\SoriAmp\Hossam SoriAmp.exe`, 옛 이름 `SoriAmp.exe`, `Fonts` 폴더입니다.
+- 결과는 `windows\build\말랑말랑 SoriAmp\mallang-soriamp.exe`, 앞선 판이 찾는 `Hossam SoriAmp.exe`와 `SoriAmp.exe`, `Fonts` 폴더입니다.
 - `-SkipTests`를 주면 테스트를 건너뜁니다.
 - 앱 아이콘은 빌드할 때 `Scripts\make-icon.cs`가 코드로 그립니다.
 
@@ -220,4 +221,4 @@ powershell -ExecutionPolicy Bypass -File windows\Scripts\build.ps1 -Version 0.2.
 - `src/App`: 재생 제어, 설정, Last.fm, 지금 재생 중(SMTC), 자동 업데이트, 프로그램 시작입니다.
 - `src/App/Download`: 유튜브 받기 엔진(yt-dlp로 받기, ffmpeg로 변환·분할·병합, 앨범 태그)입니다. 이름 정리와 챕터 읽기는 `src/Core/DownloadText.cs`에 있습니다.
 - `src/App/UI/Tube`: 유튜브 받기 창의 부품(카드, 단추, 목록 표)입니다. 밝은·어두운 테마를 따로 정해 두었습니다.
-- `src/App/Remote`: MCP 서버(`Hossam SoriAmp.exe mcp`)와 앱 안의 제어 통로(이름 있는 파이프)입니다.
+- `src/App/Remote`: MCP 서버(`mallang-soriamp.exe mcp`)와 앱 안의 제어 통로(이름 있는 파이프)입니다.

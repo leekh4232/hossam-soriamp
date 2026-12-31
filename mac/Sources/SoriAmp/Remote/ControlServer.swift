@@ -5,16 +5,18 @@ import SoriAmpCore
 /// 요청 한 줄 {"tool":이름,"args":{…}} → 응답 한 줄 {"ok":true,"result":…} 또는 {"ok":false,"error":"…"}
 /// 소켓 파일은 지금 사용자만 열 수 있게 권한을 0600으로 둠
 enum ControlServer {
-    static var socketPath: String {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("SoriAmp/control.sock").path
+    private static func socketPath(_ folder: URL) -> String { folder.appendingPathComponent("control.sock").path }
+
+    /// 켜져 있는 앱에 붙음. 0.5.6까지의 앱이 켜져 있으면 옛 폴더의 소켓에 붙음
+    static func connect() -> Int32? {
+        Socket.connect(socketPath(AppData.folder)) ?? Socket.connect(socketPath(AppData.oldFolder))
     }
 
     private static var listening: Int32 = -1
 
     static func start() {
         guard listening < 0 else { return }
-        let path = socketPath
+        let path = socketPath(AppData.folder)
         try? FileManager.default.createDirectory(atPath: (path as NSString).deletingLastPathComponent,
                                                  withIntermediateDirectories: true)
         // 다른 SoriAmp가 이미 듣고 있으면 그대로 둠. 남은 소켓 파일이면 지우고 새로 엶
@@ -26,6 +28,12 @@ enum ControlServer {
         guard let fd = Socket.listen(path) else { return }
         chmod(path, 0o600)
         listening = fd
+        // 0.5.6까지의 MCP 서버를 쓰는 열린 대화와 옛 앱이 이 앱을 찾게 함
+        let old = socketPath(AppData.oldFolder)
+        if old != path {
+            unlink(old)
+            symlink(path, old)
+        }
         let t = Thread {
             while true {
                 let c = accept(fd, nil, nil)
@@ -50,7 +58,8 @@ enum ControlServer {
         guard listening >= 0 else { return }
         close(listening)
         listening = -1
-        unlink(socketPath)
+        unlink(socketPath(AppData.folder))
+        unlink(socketPath(AppData.oldFolder))
     }
 
     private static func serve(_ c: Int32) {

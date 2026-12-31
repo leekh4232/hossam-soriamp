@@ -106,7 +106,7 @@ namespace SoriAmp.UI
                 DrawShaded(t);
                 return;
             }
-            TitleBar(R(0, 0, 275, 14), t, IsActive, "Hossam SoriAmp");
+            TitleBar(R(0, 0, 275, 14), t, IsActive, "말랑말랑 SoriAmp");
             TitleButton(L.Options, TitleButtonKind.Options, t, IsPressed("options"));
             TitleButton(L.Minimize, TitleButtonKind.Minimize, t, IsPressed("minimize"));
             TitleButton(L.Shade, TitleButtonKind.Shade, t, IsPressed("shade"));

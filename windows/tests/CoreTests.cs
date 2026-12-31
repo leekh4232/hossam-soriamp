@@ -94,6 +94,7 @@ namespace SoriAmp.Tests
                 // AI 프로그램에 MCP 등록
                 ("MCP_클로드_상태", MCP_클로드_상태),
                 ("MCP_코덱스_상태", MCP_코덱스_상태),
+                ("MCP_앞선_판의_등록", MCP_앞선_판의_등록),
                 ("MCP_등록_명령", MCP_등록_명령),
                 ("MCP_실행파일_찾기와_임시위치", MCP_실행파일_찾기와_임시위치),
                 // 불편한 점 보내기(FeedbackTests.cs)
@@ -118,6 +119,7 @@ namespace SoriAmp.Tests
                 ("거절된_기록만_버림", 거절된_기록만_버림),
                 ("화면_밖_창을_끌어옴", 화면_밖_창을_끌어옴),
                 ("같은_이름의_테마", 같은_이름의_테마),
+                ("자료_폴더_옮기기", 자료_폴더_옮기기),
                 ("비켜_둔_파일만_지움", 비켜_둔_파일만_지움),
 
                 ("보내기_처음이면_로그인하고_이어서_등록함", 보내기_처음이면_로그인하고_이어서_등록함),
@@ -1036,13 +1038,13 @@ namespace SoriAmp.Tests
         static Dictionary<string, object> Entry(string command, params object[] args) => Obj(("command", command), ("args", args));
 
         static McpState Claude(Dictionary<string, object> entry) =>
-            McpSetup.ClaudeState(Obj(("numStartups", 3), ("mcpServers", Obj(("other", Entry("x")), ("soriamp", entry)))), App);
+            McpSetup.ClaudeState(Obj(("numStartups", 3), ("mcpServers", Obj(("other", Entry("x")), ("mallang-soriamp", entry)))), App);
 
         static void MCP_클로드_상태()
         {
             Eq(McpStateKind.Unknown, McpSetup.ClaudeState(null, App).Kind);
             Eq(McpStateKind.NotRegistered, McpSetup.ClaudeState(Obj(), App).Kind);
-            Eq(McpStateKind.NotRegistered, McpSetup.ClaudeState(Obj(("mcpServers", Obj(("soriamp2", Entry("x"))))), App).Kind);
+            Eq(McpStateKind.NotRegistered, McpSetup.ClaudeState(Obj(("mcpServers", Obj(("soriamp", Entry("x"))))), App).Kind);
             Eq(McpStateKind.Registered, Claude(Entry(App, "mcp")).Kind);
             Eq(McpStateKind.Registered, Claude(Entry(App.ToLowerInvariant().Replace('\\', '/'), "mcp")).Kind, "대소문자와 빗금");
             Eq(new McpState(McpStateKind.Different, @"D:\SoriAmp.exe mcp"), Claude(Entry(@"D:\SoriAmp.exe", "mcp")));
@@ -1053,7 +1055,7 @@ namespace SoriAmp.Tests
         static void MCP_코덱스_상태()
         {
             Dictionary<string, object> Reply(string command, bool on) => Obj(("enabled", on), ("transport", Entry(command, "mcp")));
-            Check(McpSetup.CodexNotFound("Error: No MCP server named 'soriamp' found.\r\n"));
+            Check(McpSetup.CodexNotFound("Error: No MCP server named 'mallang-soriamp' found.\r\n"));
             Eq("Error: failed\nCaused by: x", McpSetup.Reason("Error: failed\r\n\r\n  Caused by: x\r\n"));
             Eq(McpStateKind.Registered, McpSetup.CodexState(Reply(App, true), App).Kind);
             Eq(new McpState(McpStateKind.Different, @"D:\S.exe mcp"), McpSetup.CodexState(Reply(@"D:\S.exe", true), App));
@@ -1061,14 +1063,24 @@ namespace SoriAmp.Tests
             Eq(McpStateKind.Unknown, McpSetup.CodexState(null, App).Kind);
         }
 
+        static void MCP_앞선_판의_등록()
+        {
+            McpState Old(string command, params object[] args) =>
+                McpSetup.ClaudeState(Obj(("mcpServers", Obj(("soriamp", Entry(command, args))))), App, McpSetup.OldServer);
+            Check(McpSetup.IsOldApp(Old(@"C:\Users\a\HossamApps\Hossam SoriAmp\Hossam SoriAmp.exe", "mcp")), "0.5.6까지");
+            Check(McpSetup.IsOldApp(Old("D:/Apps/SoriAmp.exe", "mcp")), "0.4.1까지");
+            Check(!McpSetup.IsOldApp(Old(@"D:\my-soriamp.exe", "mcp")) && !McpSetup.IsOldApp(Old(@"D:\SoriAmp.exe")), "사용자가 넣은 다른 것");
+            Seq(new[] { "mcp", "remove", "soriamp" }, McpSetup.RemoveArgs(McpAgent.Codex, McpSetup.OldServer));
+        }
+
         static void MCP_등록_명령()
         {
-            Seq(new[] { "mcp", "add", "soriamp", "-s", "user", "--", App, "mcp" }, McpSetup.AddArgs(McpAgent.Claude, App));
-            Seq(new[] { "mcp", "add", "soriamp", "--", App, "mcp" }, McpSetup.AddArgs(McpAgent.Codex, App));
-            Seq(new[] { "mcp", "remove", "soriamp", "-s", "user" }, McpSetup.RemoveArgs(McpAgent.Claude));
-            Seq(new[] { "mcp", "remove", "soriamp" }, McpSetup.RemoveArgs(McpAgent.Codex));
-            Eq("claude mcp add soriamp -s user -- '" + App + "' mcp", McpSetup.ShellLine(McpAgent.Claude, McpSetup.AddArgs(McpAgent.Claude, App)));
-            Eq(@"codex mcp add soriamp -- D:\SoriAmp.exe mcp", McpSetup.ShellLine(McpAgent.Codex, McpSetup.AddArgs(McpAgent.Codex, @"D:\SoriAmp.exe")));
+            Seq(new[] { "mcp", "add", "mallang-soriamp", "-s", "user", "--", App, "mcp" }, McpSetup.AddArgs(McpAgent.Claude, App));
+            Seq(new[] { "mcp", "add", "mallang-soriamp", "--", App, "mcp" }, McpSetup.AddArgs(McpAgent.Codex, App));
+            Seq(new[] { "mcp", "remove", "mallang-soriamp", "-s", "user" }, McpSetup.RemoveArgs(McpAgent.Claude));
+            Seq(new[] { "mcp", "remove", "mallang-soriamp" }, McpSetup.RemoveArgs(McpAgent.Codex));
+            Eq("claude mcp add mallang-soriamp -s user -- '" + App + "' mcp", McpSetup.ShellLine(McpAgent.Claude, McpSetup.AddArgs(McpAgent.Claude, App)));
+            Eq(@"codex mcp add mallang-soriamp -- D:\SoriAmp.exe mcp", McpSetup.ShellLine(McpAgent.Codex, McpSetup.AddArgs(McpAgent.Codex, @"D:\SoriAmp.exe")));
         }
 
         static void MCP_실행파일_찾기와_임시위치()

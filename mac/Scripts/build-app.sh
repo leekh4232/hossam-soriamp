@@ -1,21 +1,29 @@
 #!/bin/bash
-# Hossam SoriAmp.app 만들기. 사용법: Scripts/build-app.sh [버전]
-# 결과: build/Hossam SoriAmp.app (Apple Silicon·Intel 공용, 임시 서명)
+# 말랑말랑 SoriAmp.app 만들기. 사용법: Scripts/build-app.sh [버전] [--universal]
+# 결과: build/말랑말랑 SoriAmp.app (Apple Silicon용, 임시 서명)
+# --universal은 Intel에서도 열리는 앱을 build/universal에 만듦. 0.5.6까지의 자동 업데이트가 받는 파일에만 씀(release.yml)
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 VERSION="${1:-0.1.0}"
-NAME="Hossam SoriAmp"
-APP="build/$NAME.app"
+NAME="말랑말랑 SoriAmp"
+EXE="mallang-soriamp"
+OUT="build"
+ARCH=(--arch arm64)
+if [[ "${2:-}" == "--universal" ]]; then
+    OUT="build/universal"
+    ARCH+=(--arch x86_64)
+fi
+APP="$OUT/$NAME.app"
 
-# 유니버설 빌드는 다른 빌드 시스템을 쓰므로 캐시를 따로 둠(같이 쓰면 swift test가 깨짐)
-UNI=(-c release --arch arm64 --arch x86_64 --scratch-path build/universal-cache)
-swift build "${UNI[@]}"
-BIN="$(swift build "${UNI[@]}" --show-bin-path)/SoriAmp"
+# 배포용 빌드는 캐시를 따로 둠(같이 쓰면 swift test가 깨짐)
+BUILD=(-c release "${ARCH[@]}" --scratch-path "$OUT/release-cache")
+swift build "${BUILD[@]}"
+BIN="$(swift build "${BUILD[@]}" --show-bin-path)/SoriAmp"
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN" "$APP/Contents/MacOS/$NAME"
+cp "$BIN" "$APP/Contents/MacOS/$EXE"
 # 글꼴은 Windows판과 함께 쓰려고 저장소 맨 위 Resources/Fonts에 둠
 cp -R ../Resources/Fonts "$APP/Contents/Resources/Fonts"
 
@@ -36,7 +44,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundleName</key><string>${NAME}</string>
     <key>CFBundleDisplayName</key><string>${NAME}</string>
     <key>CFBundleIdentifier</key><string>io.github.leekh4232.soriamp</string>
-    <key>CFBundleExecutable</key><string>${NAME}</string>
+    <key>CFBundleExecutable</key><string>${EXE}</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>${VERSION}</string>

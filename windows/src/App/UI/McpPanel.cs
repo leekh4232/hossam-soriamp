@@ -182,7 +182,7 @@ namespace SoriAmp.UI
             string manual = McpSetup.ShellLine(r.Agent, McpSetup.AddArgs(r.Agent, McpRegistry.App));
             if (r.State is McpState s && s.Kind == McpStateKind.Different)
             {
-                if (!Confirm("등록 바꾸기", $"{name}의 soriamp 등록을 이 SoriAmp로 바꿉니다.\n\n지금 등록: {s.Detail}\n바꿀 등록: {McpRegistry.App} mcp")) return;
+                if (!Confirm("등록 바꾸기", $"{name}의 SoriAmp 등록을 이 SoriAmp로 바꿉니다.\n\n지금 등록: {s.Detail}\n바꿀 등록: {McpRegistry.App} mcp")) return;
                 // Claude Code는 있는 이름에 덮어쓰지 못함
                 if (r.Agent == McpAgent.Claude) manual = McpSetup.ShellLine(r.Agent, McpSetup.RemoveArgs(r.Agent)) + "; " + manual;
             }

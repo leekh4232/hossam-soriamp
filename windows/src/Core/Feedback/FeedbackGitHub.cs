@@ -11,7 +11,7 @@ namespace SoriAmp.Core
     {
         // 모든 Hossam 앱이 함께 쓰는 GitHub App의 Client ID. 공개해도 되는 값임
         const string ClientId = "Iv23li9tblDqvQfLGF2q";
-        const string Repo = "leekh4232/hossam-soriamp";
+        const string Repo = "leekh4232/mallang-soriamp";
         public const string IssuesPage = "https://github.com/" + Repo + "/issues";
         // GitHub 쪽 허용을 해제하는 곳
         public const string RevokePage = "https://github.com/settings/apps/authorizations";

@@ -624,7 +624,7 @@ public enum DownloadText {
         (Rx(#"Requested format is not available"#, ignoreCase: true), "고른 화질·코덱의 영상이 없습니다", "화질을 '최고'로 바꿔 다시 받아 주세요"),
         (Rx(#"Operation not permitted.*Safari|com\.apple\.Safari.*Operation not permitted"#, ignoreCase: true, dotAll: true),
          "Safari 로그인 정보를 읽을 권한이 없습니다",
-         "시스템 설정 > 개인정보 보호 및 보안 > 전체 디스크 접근 권한에서 Hossam SoriAmp를 켜고 앱을 다시 열거나, 다른 브라우저를 골라 주세요"),
+         "시스템 설정 > 개인정보 보호 및 보안 > 전체 디스크 접근 권한에서 말랑말랑 SoriAmp를 켜고 앱을 다시 열거나, 다른 브라우저를 골라 주세요"),
         (Rx(#"could not find .* cookies|cookies? database|Operation not permitted.*Cookies|failed to decrypt|Could not copy .*cookie"#,
             ignoreCase: true, dotAll: true),
          "브라우저 로그인 정보를 읽지 못했습니다", "그 브라우저를 모두 닫고 다시 시도해 주세요"),
