@@ -1,6 +1,6 @@
 # Hossam SoriAmp macOS판
 
-macOS 14 이상, Apple Silicon과 Intel 맥에서 돌아가는 Hossam SoriAmp입니다. 기능 소개는 [저장소의 README](../README.md)에 있습니다.
+macOS 14 이상, Apple Silicon(M1 이후) 맥에서 돌아가는 Hossam SoriAmp입니다. Intel 맥은 지원하지 않습니다. 기능 소개는 [저장소의 README](../README.md)에 있습니다.
 
 ## 설치
 

@@ -94,11 +94,11 @@ scoop install hossam/hossam-soriamp
 
 ### 직접 내려받기
 
-[릴리스 페이지](https://github.com/leekh4232/hossam-soriamp/releases/latest)에서 운영체제에 맞는 파일을 받습니다. 설치 방법과 단축키는 각 판의 안내에 있습니다.
+[릴리스 페이지](https://github.com/leekh4232/hossam-soriamp/releases/latest)에서 운영체제에 맞는 파일을 받습니다. 설치 방법과 단축키는 각 판의 안내에 있습니다. Intel 맥은 지원하지 않습니다.
 
 | 운영체제 | 받을 파일 | 안내 |
 | --- | --- | --- |
-| macOS 14 이상 | `Hossam-SoriAmp-<버전>.zip` | [mac/README.md](mac/README.md) |
+| macOS 14 이상, Apple Silicon(M1 이후) 맥 | `Hossam-SoriAmp-<버전>.zip` | [mac/README.md](mac/README.md) |
 | Windows 10·11 | `Hossam-SoriAmp-Windows-<버전>.zip` | [windows/README.md](windows/README.md) |
 
 ## 특징
