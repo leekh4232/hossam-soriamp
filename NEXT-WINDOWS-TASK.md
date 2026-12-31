@@ -4,27 +4,9 @@
 
 ## 0.6.0에서 확인할 것
 
-macOS에서 고쳐 컴파일도 하지 못함. 아래를 마치기 전에는 0.6.0을 릴리스하지 않음
+GitHub Actions에서 컴파일, 자동 시험 96개, 압축까지 통과함(2026-12-31, 자료 옮기기와 MCP 등록 판정 포함). 앱을 켜서 보는 아래 항목만 남음
 
-### 고친 파일
-
-- 자료 폴더: `windows/src/Core/DataFolder.cs`(새 파일), `windows/src/App/Settings.cs`, `windows/src/App/Program.cs`
-- 업데이트와 실행 파일: `windows/src/App/AppUpdater.cs`, `windows/Scripts/build.ps1`
-- MCP 등록: `windows/src/Core/McpSetup.cs`, `windows/src/App/Remote/McpRegistry.cs`, `windows/src/App/Remote/McpServer.cs`, `windows/src/App/Audio/Tools.cs`, `windows/src/App/UI/McpPanel.cs`
-- 화면 글과 주소: `windows/src/App/UI/`, `windows/src/Core/Feedback/FeedbackGitHub.cs`
-- 시험: `windows/tests/`의 `CoreTests.cs`, `FixTests.cs`, `FeedbackTests.cs`
-
-### 빌드와 자동 시험
-
-- 명령: `powershell -ExecutionPolicy Bypass -File windows\Scripts\build.ps1 -Version 0.6.0 -Zip`
-- 새 시험: `MCP_앞선_판의_등록`, `MCP_옛_등록이_있는_Orca_계정만_찾음`, `자료_폴더_옮기기`(임시 폴더만 씀)
-- 결과: `windows\build\말랑말랑 SoriAmp`에 실행 파일 3개(`mallang-soriamp.exe`, `Hossam SoriAmp.exe`, `SoriAmp.exe`), `windows\build`에 zip 2개와 `.sha256` 2개
-
-### 컴파일이 의심스러운 부분
-
-- `Settings.cs`: 정적 속성 `Directory`와 `System.IO.Directory`의 이름 겹침, `root` 필드의 초기화 순서
-- `McpRegistry.cs`: `OldEntry(agent, exe) ?? now`의 `McpState?` 처리, `ReadText(...) is string text` 조건식
-- `build.ps1`: 한글이 든 `Version.cs`의 글자 깨짐. 실행 파일 속성의 이름이 「말랑말랑 SoriAmp」인지 봄
+- 빌드 명령: `powershell -ExecutionPolicy Bypass -File windows\Scripts\build.ps1 -Version 0.6.0 -Zip`
 
 ### 직접 확인
 
