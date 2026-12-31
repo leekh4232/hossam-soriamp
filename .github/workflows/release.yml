@@ -7,6 +7,16 @@ name: release
 on:
   push:
     tags: ["v*"]
+  # 직접 실행하면 시험과 빌드만 하고, 릴리스 대신 실행 결과(artifact)에 파일을 남김
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 빌드에 넣을 버전(예 0.6.0)
+        required: true
+
+env:
+  TAG: ${{ inputs.version || github.ref_name }}
+  RELEASE: ${{ github.event_name == 'push' && github.ref_type == 'tag' }}
 
 permissions:
   contents: write
@@ -25,12 +35,12 @@ jobs:
 
       - name: 앱 빌드
         run: |
-          Scripts/build-app.sh "${GITHUB_REF_NAME#v}"
-          Scripts/build-app.sh "${GITHUB_REF_NAME#v}" --universal
+          Scripts/build-app.sh "${TAG#v}"
+          Scripts/build-app.sh "${TAG#v}" --universal
 
       - name: 압축과 체크섬
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
+          VERSION="${TAG#v}"
           pack() {
             ditto -c -k --keepParent "$1" "build/$2"
             (cd build && shasum -a 256 "$2" | tee "$2.sha256")
@@ -38,7 +48,17 @@ jobs:
           pack "build/말랑말랑 SoriAmp.app" "mallang-soriamp-${VERSION}.zip"
           pack "build/universal/말랑말랑 SoriAmp.app" "Hossam-SoriAmp-${VERSION}.zip"
 
+      - name: 결과 파일 남기기
+        if: env.RELEASE != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: mac/build/*.zip*
+          if-no-files-found: error
+          retention-days: 7
+
       - name: 릴리스 올리기
+        if: env.RELEASE == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -62,11 +82,21 @@ jobs:
       - name: 테스트·빌드·압축
         shell: pwsh
         run: |
-          $version = "$env:GITHUB_REF_NAME".TrimStart("v")
+          $version = "$env:TAG".TrimStart("v")
           powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/build.ps1 -Version $version -Zip
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
+      - name: 결과 파일 남기기
+        if: env.RELEASE != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: windows/build/*.zip*
+          if-no-files-found: error
+          retention-days: 7
+
       - name: 릴리스에 올리기
+        if: env.RELEASE == 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}

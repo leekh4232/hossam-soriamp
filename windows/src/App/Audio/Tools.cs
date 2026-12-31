@@ -224,12 +224,14 @@ namespace SoriAmp.Audio
         }
 
         /// 끝날 때까지 기다림. 화면 스레드에서 부르지 말 것
-        public static Result Run(string path, IEnumerable<string> args, int timeoutMs)
+        public static Result Run(string path, IEnumerable<string> args, int timeoutMs, Action<ProcessStartInfo> setup = null)
         {
             try
             {
                 var result = new Result();
-                Use(StartInfo(path, args), null, p =>
+                var info = StartInfo(path, args);
+                setup?.Invoke(info);
+                Use(info, null, p =>
                 {
                     p.StandardInput.Close();
                     var outMs = new MemoryStream();

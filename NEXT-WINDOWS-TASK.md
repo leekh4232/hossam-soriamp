@@ -10,14 +10,14 @@ macOS에서 고쳐 컴파일도 하지 못함. 아래를 마치기 전에는 0.6
 
 - 자료 폴더: `windows/src/Core/DataFolder.cs`(새 파일), `windows/src/App/Settings.cs`, `windows/src/App/Program.cs`
 - 업데이트와 실행 파일: `windows/src/App/AppUpdater.cs`, `windows/Scripts/build.ps1`
-- MCP 등록: `windows/src/Core/McpSetup.cs`, `windows/src/App/Remote/McpRegistry.cs`, `windows/src/App/Remote/McpServer.cs`, `windows/src/App/UI/McpPanel.cs`
+- MCP 등록: `windows/src/Core/McpSetup.cs`, `windows/src/App/Remote/McpRegistry.cs`, `windows/src/App/Remote/McpServer.cs`, `windows/src/App/Audio/Tools.cs`, `windows/src/App/UI/McpPanel.cs`
 - 화면 글과 주소: `windows/src/App/UI/`, `windows/src/Core/Feedback/FeedbackGitHub.cs`
 - 시험: `windows/tests/`의 `CoreTests.cs`, `FixTests.cs`, `FeedbackTests.cs`
 
 ### 빌드와 자동 시험
 
 - 명령: `powershell -ExecutionPolicy Bypass -File windows\Scripts\build.ps1 -Version 0.6.0 -Zip`
-- 새 시험: `MCP_앞선_판의_등록`, `자료_폴더_옮기기`(임시 폴더만 씀)
+- 새 시험: `MCP_앞선_판의_등록`, `MCP_옛_등록이_있는_Orca_계정만_찾음`, `자료_폴더_옮기기`(임시 폴더만 씀)
 - 결과: `windows\build\말랑말랑 SoriAmp`에 실행 파일 3개(`mallang-soriamp.exe`, `Hossam SoriAmp.exe`, `SoriAmp.exe`), `windows\build`에 zip 2개와 `.sha256` 2개
 
 ### 컴파일이 의심스러운 부분
@@ -33,6 +33,7 @@ macOS에서 고쳐 컴파일도 하지 못함. 아래를 마치기 전에는 0.6
 - 0.5.6에서 쓰던 `%APPDATA%\SoriAmp`가 `%APPDATA%\mallang-soriamp`로 복사되고 옛 폴더가 그대로 남는지
 - 재생목록, 설정, 스킨, 받기 폴더와 목록, 파일 연결(기본 앱으로 골라 둔 것 포함)이 이어지는지
 - `Hossam SoriAmp.exe`와 `SoriAmp.exe`를 켜면 `mallang-soriamp.exe`가 켜지고, 0.5.6이 켜져 있으면 함께 켜지지 않는지
+- Orca의 계정별 설정(`%APPDATA%\orca`의 `claude-profiles`, `codex-accounts`)도 옛 등록이 있던 계정만 바뀌고, 없던 계정은 그대로인지
 - 옛 등록이 있는 Claude Code와 Codex에 `mallang-soriamp`가 등록된 뒤 `soriamp`가 지워지는지. 열려 있던 대화의 옛 등록이 끊기지 않는지
 - Scoop이 zip 안의 한글 폴더 `말랑말랑 SoriAmp`를 `extract_dir`로 푸는지
 

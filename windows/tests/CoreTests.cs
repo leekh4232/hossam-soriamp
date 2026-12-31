@@ -95,6 +95,7 @@ namespace SoriAmp.Tests
                 ("MCP_클로드_상태", MCP_클로드_상태),
                 ("MCP_코덱스_상태", MCP_코덱스_상태),
                 ("MCP_앞선_판의_등록", MCP_앞선_판의_등록),
+                ("MCP_옛_등록이_있는_Orca_계정만_찾음", MCP_옛_등록이_있는_Orca_계정만_찾음),
                 ("MCP_등록_명령", MCP_등록_명령),
                 ("MCP_실행파일_찾기와_임시위치", MCP_실행파일_찾기와_임시위치),
                 // 불편한 점 보내기(FeedbackTests.cs)
@@ -1071,6 +1072,28 @@ namespace SoriAmp.Tests
             Check(McpSetup.IsOldApp(Old("D:/Apps/SoriAmp.exe", "mcp")), "0.4.1까지");
             Check(!McpSetup.IsOldApp(Old(@"D:\my-soriamp.exe", "mcp")) && !McpSetup.IsOldApp(Old(@"D:\SoriAmp.exe")), "사용자가 넣은 다른 것");
             Seq(new[] { "mcp", "remove", "soriamp" }, McpSetup.RemoveArgs(McpAgent.Codex, McpSetup.OldServer));
+        }
+
+        static void MCP_옛_등록이_있는_Orca_계정만_찾음()
+        {
+            InTempDir(root =>
+            {
+                void Write(string path, string text)
+                {
+                    string file = Path.Combine(root, path);
+                    Directory.CreateDirectory(Path.GetDirectoryName(file));
+                    File.WriteAllText(file, text);
+                }
+                Eq(0, McpSetup.OrcaHomes(McpAgent.Claude, root).Count, "Orca가 없음");
+                Write(@"orca\claude-profiles\a\home\.claude.json", @"{""mcpServers"":{""soriamp"":{""command"":""C:\\x\\SoriAmp.exe"",""args"":[""mcp""]}}}");
+                Write(@"orca\claude-profiles\b\home\.claude.json", @"{""mcpServers"":{""mallang-soriamp"":{}}}");
+                Write(@"orca\claude-profiles\c\home\settings.json", "{}");
+                Write(@"orca\claude-profiles\selected-host", "");
+                Write(@"orca\codex-accounts\d\home\config.toml", "[mcp_servers.soriamp]\ncommand = 'C:\\x\\SoriAmp.exe'\n");
+                Write(@"orca\codex-accounts\e\home\config.toml", "[mcp_servers.mallang-soriamp]\n");
+                Eq(Path.Combine(root, @"orca\claude-profiles\a\home"), string.Join("|", McpSetup.OrcaHomes(McpAgent.Claude, root)));
+                Eq(Path.Combine(root, @"orca\codex-accounts\d\home"), string.Join("|", McpSetup.OrcaHomes(McpAgent.Codex, root)));
+            });
         }
 
         static void MCP_등록_명령()

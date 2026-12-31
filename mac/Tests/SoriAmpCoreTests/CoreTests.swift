@@ -687,6 +687,25 @@ struct McpSetupTests {
         #expect(McpSetup.removeArgs(.codex, name: McpSetup.oldServer) == ["mcp", "remove", "soriamp"])
     }
 
+    @Test func 옛_등록이_있는_Orca_계정만_찾음() throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("soriamp_test_" + UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: base) }
+        func write(_ path: String, _ text: String) throws {
+            let file = base.appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(text.utf8).write(to: file)
+        }
+        #expect(McpSetup.orcaHomes(.claude, in: base).isEmpty, "Orca가 없음")
+        try write("orca/claude-profiles/a/home/.claude.json", #"{"mcpServers":{"soriamp":{"command":"/x/SoriAmp","args":["mcp"]}}}"#)
+        try write("orca/claude-profiles/b/home/.claude.json", #"{"mcpServers":{"mallang-soriamp":{}}}"#)
+        try write("orca/claude-profiles/c/home/settings.json", "{}")
+        try write("orca/claude-profiles/selected-host", "")
+        try write("orca/codex-accounts/d/home/config.toml", "[mcp_servers.soriamp]\ncommand = \"/x/SoriAmp\"\n")
+        try write("orca/codex-accounts/e/home/config.toml", "[mcp_servers.mallang-soriamp]\n")
+        #expect(McpSetup.orcaHomes(.claude, in: base) == [base.path + "/orca/claude-profiles/a/home"])
+        #expect(McpSetup.orcaHomes(.codex, in: base) == [base.path + "/orca/codex-accounts/d/home"])
+    }
+
     @Test func 등록_명령() {
         #expect(McpSetup.addArgs(.claude, app: app) == ["mcp", "add", "mallang-soriamp", "-s", "user", "--", app, "mcp"])
         #expect(McpSetup.addArgs(.codex, app: app) == ["mcp", "add", "mallang-soriamp", "--", app, "mcp"])

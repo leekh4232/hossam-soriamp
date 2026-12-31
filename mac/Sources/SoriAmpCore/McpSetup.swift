@@ -79,6 +79,27 @@ public enum McpSetup {
         return command.hasSuffix("/SoriAmp mcp") || command.hasSuffix("/Hossam SoriAmp mcp")
     }
 
+    // MARK: 설정 폴더
+
+    /// 설정 폴더를 정해 주는 환경 변수
+    public static func homeVariable(_ agent: McpAgent) -> String { agent == .claude ? "CLAUDE_CONFIG_DIR" : "CODEX_HOME" }
+
+    public static func configFile(_ agent: McpAgent) -> String { agent == .claude ? ".claude.json" : "config.toml" }
+
+    /// 설정 글에 옛 이름이 있으면 true. AI 프로그램을 띄우기 전에 거르는 데만 쓰고, 이 앱의 등록인지는 isOldApp으로 봄
+    public static func mentionsOldName(_ agent: McpAgent, config: Data?) -> Bool {
+        let mark = agent == .claude ? "\"\(oldServer)\"" : "mcp_servers.\(oldServer)]"
+        return config.map { String(decoding: $0, as: UTF8.self).contains(mark) } ?? false
+    }
+
+    /// Orca가 계정마다 따로 두는 설정 폴더 가운데 옛 이름이 있는 것. base는 Orca의 자료 폴더가 있는 폴더
+    public static func orcaHomes(_ agent: McpAgent, in base: URL) -> [String] {
+        let accounts = base.appendingPathComponent("orca/" + (agent == .claude ? "claude-profiles" : "codex-accounts")).path
+        return ((try? FileManager.default.contentsOfDirectory(atPath: accounts)) ?? []).sorted()
+            .map { "\(accounts)/\($0)/home" }
+            .filter { mentionsOldName(agent, config: FileManager.default.contents(atPath: "\($0)/\(configFile(agent))")) }
+    }
+
     private static func state(_ entry: [String: Any], app: String) -> McpState {
         func real(_ p: String) -> String { URL(fileURLWithPath: p).resolvingSymlinksInPath().path }
         if let command = entry["command"] as? String, real(command) == real(app), entry["args"] as? [String] == ["mcp"] {

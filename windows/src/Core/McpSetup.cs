@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 
 namespace SoriAmp.Core
 {
@@ -93,6 +94,35 @@ namespace SoriAmp.Core
         /// 옛 이름으로 읽은 상태가 0.5.6까지의 이 앱을 가리키면 true. 사용자가 따로 넣은 것이나 꺼 둔 것이면 false
         public static bool IsOldApp(McpState state) => state.Kind == McpStateKind.Different
             && new[] { @"\SoriAmp.exe mcp", @"\Hossam SoriAmp.exe mcp" }.Any(end => state.Detail.Replace('/', '\\').EndsWith(end, StringComparison.OrdinalIgnoreCase));
+
+        // MARK: 설정 폴더
+
+        /// 설정 폴더를 정해 주는 환경 변수
+        public static string HomeVariable(McpAgent a) => a == McpAgent.Claude ? "CLAUDE_CONFIG_DIR" : "CODEX_HOME";
+
+        public static string ConfigFile(McpAgent a) => a == McpAgent.Claude ? ".claude.json" : "config.toml";
+
+        public static string ReadText(string path)
+        {
+            try { return File.ReadAllText(path, Encoding.UTF8); }
+            catch (IOException) { return null; }
+            catch (UnauthorizedAccessException) { return null; }
+        }
+
+        /// 설정 글에 옛 이름이 있으면 true. AI 프로그램을 띄우기 전에 거르는 데만 쓰고, 이 앱의 등록인지는 IsOldApp으로 봄
+        public static bool MentionsOldName(McpAgent a, string config) =>
+            config != null && config.Contains(a == McpAgent.Claude ? $"\"{OldServer}\"" : $"mcp_servers.{OldServer}]");
+
+        /// Orca가 계정마다 따로 두는 설정 폴더 가운데 옛 이름이 있는 것. root는 Orca의 자료 폴더가 있는 폴더
+        public static List<string> OrcaHomes(McpAgent a, string root)
+        {
+            string accounts = Path.Combine(root, "orca", a == McpAgent.Claude ? "claude-profiles" : "codex-accounts");
+            string[] folders;
+            try { folders = Directory.GetDirectories(accounts); }
+            catch (IOException) { return new List<string>(); }
+            catch (UnauthorizedAccessException) { return new List<string>(); }
+            return folders.Select(d => Path.Combine(d, "home")).Where(h => MentionsOldName(a, ReadText(Path.Combine(h, ConfigFile(a))))).ToList();
+        }
 
         static Dictionary<string, object> Dict(object o, string key) =>
             o is Dictionary<string, object> d && d.TryGetValue(key, out object v) ? v as Dictionary<string, object> : null;
